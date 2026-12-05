@@ -13,6 +13,27 @@ Godot 4 工程。M0 目标：跑通**单日营业闭环**——招呼客人 → 
 godot --path . --headless --quit
 ```
 
+## Web 验证版（没有 Godot 也能玩）
+
+只用 Node 内置模块，零依赖、不需要联网：
+
+```
+node code/tools/serve.mjs
+# 打开 http://127.0.0.1:8080
+```
+
+端口被占用时：`node code/tools/serve.mjs --port=8090`
+
+自检：
+
+```
+node code/tests/smoke_web.mjs     # 30 天经营模拟 + 存档往返 + 分支用例
+```
+
+- 规则常数与 GDScript 版对齐，数据表共用 `code/data/*.json`（服务端把 `/data/` 映射过去，不复制）
+- 存档用浏览器 `localStorage`，**与 Godot 的 `user://` 存档不互通**
+- 定位是"可玩验证版"，正式版仍以 Godot 为准；方案见 `docs/WEB_BUILD_PLAN.md`
+
 ## 目录
 
 | 路径 | 职责 |

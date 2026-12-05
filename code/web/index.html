@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>万宝阁 · M0 Web 验证版</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app">
+    <header class="topbar" id="topbar"></header>
+
+    <main class="body">
+      <section class="panel queue-panel">
+        <h2>今日客流</h2>
+        <div class="queue-list" id="queue"></div>
+      </section>
+
+      <section class="panel counter-panel">
+        <h1 id="customer-name">铺子静悄悄的</h1>
+        <p id="customer-info"></p>
+        <p id="customer-need"></p>
+        <p class="dialogue" id="dialogue">载入中……</p>
+        <p class="hint" id="hint"></p>
+      </section>
+
+      <section class="panel shelf-panel">
+        <h2>货架 · 点一件上柜</h2>
+        <div class="shelf" id="shelf"></div>
+      </section>
+    </main>
+
+    <footer class="bottombar" id="bottombar"></footer>
+  </div>
+  <script type="module" src="./ui.mjs"></script>
+</body>
+</html>
