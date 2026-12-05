@@ -159,31 +159,102 @@ export function lockedGoods(state, goodsList) {
 
 // ────────────────────────── 补货 ──────────────────────────
 
-/** 按当前等级上限把货补满，钱不够能补多少补多少，返回花掉的灵石 */
-export function restock(state, goodsList, shopLevels) {
+/** 计算补货缺口：哪些货缺多少、补满共需多少灵石 */
+function restockNeeds(state, goodsList, shopLevels) {
   const cap = capFor(state, shopLevels);
-  let spent = 0;
+  const needs = [];
+  let fullCost = 0;
 
   for (const goods of goodsList) {
     if (!isUnlocked(goods, state.shopLevel)) continue;
 
-    let have = stockOf(state, goods.id);
-    if (have > cap) {
-      state.inventory[goods.id] = cap;
-      have = cap;
+    const have = Math.min(stockOf(state, goods.id), cap);
+    const gap = cap - have;
+    const cost = Math.max(0, Number(goods.cost ?? 0));
+
+    if (gap > 0) {
+      needs.push({ id: goods.id, gap, cost, buy: 0 });
+      fullCost += gap * cost;
+    }
+  }
+
+  return { cap, needs, fullCost };
+}
+
+/** 进货预览：本次点「立即进货」要花多少、能不能补满 */
+export function restockQuote(state, goodsList, shopLevels) {
+  const { needs, fullCost } = restockNeeds(state, goodsList, shopLevels);
+  let gapCount = 0;
+  for (const need of needs) gapCount += need.gap;
+  return {
+    cost: Math.min(state.money, fullCost),
+    fullCost,
+    gapCount,
+    affordable: state.money >= fullCost,
+  };
+}
+
+/**
+ * 补货：按等级上限把货补满，钱不够就按比例少进。
+ * 关键点——不再按数组顺序逐个买，否则灵石总被便宜货吃光、新解锁的贵货一件都进不到。
+ */
+export function restock(state, goodsList, shopLevels) {
+  const { cap, needs, fullCost } = restockNeeds(state, goodsList, shopLevels);
+
+  for (const goods of goodsList) {
+    if (stockOf(state, goods.id) > cap) state.inventory[goods.id] = cap;
+  }
+
+  if (needs.length === 0) return 0;
+
+  if (state.money >= fullCost) {
+    for (const need of needs) need.buy = need.gap;
+  } else {
+    const ratio = fullCost > 0 ? state.money / fullCost : 0;
+    for (const need of needs) {
+      need.buy = Math.min(need.gap, Math.floor(need.gap * ratio));
     }
 
-    const unitCost = Math.max(0, Number(goods.cost ?? 0));
-    while (have < cap && state.money >= unitCost) {
-      state.money -= unitCost;
-      spent += unitCost;
-      have += 1;
+    // 余钱按单价从低到高各补一件，避免出现"每种都差一件"
+    let leftover = state.money;
+    for (const need of needs) leftover -= need.buy * need.cost;
+    const order = needs.slice().sort((a, b) => a.cost - b.cost);
+    let progressed = true;
+    while (progressed && leftover > 0) {
+      progressed = false;
+      for (const need of order) {
+        if (need.buy < need.gap && need.cost <= leftover) {
+          need.buy += 1;
+          leftover -= need.cost;
+          progressed = true;
+        }
+      }
     }
-    state.inventory[goods.id] = have;
+  }
+
+  let spent = 0;
+  for (const need of needs) {
+    if (need.buy <= 0) continue;
+    const cost = need.buy * need.cost;
+    if (cost > state.money) continue;
+    state.money -= cost;
+    spent += cost;
+    state.inventory[need.id] = stockOf(state, need.id) + need.buy;
   }
 
   state.totals.restock = Number(state.totals.restock ?? 0) + spent;
   return spent;
+}
+
+/** 当前缺货的货品 id 集合，用于货架卡片上的提示 */
+export function shortageIds(state, goodsList, shopLevels) {
+  const cap = capFor(state, shopLevels);
+  const result = new Set();
+  for (const goods of goodsList) {
+    if (!isUnlocked(goods, state.shopLevel)) continue;
+    if (stockOf(state, goods.id) <= 0 && cap > 0) result.add(goods.id);
+  }
+  return result;
 }
 
 // ────────────────────────── 客流 ──────────────────────────
@@ -212,6 +283,13 @@ export function buildQueue(customers, day, seedValue, shopLevel, shopLevels) {
     customer.budget = low + Math.floor(rng() * (high - low + 1));
     customer.patienceLeft = Math.max(1, Math.floor(Number(customer.patience ?? 3)));
     customer.annoyed = 0;
+
+    // 这单想要几件（购物篮上限）
+    const wantRange = Array.isArray(customer.want_count) ? customer.want_count : [1, 1];
+    const wantLow = Math.max(1, Number(wantRange[0] ?? 1));
+    const wantHigh = Math.max(wantLow, Number(wantRange[1] ?? wantLow));
+    customer.wantCount = wantLow + Math.floor(rng() * (wantHigh - wantLow + 1));
+
     customer.uid = `${day}-${i}`;
     queue.push(customer);
   }
@@ -258,6 +336,71 @@ export function evaluate(customer, goods, price, reputation) {
     return { outcome: "counter", counter: Math.max(1, Math.round(value * RULES.counterDiscount)), mood: "thinking", value };
   }
   return { outcome: "reject", counter: 0, mood: "angry", value };
+}
+
+// ────────────────────────── 购物篮 ──────────────────────────
+
+/** 整单心理价 = min(Σ 单件心理价, 顾客预算) */
+export function basketValue(customer, items, reputation) {
+  let sum = 0;
+  for (const item of items) sum += valueTo(customer, item.goods, reputation);
+  const budget = Number(customer.budget ?? 0);
+  return budget > 0 ? Math.min(sum, budget) : sum;
+}
+
+export function basketTotalAtMarket(state, items) {
+  let sum = 0;
+  for (const item of items) sum += marketPrice(item.goods, state.day, state.seed);
+  return sum;
+}
+
+export function evaluateBasket(customer, items, totalPrice, reputation) {
+  if (!Array.isArray(items) || items.length === 0) {
+    return { outcome: "empty", counter: 0, mood: "confused", value: 0 };
+  }
+  for (const item of items) {
+    if (!wants(customer, item.goods)) {
+      return { outcome: "not_needed", counter: 0, mood: "confused", value: 0 };
+    }
+  }
+
+  const budget = Number(customer.budget ?? 0);
+  let costSum = 0;
+  for (const item of items) costSum += Number(item.goods.cost ?? 0);
+  if (budget > 0 && costSum > budget) {
+    return { outcome: "cannot_afford", counter: 0, mood: "ashamed", value: 0 };
+  }
+
+  const value = basketValue(customer, items, reputation);
+  const ratio = Math.max(0, Number(totalPrice)) / Math.max(1, value);
+
+  if (ratio <= RULES.acceptBand) {
+    return { outcome: "accept", counter: 0, mood: "happy", value };
+  }
+  if (ratio <= RULES.counterBand && Number(customer.patienceLeft ?? 1) > 1) {
+    return { outcome: "counter", counter: Math.max(1, Math.round(value * RULES.counterDiscount)), mood: "thinking", value };
+  }
+  return { outcome: "reject", counter: 0, mood: "angry", value };
+}
+
+/** 按各件基础价的比例把整单成交额拆到每件，逐件记账 */
+export function recordBasketDeal(state, items, totalPrice) {
+  let baseSum = 0;
+  for (const item of items) baseSum += Math.max(1, Number(item.goods.base_price ?? 1));
+
+  const total = Math.max(0, Math.round(Number(totalPrice) || 0));
+  let allocated = 0;
+  const results = [];
+
+  items.forEach((item, index) => {
+    const isLast = index === items.length - 1;
+    const weight = Math.max(1, Number(item.goods.base_price ?? 1));
+    const share = isLast ? Math.max(0, total - allocated) : Math.round((total * weight) / baseSum);
+    allocated += share;
+    results.push(recordDeal(state, item.goods, share));
+  });
+
+  return results;
 }
 
 // ────────────────────────── 结算 ──────────────────────────
@@ -445,6 +588,7 @@ function sanitizeQueue(rawQueue) {
       copy.patienceLeft = Math.max(0, Math.floor(toNumber(copy.patienceLeft, 0)));
       copy.annoyed = Math.max(0, Math.floor(toNumber(copy.annoyed, 0)));
       copy.realm_index = Math.max(0, Math.floor(toNumber(copy.realm_index, 0)));
+      copy.wantCount = Math.max(1, Math.floor(toNumber(copy.wantCount, 1)));
       return copy;
     });
 }

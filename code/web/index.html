@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>万宝阁 · M1 Web 验证版</title>
+  <title>万宝阁 · M2 Web 验证版</title>
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
@@ -17,7 +17,7 @@
       </section>
 
       <section class="panel counter-panel">
-        <div class="stage">
+        <div class="stage" id="stage">
           <div class="stage-shop" id="shop-scene"></div>
           <div class="stage-actors">
             <div class="actor guest" id="guest-art"></div>
@@ -30,6 +30,8 @@
           <p id="customer-info"></p>
           <p id="customer-need"></p>
         </div>
+
+        <div class="basket" id="basket"></div>
 
         <p class="dialogue" id="dialogue">载入中……</p>
         <p class="hint" id="hint"></p>
@@ -45,6 +47,9 @@
 
     <footer class="bottombar" id="bottombar"></footer>
   </div>
+
+  <aside class="rules hidden" id="rules"></aside>
+
   <script type="module" src="./ui.mjs"></script>
 </body>
 </html>

@@ -11,6 +11,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as Game from "../web/game.mjs";
+import { portraitSvg, shopSvg, goodsIconSvg } from "../web/art.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DATA_ROOT = path.resolve(HERE, "..", "data");
@@ -137,6 +138,66 @@ maxed.cultivation = 1e6;
 check(!Game.upgradeShop(maxed, goodsList, shopLevels).ok, "满级后不应再升级");
 check(Game.unlockedGoods(maxed, goodsList).length === 15, "5 级铺子应解锁全部货品");
 
+// 7.5 按比例补货（修复"新货抢不到钱"）
+const thin = Game.newGame(goodsList, shopLevels, 46);
+for (const goods of goodsList) thin.inventory[goods.id] = 0;
+thin.money = 200;
+
+const forecast = Game.restockQuote(thin, goodsList, shopLevels);
+check(forecast.fullCost === 384, `1 级补满应需 384 灵石，实际 ${forecast.fullCost}`);
+check(forecast.affordable === false, "灵石不足时应标记未补满");
+check(forecast.cost === 200, "预览花费应受现有灵石限制");
+
+const spentThin = Game.restock(thin, goodsList, shopLevels);
+check(spentThin <= 200, `补货不得超支，实际 ${spentThin}`);
+check(thin.money >= 0, "补货后灵石不得为负");
+
+let stockedKinds = 0;
+for (const goods of goodsList) {
+  if (Game.stockOf(thin, goods.id) > 0) stockedKinds += 1;
+}
+check(stockedKinds >= 2, `按比例补货应让多种货都有库存，实际只有 ${stockedKinds} 种`);
+
+const emptied = Game.newGame(goodsList, shopLevels, 47);
+for (const goods of goodsList) emptied.inventory[goods.id] = 0;
+check(Game.shortageIds(emptied, goodsList, shopLevels).size === 3, "1 级铺子应报 3 种缺货");
+
+// 7.6 购物篮
+const shopper = { ...customers[1], patienceLeft: 4, annoyed: 0, budget: 2000, wantCount: 2 };
+const basketItems = [
+  { goods: goodsById.get("pill_huiling_1") },
+  { goods: goodsById.get("pill_juqi_1") },
+];
+
+const basketValue = Game.basketValue(shopper, basketItems, 10);
+check(basketValue > 0, "整单心理价应大于 0");
+check(Game.evaluateBasket(shopper, basketItems, Math.round(basketValue * 0.9), 10).outcome === "accept", "整单低价应成交");
+
+const basketCounter = Game.evaluateBasket(shopper, basketItems, Math.round(basketValue * 1.2), 10);
+check(basketCounter.outcome === "counter", "整单略高应还价");
+check(
+  basketCounter.counter === Math.max(1, Math.round(basketValue * Game.RULES.counterDiscount)),
+  `整单还价应为心理价的 80%，实际 ${basketCounter.counter}`,
+);
+
+check(Game.evaluateBasket(shopper, [], 100, 10).outcome === "empty", "空篮子不应报价成功");
+check(
+  Game.evaluateBasket(shopper, [{ goods: goodsById.get("weapon_qingfeng_1") }], 100, 10).outcome === "not_needed",
+  "不想要的品类应拒收",
+);
+check(
+  Game.evaluateBasket({ ...shopper, budget: 30 }, basketItems, 60, 10).outcome === "cannot_afford",
+  "整单成本超预算应买不起",
+);
+
+const dealState = Game.newGame(goodsList, shopLevels, 48);
+const moneyBefore = dealState.money;
+const stockBefore = Game.stockOf(dealState, "pill_huiling_1");
+Game.recordBasketDeal(dealState, basketItems, 100);
+check(dealState.money === moneyBefore + 100, `整单成交应入账 100，实际 ${dealState.money - moneyBefore}`);
+check(Game.stockOf(dealState, "pill_huiling_1") === stockBefore - 1, "整单成交应逐件扣库存");
+check(dealState.today.deals === 2, `成交件数应为 2，实际 ${dealState.today.deals}`);
+
 // 8. 一百天经营（含升级）
 const state = Game.newGame(goodsList, shopLevels, 777);
 let deals = 0;
@@ -226,6 +287,34 @@ const dirty = Game.deserialize(
 check(dirty !== null && dirty.day >= 1 && dirty.money >= 0, "脏数据未做兜底");
 check(dirty.shopLevel >= 1 && dirty.shopLevel <= 5, "非法等级未夹取");
 if (dirty) check(dirty.inventory.pill_huiling_1 === 0, "负库存未归零");
+
+// 10. 立绘结构（标签配对 + 表情组齐全，避免生成坏 SVG）
+const castKeys = ["owner", "scattered", "alchemist", "sword", "artificer", "yao"];
+const moods = ["happy", "thinking", "angry", "confused", "ashamed"];
+
+for (const key of castKeys) {
+  for (const mood of moods) {
+    const svg = portraitSvg(key, mood);
+    const open = (svg.match(/<g /g) ?? []).length;
+    const close = (svg.match(/<\/g>/g) ?? []).length;
+    check(svg.startsWith("<svg"), `${key}/${mood} 未返回 svg`);
+    check(open === close, `${key}/${mood} g 标签不配对（${open} / ${close}）`);
+    check(svg.includes(`data-mood="${mood}"`), `${key}/${mood} 缺少 data-mood`);
+    check(svg.includes("eyes-happy") && svg.includes("mouth-ashamed"), `${key}/${mood} 表情组不全`);
+  }
+}
+
+for (let level = 1; level <= 5; level += 1) {
+  const svg = shopSvg(level);
+  const open = (svg.match(/<g /g) ?? []).length;
+  const close = (svg.match(/<\/g>/g) ?? []).length;
+  check(svg.startsWith("<svg") && open === close, `店铺 ${level} 级 svg 结构异常（${open} / ${close}）`);
+}
+
+for (const category of ["pill", "talisman", "weapon", "artifact", "beast"]) {
+  const svg = goodsIconSvg(category, "rare");
+  check(svg.includes("<svg") && svg.includes("</svg>"), `${category} 图标结构异常`);
+}
 
 const sample = goodsById.get("pill_huiling_1");
 console.log(
