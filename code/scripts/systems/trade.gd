@@ -5,6 +5,8 @@ extends RefCounted
 
 const ACCEPT_BAND := 1.02
 const COUNTER_BAND := 1.45
+# 还价 = 心理价 × 0.80：报高就要挨两成折价，最优点是「报在真实价值附近」
+const COUNTER_DISCOUNT := 0.8
 
 
 static func value_to(customer: Dictionary, goods_id: String, reputation: int) -> float:
@@ -56,7 +58,7 @@ static func evaluate(customer: Dictionary, goods_id: String, price: int, reputat
         return {"result": "accept", "counter": 0, "mood": "happy", "value": value}
 
     if ratio <= COUNTER_BAND and patience_left > 1:
-        var counter := int(round(value * 0.98))
+        var counter := int(round(value * COUNTER_DISCOUNT))
         if counter < 1:
             counter = 1
         return {"result": "counter", "counter": counter, "mood": "thinking", "value": value}

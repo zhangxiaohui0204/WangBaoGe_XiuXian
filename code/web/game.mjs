@@ -15,6 +15,8 @@ export const RULES = Object.freeze({
   insightRate: 0.4,
   acceptBand: 1.02,
   counterBand: 1.45,
+  // 还价 = 心理价 × 0.80：报高就要挨两成折价，最优点是「报在真实价值附近」
+  counterDiscount: 0.8,
   reputationDivisor: 400,
   reputationBonusMin: -0.1,
   reputationBonusMax: 0.25,
@@ -172,7 +174,7 @@ export function evaluate(customer, goods, price, reputation) {
     return { outcome: "accept", counter: 0, mood: "happy", value };
   }
   if (ratio <= RULES.counterBand && Number(customer.patienceLeft ?? 1) > 1) {
-    return { outcome: "counter", counter: Math.max(1, Math.round(value * 0.98)), mood: "thinking", value };
+    return { outcome: "counter", counter: Math.max(1, Math.round(value * RULES.counterDiscount)), mood: "thinking", value };
   }
   return { outcome: "reject", counter: 0, mood: "angry", value };
 }

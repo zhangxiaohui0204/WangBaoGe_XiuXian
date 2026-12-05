@@ -125,8 +125,13 @@ const baseValue = Game.valueTo(buyer, goodsById.get("pill_huiling_1"), 10);
 
 check(Game.evaluate(buyer, goodsById.get("pill_huiling_1"), Math.round(baseValue * 0.9), 10).outcome === "accept",
   "低于心里价应直接成交");
-check(Game.evaluate(buyer, goodsById.get("pill_huiling_1"), Math.round(baseValue * 1.2), 10).outcome === "counter",
-  "略高于心里价应还价");
+const counterCase = Game.evaluate(buyer, goodsById.get("pill_huiling_1"), Math.round(baseValue * 1.2), 10);
+check(counterCase.outcome === "counter", "略高于心里价应还价");
+check(
+  counterCase.counter === Math.max(1, Math.round(baseValue * Game.RULES.counterDiscount)),
+  "还价应为心理价的 80%，实际 " + counterCase.counter + "（心理价 " + baseValue.toFixed(1) + "）",
+);
+check(counterCase.counter < Math.round(baseValue * 1.2), "还价必须低于玩家报价");
 check(Game.evaluate(buyer, goodsById.get("pill_huiling_1"), Math.round(baseValue * 2), 10).outcome === "reject",
   "远高于心里价应拒单");
 check(Game.evaluate(buyer, goodsById.get("weapon_qingfeng_1"), 100, 10).outcome === "not_needed",
