@@ -63,7 +63,8 @@ let hintText = "";
 
 let tab = "shelf";
 let restockPlan = {};
-let collapsed = new Set();
+// 默认全部收起，只展开当前顾客想买的品类，27 件货才塞得下一屏
+let collapsed = new Set(["pill", "talisman", "weapon", "artifact", "manual", "puppet", "herb", "material", "beast"]);
 let appraised = new Set();
 
 let guestNode = null;
@@ -1094,5 +1095,9 @@ function renderRules() {
   dom.rules.append(list);
   dom.rules.append(mkButton("知道了", "", toggleRules));
 }
+
+// 标签页切换：此前只写了 switchTab 却没绑定，导致点「进货」无反应
+dom.tabShelf.addEventListener("click", () => switchTab("shelf"));
+dom.tabRestock.addEventListener("click", () => switchTab("restock"));
 
 boot();

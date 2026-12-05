@@ -363,6 +363,54 @@ for (const goods of goodsList) {
   check(stock <= capNow, `${goods.id} 库存超过上限：${stock} > ${capNow}`);
 }
 
+// 8.5 策略对比：按市价报价 vs 每件加价 5%
+function simulateStrategy(days, markup) {
+  const sim = Game.newGame(goodsList, shopLevels, 777);
+  let dealCount = 0;
+  let walkCount = 0;
+
+  for (let round = 0; round < days; round += 1) {
+    const dayQueue = Game.buildQueue(customers, sim.day, sim.seed, sim.shopLevel, shopLevels);
+    for (const customer of dayQueue) {
+      const candidates = goodsList
+        .filter((g) => Game.isUnlocked(g, sim.shopLevel) && Game.stockOf(sim, g.id) > 0 && Game.wants(customer, g))
+        .sort((a, b) => b.base_price - a.base_price);
+      if (candidates.length === 0) break;
+
+      const goods = candidates[0];
+      const price = Math.round(Game.marketPrice(goods, sim.day, sim.seed) * (1 + markup));
+      const result = Game.evaluate(customer, goods, price, sim.reputation);
+
+      if (result.outcome === "accept") {
+        Game.recordDeal(sim, goods, price);
+        dealCount += 1;
+      } else if (result.outcome === "counter") {
+        Game.recordDeal(sim, goods, result.counter);
+        dealCount += 1;
+      } else {
+        customer.patienceLeft -= 1;
+        if (customer.patienceLeft <= 0) {
+          Game.recordWalkaway(sim);
+          walkCount += 1;
+        }
+      }
+    }
+
+    Game.endDay(sim, goodsList, shopLevels);
+    let upgradeResult = Game.upgradeShop(sim, goodsList, shopLevels);
+    while (upgradeResult.ok) upgradeResult = Game.upgradeShop(sim, goodsList, shopLevels);
+  }
+
+  return { sim, dealCount, walkCount };
+}
+
+const strategyBase = simulateStrategy(100, 0);
+const strategyPlus = simulateStrategy(100, 0.05);
+console.log("策略对比（同一存档种子，各跑 100 天）：");
+console.log(`  按市价：成交 ${strategyBase.dealCount} · 走客 ${strategyBase.walkCount} · 营业额 ${strategyBase.sim.totals.revenue} · 成本 ${strategyBase.sim.totals.cost} · 备货 ${strategyBase.sim.totals.restock} · 现金 ${strategyBase.sim.money} · 修为 ${strategyBase.sim.cultivation}`);
+console.log(`  加价5%：成交 ${strategyPlus.dealCount} · 走客 ${strategyPlus.walkCount} · 营业额 ${strategyPlus.sim.totals.revenue} · 成本 ${strategyPlus.sim.totals.cost} · 备货 ${strategyPlus.sim.totals.restock} · 现金 ${strategyPlus.sim.money} · 修为 ${strategyPlus.sim.cultivation}`);
+check(strategyBase.sim.day === 101 && strategyPlus.sim.day === 101, "两个策略都应完整跑完 100 天");
+
 // 9. 存档 v2 与 v1 迁移
 state.queue = Game.buildQueue(customers, state.day, state.seed, state.shopLevel, shopLevels);
 const restored = Game.deserialize(JSON.parse(JSON.stringify(Game.serialize(state))), goodsList, shopLevels);
