@@ -1,0 +1,36 @@
+{
+    "pill_huiling_1": {
+        "id": "pill_huiling_1",
+        "name": "回灵丹",
+        "category": "pill",
+        "rarity": "common",
+        "base_price": 30,
+        "cost": 18,
+        "start_stock": 10,
+        "shelf_life_days": 30,
+        "tags": ["restore_qi", "cheap"],
+        "desc": "补气凝神，散修出门必备。成色一般，胜在便宜。"
+    },
+    "talisman_ningshen_1": {
+        "id": "talisman_ningshen_1",
+        "name": "凝神符",
+        "category": "talisman",
+        "rarity": "common",
+        "base_price": 55,
+        "cost": 32,
+        "start_stock": 5,
+        "tags": ["focus", "paper"],
+        "desc": "贴于眉心可静心三个时辰，赶考、炼丹、渡劫都用得上。"
+    },
+    "weapon_qingfeng_1": {
+        "id": "weapon_qingfeng_1",
+        "name": "青锋剑胚",
+        "category": "weapon",
+        "rarity": "fine",
+        "base_price": 120,
+        "cost": 78,
+        "start_stock": 3,
+        "tags": ["sword", "craft"],
+        "desc": "未开锋的剑胚，剑修最爱。识货的人愿意多付三成。"
+    }
+}

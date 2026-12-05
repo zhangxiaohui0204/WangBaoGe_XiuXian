@@ -1,0 +1,29 @@
+; Engine configuration file.
+; 万宝阁 · M0 灰盒
+
+config_version=5
+
+[application]
+
+config/name="TobeGod Shop"
+run/main_scene="res://scenes/main.tscn"
+config/features=PackedStringArray("4.4", "GL Compatibility")
+
+[autoload]
+
+EventBus="*res://scripts/core/event_bus.gd"
+Data="*res://scripts/core/data_loader.gd"
+SaveManager="*res://scripts/core/save_manager.gd"
+GameState="*res://scripts/core/game_state.gd"
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"

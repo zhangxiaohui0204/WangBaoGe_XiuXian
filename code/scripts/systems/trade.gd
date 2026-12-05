@@ -1,0 +1,64 @@
+class_name Trade
+extends RefCounted
+## 议价判定：顾客心里的价 = 基础价 × 身份偏好 × 急迫度 × 声望修正 × 情绪修正。
+## 只有玩家（天机算盘）看得到真实价值，这就是 M0 的核心博弈。
+
+const ACCEPT_BAND := 1.02
+const COUNTER_BAND := 1.45
+
+
+static func value_to(customer: Dictionary, goods_id: String, reputation: int) -> float:
+    var item: Dictionary = Data.get_goods(goods_id)
+    var base := float(item.get("base_price", 10))
+    var category := String(item.get("category", ""))
+
+    var mults = customer.get("mult", {})
+    var mult := 0.8
+    if mults is Dictionary:
+        mult = float(mults.get(category, 0.8))
+
+    var urgency := float(customer.get("urgency", 0.4))
+
+    var rep_bonus := float(reputation) / 400.0
+    if rep_bonus > 0.25:
+        rep_bonus = 0.25
+    if rep_bonus < -0.1:
+        rep_bonus = -0.1
+
+    var annoyed_factor := 1.0 - 0.06 * float(customer.get("annoyed", 0))
+    if annoyed_factor < 0.6:
+        annoyed_factor = 0.6
+
+    return base * mult * (1.0 + urgency * 0.25) * (1.0 + rep_bonus) * annoyed_factor
+
+
+static func wants(customer: Dictionary, goods_id: String) -> bool:
+    var item: Dictionary = Data.get_goods(goods_id)
+    var category := String(item.get("category", ""))
+    var wanted = customer.get("want_categories", [])
+    if not (wanted is Array):
+        return false
+    return wanted.has(category)
+
+
+static func evaluate(customer: Dictionary, goods_id: String, price: int, reputation: int) -> Dictionary:
+    if not wants(customer, goods_id):
+        return {"result": "not_needed", "counter": 0, "mood": "confused", "value": 0.0}
+
+    var value := value_to(customer, goods_id, reputation)
+    var base_value := value
+    if base_value < 1.0:
+        base_value = 1.0
+    var ratio := float(price) / base_value
+    var patience_left := int(customer.get("patience_left", 1))
+
+    if ratio <= ACCEPT_BAND:
+        return {"result": "accept", "counter": 0, "mood": "happy", "value": value}
+
+    if ratio <= COUNTER_BAND and patience_left > 1:
+        var counter := int(round(value * 0.98))
+        if counter < 1:
+            counter = 1
+        return {"result": "counter", "counter": counter, "mood": "thinking", "value": value}
+
+    return {"result": "reject", "counter": 0, "mood": "angry", "value": value}

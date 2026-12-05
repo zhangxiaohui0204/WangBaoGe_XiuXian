@@ -1,0 +1,44 @@
+[
+    {
+        "id": "cust_scattered_01",
+        "name": "散修·张武",
+        "identity": "散修",
+        "identity_key": "scattered",
+        "want_categories": ["pill", "talisman"],
+        "budget": [40, 160],
+        "urgency": 0.4,
+        "patience": 3,
+        "mult": {"pill": 1.0, "talisman": 0.95, "weapon": 0.7},
+        "greet_line": "掌柜的，今儿有什么便宜又顶事的？",
+        "want_line": "回灵丹、凝神符都行，别拿糊弄人的货色。",
+        "hint_line": "（衣料洗得发白，腰间钱袋却鼓鼓的。）"
+    },
+    {
+        "id": "cust_alchemist_01",
+        "name": "丹师·柳青",
+        "identity": "丹师",
+        "identity_key": "alchemist",
+        "want_categories": ["pill"],
+        "budget": [200, 600],
+        "urgency": 0.6,
+        "patience": 4,
+        "mult": {"pill": 1.45, "talisman": 0.8, "weapon": 0.6},
+        "greet_line": "你这铺子里，可有成色干净的丹？",
+        "want_line": "我要能入药的好丹，品相不能糊弄。",
+        "hint_line": "（袖口沾着丹炉灰，指甲缝里都是朱砂。）"
+    },
+    {
+        "id": "cust_sword_01",
+        "name": "剑修·苏挽月",
+        "identity": "太虚宗弟子",
+        "identity_key": "sword",
+        "want_categories": ["weapon"],
+        "budget": [300, 900],
+        "urgency": 0.5,
+        "patience": 2,
+        "mult": {"weapon": 1.35, "pill": 0.85, "talisman": 0.9},
+        "greet_line": "听说你这儿收了一柄好剑胚。",
+        "want_line": "青锋剑胚，拿出来我看看杀气够不够。",
+        "hint_line": "（白衣不染尘，剑鞘压手，不是缺钱的人。）"
+    }
+]
