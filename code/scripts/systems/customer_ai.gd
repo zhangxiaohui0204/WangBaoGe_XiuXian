@@ -13,9 +13,17 @@ static func build_queue(day: int, seed_value: int) -> Array:
     var rng := RandomNumberGenerator.new()
     rng.seed = hash("queue|%d|%d" % [day, seed_value])
 
+    # 等级未移植，只放一级能出现的顾客
+    var pool: Array = []
+    for template in templates:
+        if template is Dictionary and int(template.get("min_shop_level", 1)) <= 1:
+            pool.append(template)
+    if pool.is_empty():
+        pool = templates
+
     var count := 3 + rng.randi_range(0, 2)
     for i in count:
-        var template = templates[rng.randi_range(0, templates.size() - 1)]
+        var template = pool[rng.randi_range(0, pool.size() - 1)]
         if not (template is Dictionary):
             continue
         var customer: Dictionary = template.duplicate(true)

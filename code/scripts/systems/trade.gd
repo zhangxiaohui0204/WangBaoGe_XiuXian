@@ -31,7 +31,13 @@ static func value_to(customer: Dictionary, goods_id: String, reputation: int) ->
     if annoyed_factor < 0.6:
         annoyed_factor = 0.6
 
-    return base * mult * (1.0 + urgency * 0.25) * (1.0 + rep_bonus) * annoyed_factor
+    var raw := base * mult * (1.0 + urgency * 0.25) * (1.0 + rep_bonus) * annoyed_factor
+
+    # 心理价不超过顾客预算（与 Web 版一致）
+    var budget := float(customer.get("budget", 0))
+    if budget > 0.0 and raw > budget:
+        raw = budget
+    return raw
 
 
 static func wants(customer: Dictionary, goods_id: String) -> bool:

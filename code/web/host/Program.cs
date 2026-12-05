@@ -231,28 +231,35 @@ namespace TobeGodShop
 
         private static int ResolveAsset(string path, out byte[] body, out string contentType)
         {
-            switch (path)
+            if (path == "/favicon.ico")
             {
-                case "/":
-                case "/index.html":
-                    return LoadAsset("index.html", out body, out contentType);
-                case "/styles.css":
-                    return LoadAsset("styles.css", out body, out contentType);
-                case "/ui.mjs":
-                    return LoadAsset("ui.mjs", out body, out contentType);
-                case "/game.mjs":
-                    return LoadAsset("game.mjs", out body, out contentType);
-                case "/data/goods.json":
-                    return LoadAsset("goods.json", out body, out contentType);
-                case "/data/customers.json":
-                    return LoadAsset("customers.json", out body, out contentType);
-                case "/favicon.ico":
-                    body = new byte[0];
-                    contentType = "text/plain; charset=utf-8";
-                    return 204;
-                default:
-                    return WriteTextOut("404 Not Found", out body, out contentType);
+                body = new byte[0];
+                contentType = "text/plain; charset=utf-8";
+                return 204;
             }
+
+            // 资源以扁平名字嵌在程序集里：/data/x.json -> x.json，其余 /x.mjs -> x.mjs
+            string name;
+            if (path == "/" || path == "/index.html")
+            {
+                name = "index.html";
+            }
+            else if (path.StartsWith("/data/", StringComparison.Ordinal))
+            {
+                name = path.Substring("/data/".Length);
+            }
+            else
+            {
+                name = path.TrimStart('/');
+            }
+
+            // 只接受扁平文件名，杜绝 ../ 与子目录
+            if (name.Length == 0 || name.Contains("..") || name.Contains("/") || name.Contains("\\"))
+            {
+                return WriteTextOut("404 Not Found", out body, out contentType);
+            }
+
+            return LoadAsset(name, out body, out contentType);
         }
 
         private static int WriteTextOut(string text, out byte[] body, out string contentType)

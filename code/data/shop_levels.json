@@ -1,0 +1,42 @@
+[
+    {
+        "level": 1,
+        "name": "破铺",
+        "cost": 0,
+        "cultivation": 0,
+        "customers_per_day": 3,
+        "stock_cap": 3
+    },
+    {
+        "level": 2,
+        "name": "小铺",
+        "cost": 800,
+        "cultivation": 100,
+        "customers_per_day": 4,
+        "stock_cap": 5
+    },
+    {
+        "level": 3,
+        "name": "名店",
+        "cost": 2000,
+        "cultivation": 700,
+        "customers_per_day": 5,
+        "stock_cap": 8
+    },
+    {
+        "level": 4,
+        "name": "坊市巨头",
+        "cost": 8000,
+        "cultivation": 2500,
+        "customers_per_day": 6,
+        "stock_cap": 12
+    },
+    {
+        "level": 5,
+        "name": "商道传奇",
+        "cost": 25000,
+        "cultivation": 5000,
+        "customers_per_day": 8,
+        "stock_cap": 16
+    }
+]

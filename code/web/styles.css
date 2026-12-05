@@ -48,7 +48,7 @@ body {
 .bottombar {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
   flex-wrap: wrap;
   padding: 10px 14px;
   border: 2px solid var(--line);
@@ -63,6 +63,15 @@ body {
   color: var(--gold);
 }
 
+.level-badge {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--gold);
+  color: #241a05;
+  font-weight: 700;
+  font-size: 13px;
+}
+
 .stat { color: var(--text); white-space: nowrap; }
 .stat.gold { color: var(--gold); }
 .stat.jade { color: var(--jade); }
@@ -73,7 +82,7 @@ body {
 .body {
   flex: 1 1 auto;
   display: grid;
-  grid-template-columns: minmax(220px, 0.85fr) 2fr 1.15fr;
+  grid-template-columns: minmax(230px, 0.8fr) 2.1fr minmax(300px, 1.1fr);
   gap: 10px;
   min-height: 0;
 }
@@ -102,47 +111,61 @@ body {
   color: var(--gold);
 }
 
-/* ───────── 客流 ───────── */
+.locked-title { color: var(--muted) !important; font-size: 13px !important; }
 
-.queue-list { display: flex; flex-direction: column; gap: 6px; }
+/* ───────── 舞台 ───────── */
 
-.queue-item {
+.stage {
+  position: relative;
+  flex: 0 0 auto;
+  height: 290px;
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  background: #241f1b;
+}
+
+.stage-shop,
+.stage-shop .svg-holder,
+.stage-shop svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.stage-actors {
+  position: absolute;
+  inset: auto 0 0 0;
   display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 10px;
-  border-radius: 6px;
-  background: rgba(0, 0, 0, 0.18);
-  color: var(--muted);
+  justify-content: space-between;
+  align-items: flex-end;
+  padding: 0 22px;
+  pointer-events: none;
 }
 
-.queue-item.next {
-  color: var(--text);
-  background: rgba(232, 179, 61, 0.12);
+.actor {
+  width: 148px;
+  max-width: 38%;
 }
 
-.queue-index {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  flex: 0 0 20px;
-  border-radius: 50%;
-  background: var(--line);
-  font-size: 12px;
-  color: var(--text);
+.actor svg {
+  display: block;
+  width: 100%;
+  height: auto;
 }
 
-.queue-body { display: flex; flex-direction: column; }
-.queue-name { font-size: 15px; }
-.queue-meta { font-size: 12px; color: var(--muted); }
+.actor.guest { transform: translateY(4px); }
 
-/* ───────── 柜台 ───────── */
+.svg-holder { display: block; }
+
+/* ───────── 柜台信息 ───────── */
+
+.counter-info { display: flex; flex-direction: column; gap: 4px; }
 
 #customer-name {
   margin: 0;
-  font-size: 24px;
+  font-size: 22px;
   font-weight: 600;
 }
 
@@ -154,14 +177,14 @@ body {
 
 #customer-need {
   margin: 0;
-  font-size: 17px;
+  font-size: 16px;
   color: var(--gold);
 }
 
 .dialogue {
   flex: 1 1 auto;
   margin: 0;
-  min-height: 60px;
+  min-height: 54px;
   line-height: 1.75;
   white-space: pre-wrap;
 }
@@ -174,17 +197,47 @@ body {
   white-space: pre-wrap;
 }
 
+/* ───────── 客流 ───────── */
+
+.queue-list { display: flex; flex-direction: column; gap: 6px; }
+
+.queue-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.18);
+  color: var(--muted);
+}
+
+.queue-item.next {
+  color: var(--text);
+  background: rgba(232, 179, 61, 0.12);
+}
+
+.queue-avatar {
+  flex: 0 0 42px;
+  width: 42px;
+  height: 58px;
+}
+
+.queue-avatar svg { width: 100%; height: 100%; }
+
+.queue-body { display: flex; flex-direction: column; gap: 1px; }
+.queue-name { font-size: 14.5px; }
+.queue-meta { font-size: 12px; color: var(--muted); }
+
 /* ───────── 货架 ───────── */
 
 .shelf { display: flex; flex-direction: column; gap: 6px; }
 
 .goods {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
+  align-items: center;
   gap: 10px;
   width: 100%;
-  padding: 10px 12px;
+  padding: 8px 10px;
   border: 2px solid transparent;
   border-radius: 6px;
   background: var(--panel-2);
@@ -195,23 +248,35 @@ body {
   cursor: pointer;
 }
 
-.goods:hover:not(:disabled) { border-color: var(--line); }
+.goods:hover:not(:disabled):not(.locked) { border-color: var(--line); }
 .goods.selected { border-color: var(--gold); }
-.goods:disabled { opacity: 0.4; cursor: not-allowed; }
-.goods-name { font-weight: 600; }
-.goods-meta { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.goods:disabled { opacity: 0.45; cursor: not-allowed; }
+.goods.locked { opacity: 0.62; cursor: default; }
+
+.goods-icon {
+  flex: 0 0 38px;
+  width: 38px;
+  height: 38px;
+}
+
+.goods-icon svg { width: 100%; height: 100%; }
+.locked-icon svg { filter: grayscale(0.65); }
+
+.goods-main { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.goods-name { font-weight: 600; font-size: 14.5px; }
+.goods-meta { font-size: 12.5px; color: var(--muted); }
 
 /* ───────── 按钮 ───────── */
 
 .btn {
   appearance: none;
-  padding: 9px 14px;
+  padding: 9px 13px;
   border: 2px solid rgba(0, 0, 0, 0.35);
   border-radius: 6px;
   background: var(--panel-2);
   color: var(--text);
   font-family: inherit;
-  font-size: 15px;
+  font-size: 14.5px;
   cursor: pointer;
   transition: transform 0.08s ease, filter 0.15s ease;
 }
@@ -224,8 +289,14 @@ body {
 .btn.gold { background: var(--gold); color: #241a05; border-color: #a67a1c; }
 .btn.red  { background: var(--red);  color: #fff3f0; border-color: #8d2b20; }
 
+.btn.upgrade {
+  border-style: dashed;
+  font-size: 13.5px;
+  padding: 7px 11px;
+}
+
 .price {
-  min-width: 96px;
+  min-width: 92px;
   text-align: center;
   font-size: 19px;
   color: var(--gold);
@@ -233,7 +304,9 @@ body {
 
 /* ───────── 窄屏 ───────── */
 
-@media (max-width: 1000px) {
+@media (max-width: 1180px) {
   .body { grid-template-columns: 1fr; }
-  .panel { max-height: 40vh; }
+  .panel { max-height: none; }
+  .stage { height: 240px; }
+  .actor { width: 120px; }
 }

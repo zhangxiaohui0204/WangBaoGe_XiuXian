@@ -61,9 +61,13 @@ var btn_load: Button
 func _ready() -> void:
     _install_font()
     _build_ui()
-    goods_order = Data.goods_ids()
+    goods_order = []
+    for goods_id in Data.goods_ids():
+        var item: Dictionary = Data.get_goods(goods_id)
+        if int(item.get("unlock_level", 1)) <= 1:
+            goods_order.append(goods_id)
     if goods_order.is_empty():
-        push_error("货品数据为空，检查 code/data/goods.json")
+        push_error("一级货品为空，检查 code/data/goods.json")
     _start_new_game(false)
 
 

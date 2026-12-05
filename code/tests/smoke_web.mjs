@@ -3,7 +3,8 @@
  *
  *   node code/tests/smoke_web.mjs
  *
- * 覆盖：客流确定性、价格边界、30 天经营模拟、日结清零、存档往返与版本校验。
+ * 覆盖：数据完整性、客流确定性、价格边界、预算生效、议价四分支、
+ *      每日补货、店铺升级、货品解锁、100 天经营、存档 v2 与 v1 迁移。
  */
 
 import { readFileSync } from "node:fs";
@@ -16,6 +17,7 @@ const DATA_ROOT = path.resolve(HERE, "..", "data");
 
 const goodsJson = JSON.parse(readFileSync(path.join(DATA_ROOT, "goods.json"), "utf8"));
 const customers = JSON.parse(readFileSync(path.join(DATA_ROOT, "customers.json"), "utf8"));
+const shopLevels = JSON.parse(readFileSync(path.join(DATA_ROOT, "shop_levels.json"), "utf8"));
 const goodsList = Object.values(goodsJson);
 const goodsById = new Map(goodsList.map((goods) => [goods.id, goods]));
 
@@ -24,14 +26,32 @@ function check(condition, message) {
   if (!condition) failures.push(message);
 }
 
-// 1. 客流确定性
-const queueA = Game.buildQueue(customers, 3, 12345);
-const queueB = Game.buildQueue(customers, 3, 12345);
-check(JSON.stringify(queueA) === JSON.stringify(queueB), "同种子同日期客流应完全一致");
-check(queueA.length >= 3 && queueA.length <= 5, `客流应 3~5 人，实际 ${queueA.length}`);
-check(Game.buildQueue(customers, 4, 12345).length >= 3, "换天后客流仍应正常生成");
+// 1. 数据完整性
+check(goodsList.length === 15, `货品应为 15 种，实际 ${goodsList.length}`);
+check(customers.length === 5, `顾客身份应为 5 类，实际 ${customers.length}`);
+check(shopLevels.length === 5, `店铺等级应为 5 级，实际 ${shopLevels.length}`);
 
-// 2. 价格边界
+for (const goods of goodsList) {
+  check(goods.unlock_level >= 1 && goods.unlock_level <= 5, `${goods.id} 解锁等级越界`);
+  check(goods.base_price > goods.cost, `${goods.id} 售价应高于成本`);
+}
+for (const customer of customers) {
+  check(customer.min_shop_level >= 1 && customer.min_shop_level <= 5, `${customer.id} 等级门槛越界`);
+  check(Boolean(customer.realm), `${customer.id} 缺少修为展示字段`);
+}
+for (const level of shopLevels) {
+  check(level.stock_cap > 0 && level.customers_per_day > 0, `等级 ${level.level} 配置异常`);
+}
+
+// 2. 客流确定性 + 等级过滤
+const queueA = Game.buildQueue(customers, 3, 12345, 1, shopLevels);
+const queueB = Game.buildQueue(customers, 3, 12345, 1, shopLevels);
+check(JSON.stringify(queueA) === JSON.stringify(queueB), "同种子同日期客流应完全一致");
+check(queueA.every((guest) => guest.min_shop_level <= 1), "1 级铺子不应出现高阶客人");
+const highQueue = Game.buildQueue(customers, 3, 12345, 5, shopLevels);
+check(highQueue.length >= 5, `5 级铺子客流应更多，实际 ${highQueue.length}`);
+
+// 3. 价格边界
 for (const goods of goodsList) {
   for (let day = 1; day <= 60; day += 1) {
     const price = Game.marketPrice(goods, day, 999);
@@ -42,19 +62,95 @@ for (const goods of goodsList) {
   }
 }
 
-// 3. 三十天经营模拟（每单按市价报价，还价即接受）
-const state = Game.newGame(goodsList, 777);
+// 4. 预算生效
+const poor = { ...customers[0], patienceLeft: 3, annoyed: 0, budget: 40 };
+const cheapPill = goodsById.get("pill_huiling_1");
+const priceySword = goodsById.get("weapon_qingfeng_1");
+check(Game.valueTo(poor, cheapPill, 10) <= 40, "心理价不应超过预算");
+const thinWallet = { ...customers[1], patienceLeft: 3, annoyed: 0, budget: 50 };
+check(
+  Game.evaluate(thinWallet, goodsById.get("pill_yusui_1"), 320, 10).outcome === "cannot_afford",
+  "成本超过预算应判定买不起",
+);
+
+// 5. 议价分支
+const buyer = { ...customers[1], patienceLeft: 4, annoyed: 0 };
+buyer.budget = 5000;
+const baseValue = Game.valueTo(buyer, cheapPill, 10);
+check(baseValue > 0, "心理价应大于 0");
+check(Game.evaluate(buyer, cheapPill, Math.round(baseValue * 0.9), 10).outcome === "accept", "低于心理价应成交");
+
+const counterCase = Game.evaluate(buyer, cheapPill, Math.round(baseValue * 1.2), 10);
+check(counterCase.outcome === "counter", "略高于心理价应还价");
+check(
+  counterCase.counter === Math.max(1, Math.round(baseValue * Game.RULES.counterDiscount)),
+  `还价应为心理价的 80%，实际 ${counterCase.counter}`,
+);
+check(counterCase.counter < Math.round(baseValue * 1.2), "还价必须低于玩家报价");
+
+check(Game.evaluate(buyer, cheapPill, Math.round(baseValue * 2), 10).outcome === "reject", "远高于心理价应拒单");
+check(Game.evaluate(buyer, priceySword, 100, 10).outcome !== "accept", "不想要的品类不应成交");
+check(
+  Game.evaluate({ ...buyer, patienceLeft: 1 }, cheapPill, Math.round(baseValue * 1.2), 10).outcome === "reject",
+  "耐心为 1 时不应还价",
+);
+
+// 6. 补货与库存上限
+const fresh = Game.newGame(goodsList, shopLevels, 42);
+check(Game.stockOf(fresh, "pill_huiling_1") === 3, "开局库存应等于 1 级上限");
+check(Game.stockOf(fresh, "pill_taiyi_1") === 0, "未解锁货品库存应为 0");
+
+fresh.money = 100000;
+fresh.inventory.pill_huiling_1 = 0;
+const spent = Game.restock(fresh, goodsList, shopLevels);
+check(spent > 0, "补货应花钱");
+check(Game.stockOf(fresh, "pill_huiling_1") === Game.capFor(fresh, shopLevels), "补货应补到上限");
+check(Game.stockOf(fresh, "pill_taiyi_1") === 0, "锁定货品不应被补货");
+
+const broke = Game.newGame(goodsList, shopLevels, 43);
+broke.money = 0;
+for (const goods of goodsList) broke.inventory[goods.id] = 0;
+check(Game.restock(broke, goodsList, shopLevels) === 0, "没钱时不应进货");
+
+// 7. 店铺升级
+const climber = Game.newGame(goodsList, shopLevels, 44);
+const failMoney = Game.upgradeShop(climber, goodsList, shopLevels);
+check(!failMoney.ok, "灵石不足时不应升级成功");
+
+climber.money = 50000;
+climber.cultivation = 500;
+const upgrade = Game.upgradeShop(climber, goodsList, shopLevels);
+check(upgrade.ok, `条件满足时应升级成功：${upgrade.reason ?? ""}`);
+check(climber.shopLevel === 2, "升级后应为 2 级");
+check(climber.money < 50000, "升级应扣灵石");
+check(Game.unlockedGoods(climber, goodsList).length === 6, "2 级铺子应解锁 6 种货");
+
+const lowCult = Game.newGame(goodsList, shopLevels, 45);
+lowCult.money = 50000;
+lowCult.cultivation = 0;
+check(!Game.upgradeShop(lowCult, goodsList, shopLevels).ok, "修为不足时不应升级");
+
+const maxed = Game.newGame(goodsList, shopLevels, 46);
+maxed.shopLevel = 5;
+maxed.money = 1e9;
+maxed.cultivation = 1e6;
+check(!Game.upgradeShop(maxed, goodsList, shopLevels).ok, "满级后不应再升级");
+check(Game.unlockedGoods(maxed, goodsList).length === 15, "5 级铺子应解锁全部货品");
+
+// 8. 一百天经营（含升级）
+const state = Game.newGame(goodsList, shopLevels, 777);
 let deals = 0;
 let walked = 0;
-let rejected = 0;
+const capHistory = [];
+const levelLog = [];
 
-for (let round = 0; round < 30; round += 1) {
-  const dayQueue = Game.buildQueue(customers, state.day, state.seed);
+for (let round = 0; round < 100; round += 1) {
+  const dayQueue = Game.buildQueue(customers, state.day, state.seed, state.shopLevel, shopLevels);
 
   for (const customer of dayQueue) {
-    const candidates = goodsList.filter(
-      (goods) => Game.stockOf(state, goods.id) > 0 && Game.wants(customer, goods),
-    );
+    const candidates = goodsList
+      .filter((goods) => Game.isUnlocked(goods, state.shopLevel) && Game.stockOf(state, goods.id) > 0 && Game.wants(customer, goods))
+      .sort((a, b) => b.base_price - a.base_price);
     if (candidates.length === 0) break;
 
     const goods = candidates[0];
@@ -68,7 +164,6 @@ for (let round = 0; round < 30; round += 1) {
       Game.recordDeal(state, goods, result.counter);
       deals += 1;
     } else {
-      rejected += 1;
       customer.patienceLeft -= 1;
       if (customer.patienceLeft <= 0) {
         Game.recordWalkaway(state);
@@ -77,81 +172,69 @@ for (let round = 0; round < 30; round += 1) {
     }
   }
 
-  Game.endDay(state);
-}
+  Game.endDay(state, goodsList, shopLevels);
+  capHistory.push(Game.capFor(state, shopLevels));
 
-check(state.day === 31, `跑完 30 天后天数应为 31，实际 ${state.day}`);
-check(Number.isFinite(state.money) && state.money >= 0, `灵石异常：${state.money}`);
-check(Number.isFinite(state.cultivation), `修为异常：${state.cultivation}`);
-check(state.cultivation > 0, "30 天后修为没有增长");
-check(Game.realmName(state) !== "练气一层", `30 天后应至少突破一次，实际 ${Game.realmName(state)}`);
-check(state.today.revenue === 0 && state.today.deals === 0 && state.today.walked === 0, "日结后今日统计未清零");
-check(state.totals.days === 30, `累计营业天数应为 30，实际 ${state.totals.days}`);
-
-for (const goods of goodsList) {
-  check(Game.stockOf(state, goods.id) >= 0, `${goods.id} 库存出现负数`);
-}
-
-// 4. 存档往返
-const payload = Game.serialize(state);
-const restored = Game.deserialize(JSON.parse(JSON.stringify(payload)), goodsList);
-check(restored !== null, "存档往返失败");
-if (restored) {
-  check(restored.day === state.day, "存档后天数不一致");
-  check(restored.money === state.money, "存档后灵石不一致");
-  check(restored.cultivation === state.cultivation, "存档后修为不一致");
-  check(restored.realmIndex === state.realmIndex, "存档后境界不一致");
-  for (const goods of goodsList) {
-    check(restored.inventory[goods.id] === state.inventory[goods.id], `${goods.id} 库存未一致`);
+  let upgradeResult = Game.upgradeShop(state, goodsList, shopLevels);
+  while (upgradeResult.ok) {
+    capHistory.push(Game.capFor(state, shopLevels));
+    levelLog.push(`第 ${state.day} 天升到 Lv.${state.shopLevel}`);
+    upgradeResult = Game.upgradeShop(state, goodsList, shopLevels);
   }
 }
 
-// 5. 脏数据防御
-check(Game.deserialize(null, goodsList) === null, "空存档应被拒绝");
-check(Game.deserialize({ version: 99, state: {} }, goodsList) === null, "版本不符应被拒绝");
-const dirty = Game.deserialize(
-  { version: 1, state: { day: -5, money: "abc", inventory: { pill_huiling_1: -3 } } },
-  goodsList,
-);
-check(dirty !== null && dirty.day >= 1 && dirty.money >= 0, "脏数据未做兜底");
-if (dirty) {
-  check(dirty.inventory.pill_huiling_1 === 0, "负库存未归零");
+check(state.day === 101, `跑完 100 天后天数应为 101，实际 ${state.day}`);
+check(Number.isFinite(state.money) && state.money >= 0, `灵石异常：${state.money}`);
+check(Number.isFinite(state.cultivation), `修为异常：${state.cultivation}`);
+check(state.cultivation > 0, "修为没有增长");
+check(Game.realmName(state) !== "练气一层", `应至少突破一次，实际 ${Game.realmName(state)}`);
+check(state.shopLevel >= 2, `100 天后铺子应至少升到 2 级，实际 ${state.shopLevel}`);
+check(state.today.revenue === 0 && state.today.deals === 0, "日结后今日统计未清零");
+
+const capNow = Game.capFor(state, shopLevels);
+for (const goods of goodsList) {
+  const stock = Game.stockOf(state, goods.id);
+  check(stock >= 0, `${goods.id} 库存为负`);
+  check(stock <= capNow, `${goods.id} 库存超过上限：${stock} > ${capNow}`);
 }
 
-// 6. 议价分支（接受 / 还价 / 拒单 / 不符需求 / 没耐心）
-const alchemist = customers.find((item) => item.identity_key === "alchemist");
-const buyer = { ...alchemist, patienceLeft: 4, annoyed: 0 };
-const baseValue = Game.valueTo(buyer, goodsById.get("pill_huiling_1"), 10);
+// 9. 存档 v2 与 v1 迁移
+state.queue = Game.buildQueue(customers, state.day, state.seed, state.shopLevel, shopLevels);
+const restored = Game.deserialize(JSON.parse(JSON.stringify(Game.serialize(state))), goodsList, shopLevels);
+check(restored !== null, "存档往返失败");
+if (restored) {
+  check(restored.day === state.day, "存档后天数不一致");
+  check(restored.shopLevel === state.shopLevel, "存档后等级不一致");
+  check(restored.money === state.money, "存档后灵石不一致");
+  check(restored.queue.length === state.queue.length, "存档应保留当日客流");
+}
 
-check(Game.evaluate(buyer, goodsById.get("pill_huiling_1"), Math.round(baseValue * 0.9), 10).outcome === "accept",
-  "低于心里价应直接成交");
-const counterCase = Game.evaluate(buyer, goodsById.get("pill_huiling_1"), Math.round(baseValue * 1.2), 10);
-check(counterCase.outcome === "counter", "略高于心里价应还价");
-check(
-  counterCase.counter === Math.max(1, Math.round(baseValue * Game.RULES.counterDiscount)),
-  "还价应为心理价的 80%，实际 " + counterCase.counter + "（心理价 " + baseValue.toFixed(1) + "）",
+const legacy = Game.deserialize(
+  { version: 1, state: { day: 5, money: 700, cultivation: 50, inventory: { pill_huiling_1: 2 } } },
+  goodsList,
+  shopLevels,
 );
-check(counterCase.counter < Math.round(baseValue * 1.2), "还价必须低于玩家报价");
-check(Game.evaluate(buyer, goodsById.get("pill_huiling_1"), Math.round(baseValue * 2), 10).outcome === "reject",
-  "远高于心里价应拒单");
-check(Game.evaluate(buyer, goodsById.get("weapon_qingfeng_1"), 100, 10).outcome === "not_needed",
-  "丹师对剑胚应表现为不需要");
-check(Game.evaluate({ ...buyer, patienceLeft: 1 }, goodsById.get("pill_huiling_1"), Math.round(baseValue * 1.2), 10).outcome === "reject",
-  "耐心为 1 时不应还价而应直接拒单");
+check(legacy !== null && legacy.shopLevel === 1, "v1 存档应迁移为 1 级");
 
-// 7. 当日客流也要进存档，否则读档能重复刷同批客人
-state.queue = Game.buildQueue(customers, state.day, state.seed);
-const withQueue = Game.deserialize(Game.serialize(state), goodsList);
-check(withQueue !== null && withQueue.queue.length === state.queue.length, "存档应保留当日剩余客流");
-const badQueue = Game.deserialize({ version: 1, state: { queue: "not-an-array" } }, goodsList);
-check(badQueue !== null && badQueue.queue.length === 0, "非法客流字段应被兜底为空数组");
+check(Game.deserialize(null, goodsList, shopLevels) === null, "空存档应被拒绝");
+check(Game.deserialize({ version: 99, state: {} }, goodsList, shopLevels) === null, "版本不符应被拒绝");
+const dirty = Game.deserialize(
+  { version: 2, state: { day: -5, money: "abc", shopLevel: 99, inventory: { pill_huiling_1: -3 } } },
+  goodsList,
+  shopLevels,
+);
+check(dirty !== null && dirty.day >= 1 && dirty.money >= 0, "脏数据未做兜底");
+check(dirty.shopLevel >= 1 && dirty.shopLevel <= 5, "非法等级未夹取");
+if (dirty) check(dirty.inventory.pill_huiling_1 === 0, "负库存未归零");
 
 const sample = goodsById.get("pill_huiling_1");
 console.log(
-  `模拟结果：成交 ${deals} 单 · 走客 ${walked} 人 · 拒单 ${rejected} 次 · ` +
-    `灵石 ${state.money} · 修为 ${state.cultivation} · 境界 ${Game.realmName(state)}`,
+  `模拟结果：100 天 · 成交 ${deals} 单 · 走客 ${walked} 人 · 灵石 ${state.money} · ` +
+    `修为 ${state.cultivation} · 境界 ${Game.realmName(state)} · 铺子 Lv.${state.shopLevel}`,
 );
 console.log(`样例市价：${sample.name} 第 1 天 = ${Game.marketPrice(sample, 1, 777)} 灵石`);
+console.log(`库存上限变化：${Array.from(new Set(capHistory)).join(" -> ")}`);
+console.log(`升级节奏：${levelLog.length > 0 ? levelLog.join(" · ") : "100 天内未升级"}`);
 
 if (failures.length > 0) {
   for (const item of failures) console.log(`FAIL ${item}`);

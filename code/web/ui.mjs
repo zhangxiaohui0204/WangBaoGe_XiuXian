@@ -1,16 +1,18 @@
 /**
  * 万宝阁 Web 验证版 · 表现层
- * 只做 DOM 渲染与交互编排，规则全部来自 game.mjs。
+ * 只做 DOM 渲染与交互编排，规则全部来自 game.mjs，立绘全部来自 art.mjs。
  * 文本一律用 textContent 写入，避免 innerHTML 拼接带来的注入风险。
  */
 
 import * as Game from "./game.mjs";
+import { shopSvg, portraitSvg, goodsIconSvg } from "./art.mjs";
 
 const MOOD_TEXT = {
   happy: "（眉开眼笑）",
   thinking: "（眯着眼盘算）",
   angry: "（脸色发沉）",
   confused: "（一脸茫然）",
+  ashamed: "（摸了摸钱袋，脸有点红）",
 };
 
 const SAVE_KEY = "tobegod_shop_save_v1";
@@ -18,21 +20,28 @@ const SAVE_KEY = "tobegod_shop_save_v1";
 const dom = {
   topbar: document.getElementById("topbar"),
   queue: document.getElementById("queue"),
+  shopScene: document.getElementById("shop-scene"),
+  guestArt: document.getElementById("guest-art"),
+  ownerArt: document.getElementById("owner-art"),
   customerName: document.getElementById("customer-name"),
   customerInfo: document.getElementById("customer-info"),
   customerNeed: document.getElementById("customer-need"),
   dialogue: document.getElementById("dialogue"),
   hint: document.getElementById("hint"),
   shelf: document.getElementById("shelf"),
+  lockedShelf: document.getElementById("locked-shelf"),
   bottombar: document.getElementById("bottombar"),
 };
 
 let goodsList = [];
 let goodsById = new Map();
 let customers = [];
+let shopLevels = [];
+
 let state = null;
 let queue = [];
 let current = null;
+let guestMood = "happy";
 let offeredId = "";
 let offeredPrice = 0;
 let counterPrice = 0;
@@ -40,40 +49,44 @@ let phase = "idle";
 let dialogueText = "载入中……";
 let hintText = "";
 
+// 立绘缓存，避免每次操作都重建同一张 SVG
+let lastShopLevel = -1;
+let lastGuestKey = "";
+let lastGuestMood = "";
+
 // ────────────────────────── 启动 ──────────────────────────
 
 async function boot() {
   try {
-    const [goodsResponse, customersResponse] = await Promise.all([
+    const [goodsResponse, customersResponse, levelsResponse] = await Promise.all([
       fetch("/data/goods.json", { cache: "no-store" }),
       fetch("/data/customers.json", { cache: "no-store" }),
+      fetch("/data/shop_levels.json", { cache: "no-store" }),
     ]);
-    if (!goodsResponse.ok || !customersResponse.ok) {
-      throw new Error(`数据表请求失败（${goodsResponse.status} / ${customersResponse.status}）`);
+    if (!goodsResponse.ok || !customersResponse.ok || !levelsResponse.ok) {
+      throw new Error(`数据表请求失败（${goodsResponse.status} / ${customersResponse.status} / ${levelsResponse.status}）`);
     }
     const goodsJson = await goodsResponse.json();
     customers = await customersResponse.json();
+    shopLevels = await levelsResponse.json();
     goodsList = Object.values(goodsJson);
     goodsById = new Map(goodsList.map((goods) => [goods.id, goods]));
     startNewGame();
   } catch (error) {
-    dialogueText = `加载失败：${error.message}\n请确认已启动服务器： node code/tools/serve.mjs`;
+    dialogueText = `加载失败：${error.message}\n请确认已启动服务： node code/tools/serve.mjs`;
     render();
   }
 }
 
 function startNewGame() {
-  state = Game.newGame(goodsList);
-  queue = Game.buildQueue(customers, state.day, state.seed);
+  state = Game.newGame(goodsList, shopLevels);
+  queue = Game.buildQueue(customers, state.day, state.seed, state.shopLevel, shopLevels);
   state.queue = queue;
-  current = null;
-  offeredId = "";
-  offeredPrice = 0;
-  counterPrice = 0;
-  phase = "idle";
+  resetCounter();
+  guestMood = "happy";
   dialogueText =
     "九洲坊市，落霞街尾。\n万宝阁的门板吱呀一声推开，祖传天机算盘挂在柜台上。\n\n点「下一位客人」开张。";
-  hintText = "Web 验证版：只验证议价手感与数值循环。";
+  hintText = "M1 验证版：等级、货品解锁与立绘都在这里试。";
   render();
 }
 
@@ -83,6 +96,7 @@ function nextCustomer() {
   if (current || queue.length === 0) return;
   current = queue.shift();
   phase = "serving";
+  guestMood = "happy";
   offeredId = "";
   offeredPrice = 0;
   counterPrice = 0;
@@ -95,8 +109,13 @@ function selectGoods(goodsId) {
   if (!current) return;
   const goods = goodsById.get(goodsId);
   if (!goods) return;
+  if (!Game.isUnlocked(goods, state.shopLevel)) {
+    hintText = `「${goods.name}」要 ${goods.unlock_level} 级铺子才进得到货。`;
+    render();
+    return;
+  }
   if (Game.stockOf(state, goodsId) <= 0) {
-    hintText = "这件货没库存了。";
+    hintText = "这件货没库存了，明天的备货看看能不能补上。";
     render();
     return;
   }
@@ -131,6 +150,7 @@ function quote() {
   const goods = goodsById.get(offeredId);
   const result = Game.evaluate(current, goods, offeredPrice, state.reputation);
   const mood = MOOD_TEXT[result.mood] ?? "";
+  guestMood = result.mood;
 
   if (result.outcome === "accept") {
     const price = offeredPrice;
@@ -145,7 +165,15 @@ function quote() {
     counterPrice = result.counter;
     phase = "counter";
     dialogueText = `「${goods.name}」${mood}\n「${offeredPrice} 灵石？太贵。${counterPrice} 灵石我立刻付。」`;
-    hintText = "可以接受还价，也可以重新报价。";
+    hintText = `他心里价约 ${Math.round(result.value)} 灵石——注意，这是推算，不是保证。`;
+    render();
+    return;
+  }
+
+  if (result.outcome === "cannot_afford") {
+    dialogueText = `「${goods.name}」${mood}\n「这价……我买不起。」`;
+    hintText = "他预算不够。换件便宜的，或者请他走。";
+    resetCounter();
     render();
     return;
   }
@@ -179,6 +207,20 @@ function leaveCustomer() {
   render();
 }
 
+function upgradeShop() {
+  const result = Game.upgradeShop(state, goodsList, shopLevels);
+  if (!result.ok) {
+    hintText = `升级失败：${result.reason}`;
+    render();
+    return;
+  }
+  dialogueText =
+    `匾额换了新的，「万宝阁」三个字被重新描了金。\n` +
+    `铺子升到 Lv.${result.level.level}「${result.level.name}」，货架也宽了一圈。`;
+  hintText = `升级花了 ${result.level.cost} 灵石，备货再花 ${result.spent} 灵石。`;
+  render();
+}
+
 function closeShop() {
   if (current) {
     hintText = "还有客人在柜台前，先接待完。";
@@ -190,8 +232,8 @@ function closeShop() {
     render();
     return;
   }
-  const report = Game.endDay(state);
-  queue = Game.buildQueue(customers, state.day, state.seed);
+  const report = Game.endDay(state, goodsList, shopLevels);
+  queue = Game.buildQueue(customers, state.day, state.seed, state.shopLevel, shopLevels);
   state.queue = queue;
   dialogueText = reportText(report);
   hintText = "日结完成，已自动存档（浏览器本地）。";
@@ -217,6 +259,7 @@ function resetCounter() {
   offeredPrice = 0;
   counterPrice = 0;
   phase = "idle";
+  guestMood = "happy";
 }
 
 function consumePatience() {
@@ -258,17 +301,17 @@ function loadGame() {
   } catch {
     payload = null;
   }
-  const loaded = Game.deserialize(payload, goodsList);
+  const loaded = Game.deserialize(payload, goodsList, shopLevels);
   if (!loaded) {
     hintText = "没有可用存档，或存档格式不兼容。";
     render();
     return;
   }
   state = loaded;
-  queue = loaded.queue.length > 0 ? loaded.queue : Game.buildQueue(customers, state.day, state.seed);
+  queue = loaded.queue.length > 0 ? loaded.queue : Game.buildQueue(customers, state.day, state.seed, state.shopLevel, shopLevels);
   state.queue = queue;
   resetCounter();
-  dialogueText = `读档完成：第 ${state.day} 天，接着做生意。`;
+  dialogueText = `读档完成：第 ${state.day} 天，Lv.${state.shopLevel}，接着做生意。`;
   hintText = "存档来自浏览器本地存储，与 Godot 存档不互通。";
   render();
 }
@@ -282,8 +325,8 @@ function shopStateText() {
 
 function tideText() {
   const tide = Game.tideFactor(state.day, state.seed);
-  if (tide >= 1.06) return "灵潮高涨（客人舍得花）";
-  if (tide <= 0.94) return "灵潮退落（客人捂口袋）";
+  if (tide >= 1.06) return "灵潮高涨";
+  if (tide <= 0.94) return "灵潮退落";
   return "平稳";
 }
 
@@ -293,8 +336,9 @@ function reportText(report) {
     `营业额 ${report.revenue}  ·  成本 ${report.cost}  ·  净利 ${report.profit}`,
     `成交 ${report.deals} 单  ·  走掉 ${report.walked} 人`,
     `打坐悟道 +${report.meditate} 修为`,
+    `明日备货支出 ${report.restock} 灵石`,
     "",
-    `天亮了，第 ${state.day} 天开门。`,
+    `天亮了，第 ${state.day} 天开门，当前 Lv.${state.shopLevel}。`,
   ].join("\n");
 }
 
@@ -314,14 +358,21 @@ function mkButton(label, variant, onClick) {
   return button;
 }
 
+function svgNode(markup, extraClass) {
+  const holder = el("div", `svg-holder ${extraClass}`.trim());
+  holder.innerHTML = markup;
+  return holder;
+}
+
 function render() {
   if (!state) {
     dom.dialogue.textContent = dialogueText;
     return;
   }
   renderTop();
-  renderQueue();
-  renderCounter();
+  renderQueueList();
+  renderStage();
+  renderCounterInfo();
   renderShelf();
   renderActions();
 }
@@ -329,24 +380,42 @@ function render() {
 function renderTop() {
   dom.topbar.replaceChildren();
 
+  const info = Game.levelInfo(state, shopLevels);
+  const next = Game.nextLevelInfo(state, shopLevels);
+
   const left = el("div", "row");
   left.append(
     el("span", "brand", "万宝阁"),
+    el("span", "level-badge", `Lv.${info.level} ${info.name}`),
     el("span", "stat", `第 ${state.day} 天 · ${shopStateText()}`),
-    el("span", "stat jade", `灵气潮汐：${tideText()}`),
+    el("span", "stat jade", `灵气潮汐 ${tideText()}`),
   );
 
   const right = el("div", "row");
   right.append(
-    el("span", "stat gold", `灵石 ${state.money}`),
+    el("span", "stat gold", `${state.money} 灵石`),
     el("span", "stat", `修为 ${state.cultivation} / ${Game.nextRealmNeed(state)} · ${Game.realmName(state)}`),
     el("span", "stat", `声望 ${state.reputation}`),
   );
 
+  if (next) {
+    const ready = state.cultivation >= Number(next.cultivation) && state.money >= Number(next.cost);
+    const upgradeButton = mkButton(
+      ready ? `升级到 Lv.${next.level}` : `升级需 ${next.cost} 灵石 / 修为 ${next.cultivation}`,
+      ready ? "gold" : "",
+      upgradeShop,
+    );
+    upgradeButton.classList.add("upgrade");
+    upgradeButton.disabled = !ready;
+    right.append(upgradeButton);
+  } else {
+    right.append(el("span", "stat muted", "已是最高等级"));
+  }
+
   dom.topbar.append(left, el("span", "spacer"), right);
 }
 
-function renderQueue() {
+function renderQueueList() {
   dom.queue.replaceChildren();
 
   if (queue.length === 0) {
@@ -356,19 +425,41 @@ function renderQueue() {
 
   queue.forEach((guest, index) => {
     const item = el("div", index === 0 ? "queue-item next" : "queue-item");
-    item.append(el("span", "queue-index", String(index + 1)));
+    item.append(svgNode(portraitSvg(guest.identity_key, "happy"), "queue-avatar"));
 
     const body = el("div", "queue-body");
     body.append(
       el("span", "queue-name", guest.name ?? "客人"),
-      el("span", "queue-meta", `${guest.identity ?? ""} · 预算约 ${guest.budget ?? 0}`),
+      el("span", "queue-meta", `${guest.realm ?? ""} · ${guest.identity ?? ""}`),
+      el("span", "queue-meta", `预算约 ${guest.budget ?? 0}`),
     );
     item.append(body);
     dom.queue.append(item);
   });
 }
 
-function renderCounter() {
+function renderStage() {
+  if (lastShopLevel !== state.shopLevel) {
+    dom.shopScene.replaceChildren(svgNode(shopSvg(state.shopLevel), "stage-shop-art"));
+    lastShopLevel = state.shopLevel;
+  }
+
+  const guestKey = current ? current.identity_key : "";
+  if (lastGuestKey !== guestKey || lastGuestMood !== guestMood) {
+    dom.guestArt.replaceChildren();
+    if (current) {
+      dom.guestArt.append(svgNode(portraitSvg(guestKey, guestMood)));
+    }
+    lastGuestKey = guestKey;
+    lastGuestMood = guestMood;
+  }
+
+  if (dom.ownerArt.childElementCount === 0) {
+    dom.ownerArt.append(svgNode(portraitSvg("owner", "happy")));
+  }
+}
+
+function renderCounterInfo() {
   if (!current) {
     dom.customerName.textContent = "铺子静悄悄的";
     dom.customerInfo.textContent = "";
@@ -376,7 +467,7 @@ function renderCounter() {
   } else {
     dom.customerName.textContent = current.name ?? "客人";
     dom.customerInfo.textContent =
-      `身份：${current.identity ?? ""}  ·  预算约 ${current.budget ?? 0} 灵石  ·  耐心 ${current.patienceLeft ?? 0}`;
+      `${current.realm ?? "练气"} · ${current.identity ?? ""}　预算约 ${current.budget ?? 0} 灵石　耐心 ${current.patienceLeft ?? 0}`;
     dom.customerNeed.textContent = `「${current.want_line ?? ""}」`;
   }
   dom.dialogue.textContent = dialogueText;
@@ -387,16 +478,46 @@ function renderShelf() {
   dom.shelf.replaceChildren();
 
   for (const goods of goodsList) {
+    const unlocked = Game.isUnlocked(goods, state.shopLevel);
+    if (!unlocked) continue;
+
     const stock = Game.stockOf(state, goods.id);
     const button = el("button", goods.id === offeredId ? "goods selected" : "goods");
     button.type = "button";
-    button.append(
+    button.append(svgNode(goodsIconSvg(goods.category, goods.rarity), "goods-icon"));
+
+    const main = el("div", "goods-main");
+    main.append(
       el("span", "goods-name", goods.name ?? goods.id),
-      el("span", "goods-meta", `×${stock} · 市价 ${Game.marketPrice(goods, state.day, state.seed)}`),
+      el("span", "goods-meta", `×${stock}　市价 ${Game.marketPrice(goods, state.day, state.seed)}`),
     );
+    button.append(main);
     button.disabled = stock <= 0 || !current;
     button.addEventListener("click", () => selectGoods(goods.id));
     dom.shelf.append(button);
+  }
+
+  dom.lockedShelf.replaceChildren();
+  const nextTier = state.shopLevel + 1;
+  const locked = goodsList.filter((goods) => Number(goods.unlock_level) === nextTier);
+
+  if (locked.length === 0) {
+    dom.lockedShelf.append(el("p", "stat muted", "已无更高阶货品。"));
+    return;
+  }
+
+  for (const goods of locked) {
+    const card = el("div", "goods locked");
+    card.append(svgNode(goodsIconSvg(goods.category, goods.rarity), "goods-icon locked-icon"));
+
+    const main = el("div", "goods-main");
+    main.append(
+      el("span", "goods-name", goods.name ?? goods.id),
+      el("span", "goods-meta", `Lv.${goods.unlock_level} 解锁 · 约 ${goods.base_price} 灵石`),
+    );
+    card.append(main);
+    card.title = goods.desc ?? "";
+    dom.lockedShelf.append(card);
   }
 }
 

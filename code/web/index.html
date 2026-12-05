@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>万宝阁 · M0 Web 验证版</title>
+  <title>万宝阁 · M1 Web 验证版</title>
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
@@ -17,16 +17,29 @@
       </section>
 
       <section class="panel counter-panel">
-        <h1 id="customer-name">铺子静悄悄的</h1>
-        <p id="customer-info"></p>
-        <p id="customer-need"></p>
+        <div class="stage">
+          <div class="stage-shop" id="shop-scene"></div>
+          <div class="stage-actors">
+            <div class="actor guest" id="guest-art"></div>
+            <div class="actor owner" id="owner-art"></div>
+          </div>
+        </div>
+
+        <div class="counter-info">
+          <h1 id="customer-name">铺子静悄悄的</h1>
+          <p id="customer-info"></p>
+          <p id="customer-need"></p>
+        </div>
+
         <p class="dialogue" id="dialogue">载入中……</p>
         <p class="hint" id="hint"></p>
       </section>
 
       <section class="panel shelf-panel">
-        <h2>货架 · 点一件上柜</h2>
+        <h2>可售货架</h2>
         <div class="shelf" id="shelf"></div>
+        <h2 class="locked-title">下一阶货品</h2>
+        <div class="shelf" id="locked-shelf"></div>
       </section>
     </main>
 

@@ -43,7 +43,11 @@ func new_game() -> void:
     inventory = {}
     for goods_id in Data.goods_ids():
         var item: Dictionary = Data.get_goods(goods_id)
-        inventory[goods_id] = int(item.get("start_stock", 0))
+        # M1 的等级/补货系统还没移植过来，这里只给一级货品发货
+        if int(item.get("unlock_level", 1)) > 1:
+            inventory[goods_id] = 0
+        else:
+            inventory[goods_id] = int(item.get("start_stock", 3))
     _reset_today()
     _reset_totals()
 

@@ -6,8 +6,7 @@
         "rarity": "common",
         "base_price": 30,
         "cost": 18,
-        "start_stock": 10,
-        "shelf_life_days": 30,
+        "unlock_level": 1,
         "tags": ["restore_qi", "cheap"],
         "desc": "补气凝神，散修出门必备。成色一般，胜在便宜。"
     },
@@ -18,7 +17,7 @@
         "rarity": "common",
         "base_price": 55,
         "cost": 32,
-        "start_stock": 5,
+        "unlock_level": 1,
         "tags": ["focus", "paper"],
         "desc": "贴于眉心可静心三个时辰，赶考、炼丹、渡劫都用得上。"
     },
@@ -29,8 +28,140 @@
         "rarity": "fine",
         "base_price": 120,
         "cost": 78,
-        "start_stock": 3,
+        "unlock_level": 1,
         "tags": ["sword", "craft"],
         "desc": "未开锋的剑胚，剑修最爱。识货的人愿意多付三成。"
+    },
+    "pill_juqi_1": {
+        "id": "pill_juqi_1",
+        "name": "聚气散",
+        "category": "pill",
+        "rarity": "common",
+        "base_price": 90,
+        "cost": 58,
+        "unlock_level": 2,
+        "tags": ["restore_qi", "bulk"],
+        "desc": "药性比回灵丹厚三分，筑基以下都用得上。"
+    },
+    "talisman_hushen_1": {
+        "id": "talisman_hushen_1",
+        "name": "护身符",
+        "category": "talisman",
+        "rarity": "common",
+        "base_price": 160,
+        "cost": 100,
+        "unlock_level": 2,
+        "tags": ["ward", "paper"],
+        "desc": "挡一次凡铁刀锋，外勤散修最爱买的一张。"
+    },
+    "artifact_chitong_1": {
+        "id": "artifact_chitong_1",
+        "name": "赤铜小钟",
+        "category": "artifact",
+        "rarity": "fine",
+        "base_price": 240,
+        "cost": 150,
+        "unlock_level": 2,
+        "tags": ["bell", "ward"],
+        "desc": "摇之可退低阶邪祟，器师入门的第一件成品。"
+    },
+    "pill_yusui_1": {
+        "id": "pill_yusui_1",
+        "name": "玉髓丹",
+        "category": "pill",
+        "rarity": "fine",
+        "base_price": 320,
+        "cost": 200,
+        "unlock_level": 3,
+        "tags": ["restore_qi", "premium"],
+        "desc": "玉髓入药，丹香三日不散。丹师见了会亲自验货。"
+    },
+    "artifact_linghe_1": {
+        "id": "artifact_linghe_1",
+        "name": "灵鹤羽",
+        "category": "artifact",
+        "rarity": "fine",
+        "base_price": 420,
+        "cost": 260,
+        "unlock_level": 3,
+        "tags": ["feather", "wind"],
+        "desc": "一片可载人滑翔三里，跑商路上的保命货。"
+    },
+    "weapon_cangfeng_1": {
+        "id": "weapon_cangfeng_1",
+        "name": "藏锋剑",
+        "category": "weapon",
+        "rarity": "rare",
+        "base_price": 780,
+        "cost": 480,
+        "unlock_level": 3,
+        "tags": ["sword", "sealed"],
+        "desc": "剑不出鞘，杀气已先至。剑修愿意为它多跑两条街。"
+    },
+    "pill_jiuzhuan_1": {
+        "id": "pill_jiuzhuan_1",
+        "name": "九转还魂丹",
+        "category": "pill",
+        "rarity": "rare",
+        "base_price": 1300,
+        "cost": 800,
+        "unlock_level": 4,
+        "tags": ["revive", "premium"],
+        "desc": "吊命之物，有钱也未必买得到。上架消息传得比风快。"
+    },
+    "talisman_liuding_1": {
+        "id": "talisman_liuding_1",
+        "name": "六丁神火符",
+        "category": "talisman",
+        "rarity": "rare",
+        "base_price": 950,
+        "cost": 580,
+        "unlock_level": 4,
+        "tags": ["fire", "attack"],
+        "desc": "一符化火，烧穿三重妖甲。符师一辈子的手艺压在这一张上。"
+    },
+    "weapon_hantie_1": {
+        "id": "weapon_hantie_1",
+        "name": "寒铁重剑",
+        "category": "weapon",
+        "rarity": "rare",
+        "base_price": 2600,
+        "cost": 1600,
+        "unlock_level": 4,
+        "tags": ["sword", "heavy"],
+        "desc": "寒气三年不散，寻常人抬不动。买它的从不还价。"
+    },
+    "pill_taiyi_1": {
+        "id": "pill_taiyi_1",
+        "name": "太一丹",
+        "category": "pill",
+        "rarity": "epic",
+        "base_price": 5200,
+        "cost": 3200,
+        "unlock_level": 5,
+        "tags": ["breakthrough", "epic"],
+        "desc": "冲关用的丹，一颗换十年苦修。坊市里一年也见不到几次。"
+    },
+    "weapon_zhanyue_1": {
+        "id": "weapon_zhanyue_1",
+        "name": "斩岳剑",
+        "category": "weapon",
+        "rarity": "epic",
+        "base_price": 9500,
+        "cost": 6000,
+        "unlock_level": 5,
+        "tags": ["sword", "epic"],
+        "desc": "剑名斩岳，传说是斩断过一座山头的旧物。"
+    },
+    "beast_qilin_1": {
+        "id": "beast_qilin_1",
+        "name": "麒麟幼崽",
+        "category": "beast",
+        "rarity": "epic",
+        "base_price": 8800,
+        "cost": 5500,
+        "unlock_level": 5,
+        "tags": ["beast", "epic"],
+        "desc": "会认主的活货。养大了是护山神兽，养不好是祸。"
     }
 }

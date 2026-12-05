@@ -20,38 +20,53 @@ $webRoot = Join-Path $codeRoot 'web'
 $dataRoot = Join-Path $codeRoot 'data'
 $source = Join-Path $webRoot 'host\Program.cs'
 
-$requiredFiles = @(
-    $source,
-    (Join-Path $webRoot 'index.html'),
-    (Join-Path $webRoot 'styles.css'),
-    (Join-Path $webRoot 'ui.mjs'),
-    (Join-Path $webRoot 'game.mjs'),
-    (Join-Path $dataRoot 'goods.json'),
-    (Join-Path $dataRoot 'customers.json')
-)
+if (-not (Test-Path $source)) { throw "missing source: $source" }
 
-foreach ($item in $requiredFiles) {
-    if (-not (Test-Path $item)) { throw "missing file: $item" }
+# Auto-collect assets so adding a new .mjs or .json never needs script edits.
+$webAssets = Get-ChildItem -Path $webRoot -File | Where-Object {
+    $_.Extension -in @('.html', '.css', '.mjs')
+}
+$dataAssets = Get-ChildItem -Path $dataRoot -File -Filter '*.json'
+
+$assets = @($webAssets) + @($dataAssets)
+if ($assets.Count -eq 0) { throw "no assets found under $webRoot or $dataRoot" }
+
+$names = @{}
+foreach ($asset in $assets) {
+    if ($names.ContainsKey($asset.Name)) {
+        throw "duplicate asset name: $($asset.Name)"
+    }
+    $names[$asset.Name] = $true
+}
+
+foreach ($required in @('index.html', 'ui.mjs', 'game.mjs', 'art.mjs', 'goods.json', 'customers.json', 'shop_levels.json')) {
+    if (-not $names.ContainsKey($required)) { throw "missing required asset: $required" }
 }
 
 $resolvedOut = [System.IO.Path]::GetFullPath($OutputDir)
 New-Item -ItemType Directory -Force -Path $resolvedOut | Out-Null
 $exe = Join-Path $resolvedOut 'TobeGodShop.exe'
 
-Write-Host "compiling -> $exe"
+Write-Host "compiling -> $exe  (assets: $($assets.Count))"
 
-& $csc /nologo /target:winexe /optimize+ /codepage:65001 "/out:$exe" `
-    /reference:System.dll `
-    /reference:System.Core.dll `
-    /reference:System.Drawing.dll `
-    /reference:System.Windows.Forms.dll `
-    "/resource:$webRoot\index.html,index.html" `
-    "/resource:$webRoot\styles.css,styles.css" `
-    "/resource:$webRoot\ui.mjs,ui.mjs" `
-    "/resource:$webRoot\game.mjs,game.mjs" `
-    "/resource:$dataRoot\goods.json,goods.json" `
-    "/resource:$dataRoot\customers.json,customers.json" `
-    $source
+$cscArgs = @(
+    '/nologo',
+    '/target:winexe',
+    '/optimize+',
+    '/codepage:65001',
+    "/out:$exe",
+    '/reference:System.dll',
+    '/reference:System.Core.dll',
+    '/reference:System.Drawing.dll',
+    '/reference:System.Windows.Forms.dll'
+)
+
+foreach ($asset in $assets) {
+    $cscArgs += "/resource:$($asset.FullName),$($asset.Name)"
+}
+$cscArgs += $source
+
+& $csc @cscArgs
 
 if ($LASTEXITCODE -ne 0) {
     throw "csc failed with exit code $LASTEXITCODE"
