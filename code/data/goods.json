@@ -1,167 +1,137 @@
 {
     "pill_huiling_1": {
-        "id": "pill_huiling_1",
-        "name": "回灵丹",
-        "category": "pill",
-        "rarity": "common",
-        "base_price": 30,
-        "cost": 18,
-        "unlock_level": 1,
-        "tags": ["restore_qi", "cheap"],
+        "id": "pill_huiling_1", "name": "回灵丹", "category": "pill", "rarity": "common",
+        "base_price": 30, "cost": 18, "unlock_level": 1,
         "desc": "补气凝神，散修出门必备。成色一般，胜在便宜。"
     },
     "talisman_ningshen_1": {
-        "id": "talisman_ningshen_1",
-        "name": "凝神符",
-        "category": "talisman",
-        "rarity": "common",
-        "base_price": 55,
-        "cost": 32,
-        "unlock_level": 1,
-        "tags": ["focus", "paper"],
+        "id": "talisman_ningshen_1", "name": "凝神符", "category": "talisman", "rarity": "common",
+        "base_price": 55, "cost": 32, "unlock_level": 1,
         "desc": "贴于眉心可静心三个时辰，赶考、炼丹、渡劫都用得上。"
     },
     "weapon_qingfeng_1": {
-        "id": "weapon_qingfeng_1",
-        "name": "青锋剑胚",
-        "category": "weapon",
-        "rarity": "fine",
-        "base_price": 120,
-        "cost": 78,
-        "unlock_level": 1,
-        "tags": ["sword", "craft"],
+        "id": "weapon_qingfeng_1", "name": "青锋剑胚", "category": "weapon", "rarity": "fine",
+        "base_price": 120, "cost": 78, "unlock_level": 1,
         "desc": "未开锋的剑胚，剑修最爱。识货的人愿意多付三成。"
     },
     "pill_juqi_1": {
-        "id": "pill_juqi_1",
-        "name": "聚气散",
-        "category": "pill",
-        "rarity": "common",
-        "base_price": 90,
-        "cost": 58,
-        "unlock_level": 2,
-        "tags": ["restore_qi", "bulk"],
+        "id": "pill_juqi_1", "name": "聚气散", "category": "pill", "rarity": "common",
+        "base_price": 90, "cost": 58, "unlock_level": 2,
         "desc": "药性比回灵丹厚三分，筑基以下都用得上。"
     },
     "talisman_hushen_1": {
-        "id": "talisman_hushen_1",
-        "name": "护身符",
-        "category": "talisman",
-        "rarity": "common",
-        "base_price": 160,
-        "cost": 100,
-        "unlock_level": 2,
-        "tags": ["ward", "paper"],
+        "id": "talisman_hushen_1", "name": "护身符", "category": "talisman", "rarity": "common",
+        "base_price": 160, "cost": 100, "unlock_level": 2,
         "desc": "挡一次凡铁刀锋，外勤散修最爱买的一张。"
     },
     "artifact_chitong_1": {
-        "id": "artifact_chitong_1",
-        "name": "赤铜小钟",
-        "category": "artifact",
-        "rarity": "fine",
-        "base_price": 240,
-        "cost": 150,
-        "unlock_level": 2,
-        "tags": ["bell", "ward"],
+        "id": "artifact_chitong_1", "name": "赤铜小钟", "category": "artifact", "rarity": "fine",
+        "base_price": 240, "cost": 150, "unlock_level": 2,
         "desc": "摇之可退低阶邪祟，器师入门的第一件成品。"
     },
+    "manual_yinqi_1": {
+        "id": "manual_yinqi_1", "name": "《引气诀》残卷", "category": "manual", "rarity": "fine",
+        "base_price": 240, "cost": 150, "unlock_level": 2, "secondary_use": "study",
+        "desc": "缺了后三页的入门功法，散修抢着要——少三页总比没有强。"
+    },
+    "puppet_mujia_1": {
+        "id": "puppet_mujia_1", "name": "机关木人", "category": "puppet", "rarity": "fine",
+        "base_price": 320, "cost": 200, "unlock_level": 2, "secondary_use": "guard",
+        "desc": "看店的粗使机关，能搬货能赶人，打不过真修士。"
+    },
+    "herb_ninglu_1": {
+        "id": "herb_ninglu_1", "name": "凝露草", "category": "herb", "rarity": "common",
+        "base_price": 60, "cost": 36, "unlock_level": 2, "secondary_use": "alchemy",
+        "desc": "清晨带露采下才有效，丹师按斤收。"
+    },
+    "material_xuantie_1": {
+        "id": "material_xuantie_1", "name": "玄铁锭", "category": "material", "rarity": "common",
+        "base_price": 90, "cost": 54, "unlock_level": 2, "secondary_use": "forge",
+        "desc": "打底的材料，器师永远嫌不够。"
+    },
     "pill_yusui_1": {
-        "id": "pill_yusui_1",
-        "name": "玉髓丹",
-        "category": "pill",
-        "rarity": "fine",
-        "base_price": 320,
-        "cost": 200,
-        "unlock_level": 3,
-        "tags": ["restore_qi", "premium"],
+        "id": "pill_yusui_1", "name": "玉髓丹", "category": "pill", "rarity": "fine",
+        "base_price": 320, "cost": 200, "unlock_level": 3,
         "desc": "玉髓入药，丹香三日不散。丹师见了会亲自验货。"
     },
     "artifact_linghe_1": {
-        "id": "artifact_linghe_1",
-        "name": "灵鹤羽",
-        "category": "artifact",
-        "rarity": "fine",
-        "base_price": 420,
-        "cost": 260,
-        "unlock_level": 3,
-        "tags": ["feather", "wind"],
+        "id": "artifact_linghe_1", "name": "灵鹤羽", "category": "artifact", "rarity": "fine",
+        "base_price": 420, "cost": 260, "unlock_level": 3,
         "desc": "一片可载人滑翔三里，跑商路上的保命货。"
     },
     "weapon_cangfeng_1": {
-        "id": "weapon_cangfeng_1",
-        "name": "藏锋剑",
-        "category": "weapon",
-        "rarity": "rare",
-        "base_price": 780,
-        "cost": 480,
-        "unlock_level": 3,
-        "tags": ["sword", "sealed"],
+        "id": "weapon_cangfeng_1", "name": "藏锋剑", "category": "weapon", "rarity": "rare",
+        "base_price": 780, "cost": 480, "unlock_level": 3,
         "desc": "剑不出鞘，杀气已先至。剑修愿意为它多跑两条街。"
     },
+    "manual_budong_1": {
+        "id": "manual_budong_1", "name": "《不动明王经》", "category": "manual", "rarity": "rare",
+        "base_price": 1100, "cost": 700, "unlock_level": 3, "secondary_use": "study",
+        "desc": "护体功法，全本玉简。买它的人多半怕死。"
+    },
+    "puppet_tongjia_1": {
+        "id": "puppet_tongjia_1", "name": "铜甲傀儡", "category": "puppet", "rarity": "rare",
+        "base_price": 1600, "cost": 1000, "unlock_level": 3, "secondary_use": "guard",
+        "desc": "能挡筑其一击的看门货，附一节操控口诀。"
+    },
+    "herb_zizhi_1": {
+        "id": "herb_zizhi_1", "name": "紫芝", "category": "herb", "rarity": "rare",
+        "base_price": 520, "cost": 320, "unlock_level": 3, "secondary_use": "alchemy",
+        "desc": "百年紫芝，断面有金线。丹师会拿它冲关。"
+    },
+    "material_hanjing_1": {
+        "id": "material_hanjing_1", "name": "寒晶砂", "category": "material", "rarity": "rare",
+        "base_price": 380, "cost": 230, "unlock_level": 3, "secondary_use": "forge",
+        "desc": "淬剑用的砂，一撮抵十斤玄铁。"
+    },
     "pill_jiuzhuan_1": {
-        "id": "pill_jiuzhuan_1",
-        "name": "九转还魂丹",
-        "category": "pill",
-        "rarity": "rare",
-        "base_price": 1300,
-        "cost": 800,
-        "unlock_level": 4,
-        "tags": ["revive", "premium"],
+        "id": "pill_jiuzhuan_1", "name": "九转还魂丹", "category": "pill", "rarity": "rare",
+        "base_price": 1300, "cost": 800, "unlock_level": 4,
         "desc": "吊命之物，有钱也未必买得到。上架消息传得比风快。"
     },
     "talisman_liuding_1": {
-        "id": "talisman_liuding_1",
-        "name": "六丁神火符",
-        "category": "talisman",
-        "rarity": "rare",
-        "base_price": 950,
-        "cost": 580,
-        "unlock_level": 4,
-        "tags": ["fire", "attack"],
+        "id": "talisman_liuding_1", "name": "六丁神火符", "category": "talisman", "rarity": "rare",
+        "base_price": 950, "cost": 580, "unlock_level": 4,
         "desc": "一符化火，烧穿三重妖甲。符师一辈子的手艺压在这一张上。"
     },
     "weapon_hantie_1": {
-        "id": "weapon_hantie_1",
-        "name": "寒铁重剑",
-        "category": "weapon",
-        "rarity": "rare",
-        "base_price": 2600,
-        "cost": 1600,
-        "unlock_level": 4,
-        "tags": ["sword", "heavy"],
+        "id": "weapon_hantie_1", "name": "寒铁重剑", "category": "weapon", "rarity": "rare",
+        "base_price": 2600, "cost": 1600, "unlock_level": 4,
         "desc": "寒气三年不散，寻常人抬不动。买它的从不还价。"
     },
+    "manual_taiqing_1": {
+        "id": "manual_taiqing_1", "name": "《太清剑典》", "category": "manual", "rarity": "epic",
+        "base_price": 4200, "cost": 2600, "unlock_level": 4, "secondary_use": "study",
+        "desc": "剑修梦寐以求的全本功法，一页纸能换一座宅子。"
+    },
+    "puppet_xuantie_1": {
+        "id": "puppet_xuantie_1", "name": "玄铁战傀", "category": "puppet", "rarity": "epic",
+        "base_price": 6500, "cost": 4200, "unlock_level": 4, "secondary_use": "guard",
+        "desc": "战阵用的重傀，坊市里有它守着，夜里没人敢来。"
+    },
+    "herb_jiuye_1": {
+        "id": "herb_jiuye_1", "name": "九叶还魂草", "category": "herb", "rarity": "epic",
+        "base_price": 3600, "cost": 2300, "unlock_level": 4, "secondary_use": "alchemy",
+        "desc": "传说九叶齐生时能续一命，多一叶都是天价。"
+    },
+    "material_xingchen_1": {
+        "id": "material_xingchen_1", "name": "星辰铁", "category": "material", "rarity": "epic",
+        "base_price": 2800, "cost": 1800, "unlock_level": 4, "secondary_use": "forge",
+        "desc": "陨落之物，夜里会泛星点。炼剑加一两，成器多一道灵纹。"
+    },
     "pill_taiyi_1": {
-        "id": "pill_taiyi_1",
-        "name": "太一丹",
-        "category": "pill",
-        "rarity": "epic",
-        "base_price": 5200,
-        "cost": 3200,
-        "unlock_level": 5,
-        "tags": ["breakthrough", "epic"],
+        "id": "pill_taiyi_1", "name": "太一丹", "category": "pill", "rarity": "epic",
+        "base_price": 5200, "cost": 3200, "unlock_level": 5,
         "desc": "冲关用的丹，一颗换十年苦修。坊市里一年也见不到几次。"
     },
     "weapon_zhanyue_1": {
-        "id": "weapon_zhanyue_1",
-        "name": "斩岳剑",
-        "category": "weapon",
-        "rarity": "epic",
-        "base_price": 9500,
-        "cost": 6000,
-        "unlock_level": 5,
-        "tags": ["sword", "epic"],
+        "id": "weapon_zhanyue_1", "name": "斩岳剑", "category": "weapon", "rarity": "epic",
+        "base_price": 9500, "cost": 6000, "unlock_level": 5,
         "desc": "剑名斩岳，传说是斩断过一座山头的旧物。"
     },
     "beast_qilin_1": {
-        "id": "beast_qilin_1",
-        "name": "麒麟幼崽",
-        "category": "beast",
-        "rarity": "epic",
-        "base_price": 8800,
-        "cost": 5500,
-        "unlock_level": 5,
-        "tags": ["beast", "epic"],
+        "id": "beast_qilin_1", "name": "麒麟幼崽", "category": "beast", "rarity": "epic",
+        "base_price": 8800, "cost": 5500, "unlock_level": 5,
         "desc": "会认主的活货。养大了是护山神兽，养不好是祸。"
     }
 }

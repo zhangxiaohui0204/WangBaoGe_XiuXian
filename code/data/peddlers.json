@@ -1,0 +1,53 @@
+[
+    {
+        "id": "peddler_sword",
+        "name": "落魄剑修",
+        "min_shop_level": 1,
+        "weight": 3,
+        "barter": true,
+        "fake_chance": 0.25,
+        "stolen_chance": 0.15,
+        "discount": [0.55, 0.85],
+        "retail_price_ratio": [0.55, 0.85],
+        "goods_pool": [
+            "weapon_qingfeng_1", "weapon_cangfeng_1", "manual_yinqi_1",
+            "talisman_hushen_1", "material_xuantie_1"
+        ],
+        "greet_line": "……掌柜的，收东西么？急着换灵石。",
+        "hint_line": "（靴底磨穿了，剑鞘上有一道补痕。）"
+    },
+    {
+        "id": "peddler_dan",
+        "name": "散修药贩",
+        "min_shop_level": 2,
+        "weight": 2,
+        "barter": true,
+        "fake_chance": 0.25,
+        "stolen_chance": 0.15,
+        "discount": [0.6, 0.9],
+        "retail_price_ratio": [0.6, 0.9],
+        "goods_pool": [
+            "pill_juqi_1", "herb_ninglu_1", "herb_zizhi_1",
+            "pill_yusui_1", "material_hanjing_1"
+        ],
+        "greet_line": "有批货急着出手，掌柜要不要看看？",
+        "hint_line": "（背篓里裹着三层布，露出来的叶尖还在滴水。）"
+    },
+    {
+        "id": "peddler_heist",
+        "name": "黑市掮客",
+        "min_shop_level": 3,
+        "weight": 2,
+        "barter": true,
+        "fake_chance": 0.2,
+        "stolen_chance": 0.35,
+        "discount": [0.4, 0.7],
+        "retail_price_ratio": [0.4, 0.7],
+        "goods_pool": [
+            "manual_budong_1", "puppet_tongjia_1", "weapon_hantie_1",
+            "artifact_linghe_1", "material_xingchen_1"
+        ],
+        "greet_line": "嘘——这儿不方便说话。东西在我袖子里。",
+        "hint_line": "（斗笠压得很低，袖口有封条撕过的痕迹。）"
+    }
+]

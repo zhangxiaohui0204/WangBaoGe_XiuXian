@@ -2,12 +2,12 @@
  * 万宝阁 Web 验证版 · 纯逻辑层
  *
  * 不依赖 DOM，浏览器与 Node 冒烟测试共用同一份实现。
- * 规则常数与 code/scripts/systems/*.gd 对应，改动时两边同步。
  *
- * M1 新增：预算生效、每日自动补货、店铺等级与升级、货品按等级解锁、存档 v2。
+ * M3 新增：手动进货、等级权重客群与预算缩放、功法/傀儡/仙草/材料四类、
+ *           行商（兜售 / 以物易物 / 赝品 / 赃物）、按品类销售统计、存档 v3。
  */
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 export const RULES = Object.freeze({
   startMoney: 500,
@@ -17,7 +17,6 @@ export const RULES = Object.freeze({
   insightRate: 0.4,
   acceptBand: 1.02,
   counterBand: 1.45,
-  // 还价 = 心理价 × 0.80：报高就要挨两成折价，最优点是「报在真实价值附近」
   counterDiscount: 0.8,
   reputationDivisor: 400,
   reputationBonusMin: -0.1,
@@ -29,9 +28,15 @@ export const RULES = Object.freeze({
   tideJitter: 0.04,
   priceJitterMin: 0.92,
   priceJitterRange: 0.16,
+  // 行商
+  haggleRatio: 0.8,
+  haggleSuccess: 0.5,
+  peddlerBarterFloor: 0.9,
+  fakeExposeChance: 0.35,
+  stolenInvestigateChance: 0.35,
+  stolenHeatDays: 3,
 });
 
-/** need = 进入该境界所需的累计修为 */
 export const REALMS = Object.freeze([
   { name: "练气一层", need: 0 },
   { name: "练气二层", need: 100 },
@@ -45,6 +50,25 @@ export const REALMS = Object.freeze([
   { name: "筑基", need: 6000 },
   { name: "筑基中期", need: 12000 },
 ]);
+
+export const CATEGORY_LABEL = Object.freeze({
+  pill: "丹药",
+  talisman: "符箓",
+  weapon: "武器",
+  artifact: "法器",
+  manual: "功法",
+  puppet: "傀儡",
+  herb: "仙草",
+  material: "材料",
+  beast: "灵兽",
+});
+
+export const REALM_COLOR = Object.freeze({
+  qi: "#EFE7DA",
+  foundation: "#4FB3A8",
+  golden: "#E8B33D",
+  nascent: "#7B5CD6",
+});
 
 // ────────────────────────── 随机 ──────────────────────────
 
@@ -87,10 +111,10 @@ export function marketPrice(goods, day, seedValue) {
   return Math.max(1, Math.round(raw));
 }
 
-// ────────────────────────── 状态 ──────────────────────────
+// ────────────────────────── 等级与状态 ──────────────────────────
 
 export function emptyToday() {
-  return { revenue: 0, cost: 0, deals: 0, walked: 0 };
+  return { revenue: 0, cost: 0, deals: 0, walked: 0, byCategory: {} };
 }
 
 export function emptyTotals() {
@@ -102,7 +126,7 @@ export function levelInfo(state, shopLevels) {
   for (const item of list) {
     if (Number(item.level) === Number(state.shopLevel)) return item;
   }
-  return list[0] ?? { level: 1, name: "破铺", cost: 0, cultivation: 0, customers_per_day: 3, stock_cap: 3 };
+  return list[0] ?? { level: 1, name: "破铺", cost: 0, cultivation: 0, customers_per_day: 3, stock_cap: 3, budget_scale: 1, peddler_chance: 0.12 };
 }
 
 export function nextLevelInfo(state, shopLevels) {
@@ -119,7 +143,8 @@ export function capFor(state, shopLevels) {
 
 export function newGame(goodsList, shopLevels, seedValue = Date.now()) {
   const level = RULES.startShopLevel;
-  const cap = Math.max(1, Number((Array.isArray(shopLevels) ? shopLevels[0] : null)?.stock_cap ?? 3));
+  const first = Array.isArray(shopLevels) ? shopLevels[0] : null;
+  const cap = Math.max(1, Number(first?.stock_cap ?? 3));
 
   const inventory = {};
   for (const goods of goodsList) {
@@ -138,6 +163,10 @@ export function newGame(goodsList, shopLevels, seedValue = Date.now()) {
     totals: emptyTotals(),
     seed: seedValue,
     queue: [],
+    autoRestock: true,
+    suspect: {},
+    stolenHeat: 0,
+    lastSales: {},
   };
 }
 
@@ -159,7 +188,6 @@ export function lockedGoods(state, goodsList) {
 
 // ────────────────────────── 补货 ──────────────────────────
 
-/** 计算补货缺口：哪些货缺多少、补满共需多少灵石 */
 function restockNeeds(state, goodsList, shopLevels) {
   const cap = capFor(state, shopLevels);
   const needs = [];
@@ -181,7 +209,6 @@ function restockNeeds(state, goodsList, shopLevels) {
   return { cap, needs, fullCost };
 }
 
-/** 进货预览：本次点「立即进货」要花多少、能不能补满 */
 export function restockQuote(state, goodsList, shopLevels) {
   const { needs, fullCost } = restockNeeds(state, goodsList, shopLevels);
   let gapCount = 0;
@@ -195,58 +222,97 @@ export function restockQuote(state, goodsList, shopLevels) {
 }
 
 /**
- * 补货：按等级上限把货补满，钱不够就按比例少进。
- * 关键点——不再按数组顺序逐个买，否则灵石总被便宜货吃光、新解锁的贵货一件都进不到。
+ * 统一补货计划：按比例分配，余钱从便宜的往上各补一件。
+ * 自动补货与「全补满」按钮共用这一份，避免两套算法行为不一致。
  */
-export function restock(state, goodsList, shopLevels) {
-  const { cap, needs, fullCost } = restockNeeds(state, goodsList, shopLevels);
+export function planRestock(state, goodsList, shopLevels) {
+  const { needs, fullCost } = restockNeeds(state, goodsList, shopLevels);
+  const plan = {};
 
-  for (const goods of goodsList) {
-    if (stockOf(state, goods.id) > cap) state.inventory[goods.id] = cap;
-  }
-
-  if (needs.length === 0) return 0;
+  if (needs.length === 0) return { plan, spent: 0, fullCost: 0 };
 
   if (state.money >= fullCost) {
-    for (const need of needs) need.buy = need.gap;
-  } else {
-    const ratio = fullCost > 0 ? state.money / fullCost : 0;
-    for (const need of needs) {
-      need.buy = Math.min(need.gap, Math.floor(need.gap * ratio));
-    }
+    for (const need of needs) plan[need.id] = need.gap;
+    return { plan, spent: fullCost, fullCost };
+  }
 
-    // 余钱按单价从低到高各补一件，避免出现"每种都差一件"
-    let leftover = state.money;
-    for (const need of needs) leftover -= need.buy * need.cost;
-    const order = needs.slice().sort((a, b) => a.cost - b.cost);
-    let progressed = true;
-    while (progressed && leftover > 0) {
-      progressed = false;
-      for (const need of order) {
-        if (need.buy < need.gap && need.cost <= leftover) {
-          need.buy += 1;
-          leftover -= need.cost;
-          progressed = true;
-        }
+  const ratio = fullCost > 0 ? state.money / fullCost : 0;
+  let leftover = state.money;
+
+  for (const need of needs) {
+    const buy = Math.min(need.gap, Math.floor(need.gap * ratio));
+    if (buy > 0) {
+      plan[need.id] = buy;
+      leftover -= buy * need.cost;
+    }
+  }
+
+  const order = needs.slice().sort((a, b) => a.cost - b.cost);
+  let progressed = true;
+  while (progressed && leftover > 0) {
+    progressed = false;
+    for (const need of order) {
+      const count = plan[need.id] ?? 0;
+      if (count < need.gap && need.cost <= leftover) {
+        plan[need.id] = count + 1;
+        leftover -= need.cost;
+        progressed = true;
       }
     }
   }
 
+  return { plan, spent: state.money - leftover, fullCost };
+}
+
+export function restock(state, goodsList, shopLevels) {
+  const cap = capFor(state, shopLevels);
+  for (const goods of goodsList) {
+    if (stockOf(state, goods.id) > cap) state.inventory[goods.id] = cap;
+  }
+
+  const { plan } = planRestock(state, goodsList, shopLevels);
   let spent = 0;
-  for (const need of needs) {
-    if (need.buy <= 0) continue;
-    const cost = need.buy * need.cost;
+
+  for (const [goodsId, count] of Object.entries(plan)) {
+    const goods = goodsList.find((item) => item.id === goodsId);
+    if (!goods) continue;
+    const cost = count * Math.max(0, Number(goods.cost ?? 0));
     if (cost > state.money) continue;
     state.money -= cost;
     spent += cost;
-    state.inventory[need.id] = stockOf(state, need.id) + need.buy;
+    state.inventory[goodsId] = stockOf(state, goodsId) + count;
   }
 
   state.totals.restock = Number(state.totals.restock ?? 0) + spent;
   return spent;
 }
 
-/** 当前缺货的货品 id 集合，用于货架卡片上的提示 */
+/** 玩家自己决定进多少：plan = { goodsId: 数量 } */
+export function restockManual(state, plan, goodsList, shopLevels) {
+  const cap = capFor(state, shopLevels);
+  const byId = new Map(goodsList.map((goods) => [goods.id, goods]));
+  let spent = 0;
+
+  for (const [goodsId, rawCount] of Object.entries(plan ?? {})) {
+    const goods = byId.get(goodsId);
+    if (!goods || !isUnlocked(goods, state.shopLevel)) continue;
+
+    const unitCost = Math.max(0, Number(goods.cost ?? 0));
+    const room = Math.max(0, cap - stockOf(state, goodsId));
+    const affordable = unitCost > 0 ? Math.floor(state.money / unitCost) : room;
+    const count = Math.min(room, Math.floor(Number(rawCount) || 0), affordable);
+    if (count <= 0) continue;
+
+    const cost = count * unitCost;
+    state.money -= cost;
+    spent += cost;
+    state.inventory[goodsId] = stockOf(state, goodsId) + count;
+  }
+
+  state.totals.restock = Number(state.totals.restock ?? 0) + spent;
+  return spent;
+}
+
 export function shortageIds(state, goodsList, shopLevels) {
   const cap = capFor(state, shopLevels);
   const result = new Set();
@@ -259,32 +325,59 @@ export function shortageIds(state, goodsList, shopLevels) {
 
 // ────────────────────────── 客流 ──────────────────────────
 
+function weightAt(customer, level) {
+  const table = Array.isArray(customer.weight_by_level) ? customer.weight_by_level : null;
+  if (!table) return Number(customer.min_shop_level ?? 1) <= Number(level) ? 1 : 0;
+  return Math.max(0, Number(table[Number(level) - 1] ?? 0));
+}
+
+/** 本店客群构成（按大境界占比），用于顶栏提示 */
+export function crowdMix(customers, shopLevel) {
+  const mix = { qi: 0, foundation: 0, golden: 0, nascent: 0 };
+  let total = 0;
+  for (const customer of customers) {
+    const weight = weightAt(customer, shopLevel);
+    if (weight <= 0) continue;
+    const tier = customer.realm_tier ?? "qi";
+    mix[tier] = (mix[tier] ?? 0) + weight;
+    total += weight;
+  }
+  if (total <= 0) return mix;
+  for (const key of Object.keys(mix)) mix[key] = Math.round((mix[key] / total) * 100);
+  return mix;
+}
+
 export function buildQueue(customers, day, seedValue, shopLevel, shopLevels) {
   const queue = [];
-  const pool = (Array.isArray(customers) ? customers : []).filter(
-    (item) => Number(item.min_shop_level ?? 1) <= Number(shopLevel),
-  );
+  const pool = (Array.isArray(customers) ? customers : []).filter((item) => weightAt(item, shopLevel) > 0);
   if (pool.length === 0) return queue;
 
   const rng = createRng(`queue|${day}|${seedValue}`);
-  const count = Math.max(
-    1,
-    Math.floor(Number(levelInfo({ shopLevel }, shopLevels).customers_per_day ?? 3) + (rng() < 0.35 ? 1 : 0)),
-  );
+  const info = levelInfo({ shopLevel }, shopLevels);
+  const count = Math.max(1, Math.floor(Number(info.customers_per_day ?? 3) + (rng() < 0.35 ? 1 : 0)));
+  const budgetScale = Number(info.budget_scale ?? 1);
+
+  const totalWeight = pool.reduce((sum, item) => sum + weightAt(item, shopLevel), 0);
 
   for (let i = 0; i < count; i += 1) {
-    const template = pool[Math.floor(rng() * pool.length)];
-    if (!template) continue;
+    let roll = rng() * totalWeight;
+    let template = pool[pool.length - 1];
+    for (const candidate of pool) {
+      roll -= weightAt(candidate, shopLevel);
+      if (roll <= 0) {
+        template = candidate;
+        break;
+      }
+    }
 
     const customer = JSON.parse(JSON.stringify(template));
     const budget = Array.isArray(customer.budget) ? customer.budget : [50, 200];
     const low = Number(budget[0] ?? 50);
     const high = Number(budget[1] ?? low);
-    customer.budget = low + Math.floor(rng() * (high - low + 1));
+    customer.budget = Math.round((low + rng() * (high - low)) * budgetScale);
     customer.patienceLeft = Math.max(1, Math.floor(Number(customer.patience ?? 3)));
     customer.annoyed = 0;
 
-    // 这单想要几件（购物篮上限）
     const wantRange = Array.isArray(customer.want_count) ? customer.want_count : [1, 1];
     const wantLow = Math.max(1, Number(wantRange[0] ?? 1));
     const wantHigh = Math.max(wantLow, Number(wantRange[1] ?? wantLow));
@@ -303,7 +396,6 @@ export function wants(customer, goods) {
   return Array.isArray(list) && list.includes(goods.category);
 }
 
-/** 心理价 = 基础价 × 偏好 × 急迫 × 声望 × 情绪，且不超过顾客预算 */
 export function valueTo(customer, goods, reputation) {
   const multMap = customer.mult ?? {};
   const mult = Number(multMap[goods.category] ?? 0.8);
@@ -340,7 +432,6 @@ export function evaluate(customer, goods, price, reputation) {
 
 // ────────────────────────── 购物篮 ──────────────────────────
 
-/** 整单心理价 = min(Σ 单件心理价, 顾客预算) */
 export function basketValue(customer, items, reputation) {
   let sum = 0;
   for (const item of items) sum += valueTo(customer, item.goods, reputation);
@@ -383,26 +474,6 @@ export function evaluateBasket(customer, items, totalPrice, reputation) {
   return { outcome: "reject", counter: 0, mood: "angry", value };
 }
 
-/** 按各件基础价的比例把整单成交额拆到每件，逐件记账 */
-export function recordBasketDeal(state, items, totalPrice) {
-  let baseSum = 0;
-  for (const item of items) baseSum += Math.max(1, Number(item.goods.base_price ?? 1));
-
-  const total = Math.max(0, Math.round(Number(totalPrice) || 0));
-  let allocated = 0;
-  const results = [];
-
-  items.forEach((item, index) => {
-    const isLast = index === items.length - 1;
-    const weight = Math.max(1, Number(item.goods.base_price ?? 1));
-    const share = isLast ? Math.max(0, total - allocated) : Math.round((total * weight) / baseSum);
-    allocated += share;
-    results.push(recordDeal(state, item.goods, share));
-  });
-
-  return results;
-}
-
 // ────────────────────────── 结算 ──────────────────────────
 
 export function realmName(state) {
@@ -428,6 +499,9 @@ export function recordDeal(state, goods, price) {
   const paid = Math.max(0, Math.round(Number(price) || 0));
   const profit = paid - cost;
 
+  if (!state.today.byCategory) state.today.byCategory = {};
+  state.today.byCategory[goods.category] = (state.today.byCategory[goods.category] ?? 0) + 1;
+
   state.today.revenue += paid;
   state.today.cost += cost;
   state.today.deals += 1;
@@ -443,9 +517,46 @@ export function recordDeal(state, goods, price) {
   return { profit, insight };
 }
 
+export function recordBasketDeal(state, items, totalPrice) {
+  let baseSum = 0;
+  for (const item of items) baseSum += Math.max(1, Number(item.goods.base_price ?? 1));
+
+  const total = Math.max(0, Math.round(Number(totalPrice) || 0));
+  let allocated = 0;
+  const results = [];
+
+  items.forEach((item, index) => {
+    const isLast = index === items.length - 1;
+    const weight = Math.max(1, Number(item.goods.base_price ?? 1));
+    const share = isLast ? Math.max(0, total - allocated) : Math.round((total * weight) / baseSum);
+    allocated += share;
+    results.push(recordDeal(state, item.goods, share));
+  });
+
+  return results;
+}
+
 export function recordWalkaway(state) {
   state.today.walked += 1;
   state.reputation = clamp(state.reputation - 1, -100, 100);
+}
+
+/** 卖赝品被当场识破：返回是否识破（会扣声望、消耗一次嫌疑） */
+export function exposureCheck(state, goods) {
+  if (!state.suspect) state.suspect = {};
+  const count = Number(state.suspect[goods.id] ?? 0);
+  if (count <= 0) return { exposed: false, left: 0 };
+
+  // 每次检查都要换种子，否则同一天内结果恒定（第一次没被抓到，之后永远抓不到）
+  state.suspectChecks = Number(state.suspectChecks ?? 0) + 1;
+  const rng = createRng(`suspect|${state.suspectChecks}|${state.seed}|${goods.id}`);
+  const exposed = rng() < RULES.fakeExposeChance;
+  if (exposed) {
+    state.suspect[goods.id] = count - 1;
+    state.reputation = clamp(state.reputation - 8, -100, 100);
+    return { exposed: true, left: count - 1 };
+  }
+  return { exposed: false, left: count };
 }
 
 export function endDay(state, goodsList, shopLevels) {
@@ -462,12 +573,32 @@ export function endDay(state, goodsList, shopLevels) {
     meditate: RULES.meditateGain,
     level: state.shopLevel,
     restock: 0,
+    stolenPenalty: 0,
   };
 
+  // 赃物被查
+  if (Number(state.stolenHeat ?? 0) > 0) {
+    const rng = createRng(`stolen|${state.day}|${state.seed}`);
+    if (rng() < RULES.stolenInvestigateChance) {
+      const penalty = 200 + Math.round(rng() * 300);
+      state.money = Math.max(0, state.money - penalty);
+      state.reputation = clamp(state.reputation - 8, -100, 100);
+      state.stolenHeat = 0;
+      report.stolenPenalty = penalty;
+    } else {
+      state.stolenHeat = Number(state.stolenHeat) - 1;
+    }
+  }
+
+  state.lastSales = { ...(state.today.byCategory ?? {}) };
   state.totals.days += 1;
   state.day += 1;
   state.today = emptyToday();
-  report.restock = restock(state, goodsList, shopLevels);
+
+  if (state.autoRestock !== false) {
+    report.restock = restock(state, goodsList, shopLevels);
+  }
+
   return report;
 }
 
@@ -475,9 +606,7 @@ export function endDay(state, goodsList, shopLevels) {
 
 export function upgradeShop(state, goodsList, shopLevels) {
   const next = nextLevelInfo(state, shopLevels);
-  if (!next) {
-    return { ok: false, reason: "已经是最高等级" };
-  }
+  if (!next) return { ok: false, reason: "已经是最高等级" };
   if (state.cultivation < Number(next.cultivation ?? 0)) {
     return { ok: false, reason: `修为不足，需 ${next.cultivation}` };
   }
@@ -487,8 +616,167 @@ export function upgradeShop(state, goodsList, shopLevels) {
 
   state.money -= Number(next.cost ?? 0);
   state.shopLevel = Number(next.level);
-  const spent = restock(state, goodsList, shopLevels);
+  const spent = state.autoRestock !== false ? restock(state, goodsList, shopLevels) : 0;
   return { ok: true, level: next, spent };
+}
+
+// ────────────────────────── 行商 ──────────────────────────
+
+export function rollPeddler(state, peddlers, goodsList, shopLevels) {
+  if (!Array.isArray(peddlers) || peddlers.length === 0) return null;
+
+  const info = levelInfo(state, shopLevels);
+  const chance = Number(info.peddler_chance ?? 0);
+  const rng = createRng(`peddler|${state.day}|${state.seed}`);
+  if (rng() >= chance) return null;
+
+  const pool = peddlers.filter((item) => Number(item.min_shop_level ?? 1) <= Number(state.shopLevel));
+  if (pool.length === 0) return null;
+
+  const totalWeight = pool.reduce((sum, item) => sum + Math.max(1, Number(item.weight ?? 1)), 0);
+  let roll = rng() * totalWeight;
+  let template = pool[pool.length - 1];
+  for (const candidate of pool) {
+    roll -= Math.max(1, Number(candidate.weight ?? 1));
+    if (roll <= 0) {
+      template = candidate;
+      break;
+    }
+  }
+
+  const byId = new Map(goodsList.map((goods) => [goods.id, goods]));
+  const available = (template.goods_pool ?? [])
+    .map((id) => byId.get(id))
+    .filter((goods) => goods && isUnlocked(goods, state.shopLevel));
+  if (available.length === 0) return null;
+
+  const count = Math.min(available.length, 1 + Math.floor(rng() * 2));
+  const used = new Set();
+  const items = [];
+
+  for (let i = 0; i < count; i += 1) {
+    const goods = available[Math.floor(rng() * available.length)];
+    if (used.has(goods.id)) continue;
+    used.add(goods.id);
+
+    const range = Array.isArray(template.retail_price_ratio) ? template.retail_price_ratio : [0.6, 0.9];
+    const low = Number(range[0] ?? 0.6);
+    const high = Number(range[1] ?? low);
+    const price = Math.max(1, Math.round(goods.base_price * (low + rng() * (high - low))));
+
+    const rollAuthenticity = rng();
+    const fakeChance = Number(template.fake_chance ?? 0);
+    const stolenChance = Number(template.stolen_chance ?? 0);
+    let authenticity = "genuine";
+    if (rollAuthenticity < fakeChance) authenticity = "fake";
+    else if (rollAuthenticity < fakeChance + stolenChance) authenticity = "stolen";
+
+    items.push({ goodsId: goods.id, price, authenticity });
+  }
+
+  if (items.length === 0) return null;
+
+  return {
+    id: template.id,
+    name: template.name,
+    greet: template.greet_line,
+    hint: template.hint_line,
+    barter: template.barter !== false,
+    items,
+    uid: `${state.day}-peddler`,
+  };
+}
+
+function addStock(state, goodsId, count = 1) {
+  state.inventory[goodsId] = stockOf(state, goodsId) + count;
+}
+
+export function peddlerBuy(state, peddler, index, goodsList) {
+  const item = peddler?.items?.[index];
+  if (!item) return { ok: false, reason: "这件货已经不在了。" };
+  if (state.money < item.price) return { ok: false, reason: `灵石不够，需 ${item.price}` };
+
+  state.money -= item.price;
+  addStock(state, item.goodsId, 1);
+
+  if (item.authenticity === "fake") {
+    state.suspect[item.goodsId] = Number(state.suspect[item.goodsId] ?? 0) + 1;
+  }
+  if (item.authenticity === "stolen") {
+    state.stolenHeat = Math.max(Number(state.stolenHeat ?? 0), RULES.stolenHeatDays);
+  }
+
+  peddler.items.splice(index, 1);
+  return { ok: true, price: item.price, authenticity: item.authenticity };
+}
+
+/** 砍价：出 80%，五成概率被接受 */
+export function peddlerHaggle(state, peddler, index) {
+  const item = peddler?.items?.[index];
+  if (!item) return { ok: false, reason: "这件货已经不在了。" };
+  if (item.haggleTried) return { ok: false, refused: true, offer: 0, reason: "他已经不肯再松口了。" };
+
+  // 每件货只给一次砍价机会，否则可以无限重试直到蒙中
+  item.haggleTried = true;
+
+  const offer = Math.max(1, Math.round(item.price * RULES.haggleRatio));
+  const rng = createRng(`haggle|${peddler.uid}|${index}|${state.seed}`);
+  if (rng() >= RULES.haggleSuccess) {
+    return { ok: false, refused: true, offer };
+  }
+  if (state.money < offer) {
+    return { ok: false, reason: `灵石不够，需 ${offer}` };
+  }
+
+  state.money -= offer;
+  addStock(state, item.goodsId, 1);
+  if (item.authenticity === "fake") {
+    state.suspect[item.goodsId] = Number(state.suspect[item.goodsId] ?? 0) + 1;
+  }
+  if (item.authenticity === "stolen") {
+    state.stolenHeat = Math.max(Number(state.stolenHeat ?? 0), RULES.stolenHeatDays);
+  }
+
+  peddler.items.splice(index, 1);
+  return { ok: true, price: offer, authenticity: item.authenticity };
+}
+
+/** 以物易物：用自己仓库里的一件去换 */
+export function evaluateBarter(state, goodsList, playerGoodsId, peddlerItem) {
+  const goods = goodsList.find((item) => item.id === playerGoodsId);
+  if (!goods) return { ok: false, reason: "没有这件货。" };
+  if (stockOf(state, playerGoodsId) <= 0) return { ok: false, reason: "库存里没有这件货。" };
+  if (!peddlerItem) return { ok: false, reason: "对方已经收摊。" };
+
+  const mine = marketPrice(goods, state.day, state.seed);
+  const theirs = Number(peddlerItem.price);
+  if (mine >= theirs * RULES.peddlerBarterFloor) {
+    return { ok: true, needMoney: 0, mine, theirs };
+  }
+
+  const gap = Math.round(theirs - mine);
+  if (state.money >= gap) return { ok: true, needMoney: gap, mine, theirs };
+  return { ok: false, reason: `还得补 ${gap} 灵石，你不够。`, mine, theirs };
+}
+
+export function applyBarter(state, peddler, index, playerGoodsId, goodsList) {
+  const item = peddler?.items?.[index];
+  const check = evaluateBarter(state, goodsList, playerGoodsId, item);
+  if (!check.ok) return check;
+
+  if (check.needMoney > 0) state.money -= check.needMoney;
+  state.inventory[playerGoodsId] = Math.max(0, stockOf(state, playerGoodsId) - 1);
+  addStock(state, item.goodsId, 1);
+
+  if (item.authenticity === "fake") {
+    state.suspect[item.goodsId] = Number(state.suspect[item.goodsId] ?? 0) + 1;
+  }
+  if (item.authenticity === "stolen") {
+    state.stolenHeat = Math.max(Number(state.stolenHeat ?? 0), RULES.stolenHeatDays);
+  }
+
+  peddler.items.splice(index, 1);
+  return { ok: true, needMoney: check.needMoney };
 }
 
 // ────────────────────────── 存档 ──────────────────────────
@@ -505,12 +793,11 @@ export function deserialize(payload, goodsList, shopLevels) {
   if (!payload || typeof payload !== "object") return null;
 
   const version = Number(payload.version);
-  if (version !== 1 && version !== SAVE_VERSION) return null;
+  if (version !== 1 && version !== 2 && version !== SAVE_VERSION) return null;
 
   const raw = payload.state;
   if (!raw || typeof raw !== "object") return null;
 
-  // v1 存档没有店铺等级，按 1 处理
   const shopLevel = version === 1 ? 1 : clampShopLevel(raw.shopLevel, shopLevels);
 
   const inventory = {};
@@ -520,6 +807,24 @@ export function deserialize(payload, goodsList, shopLevels) {
 
   const today = raw.today ?? {};
   const totals = raw.totals ?? {};
+  const byCategory = {};
+  const rawByCategory = today.byCategory ?? {};
+  for (const key of Object.keys(rawByCategory)) {
+    byCategory[key] = Math.max(0, Math.floor(toNumber(rawByCategory[key], 0)));
+  }
+
+  const suspect = {};
+  const rawSuspect = raw.suspect ?? {};
+  for (const key of Object.keys(rawSuspect)) {
+    const count = Math.max(0, Math.floor(toNumber(rawSuspect[key], 0)));
+    if (count > 0) suspect[key] = count;
+  }
+
+  const lastSales = {};
+  const rawLastSales = raw.lastSales ?? {};
+  for (const key of Object.keys(rawLastSales)) {
+    lastSales[key] = Math.max(0, Math.floor(toNumber(rawLastSales[key], 0)));
+  }
 
   return {
     day: Math.max(1, Math.floor(toNumber(raw.day, 1))),
@@ -534,6 +839,7 @@ export function deserialize(payload, goodsList, shopLevels) {
       cost: toNumber(today.cost, 0),
       deals: toNumber(today.deals, 0),
       walked: toNumber(today.walked, 0),
+      byCategory,
     },
     totals: {
       revenue: toNumber(totals.revenue, 0),
@@ -544,6 +850,10 @@ export function deserialize(payload, goodsList, shopLevels) {
     },
     seed: toNumber(raw.seed, Date.now()),
     queue: sanitizeQueue(raw.queue),
+    autoRestock: raw.autoRestock !== false,
+    suspect,
+    stolenHeat: Math.max(0, Math.floor(toNumber(raw.stolenHeat, 0))),
+    lastSales,
   };
 }
 
@@ -577,7 +887,6 @@ function toNumber(value, fallback) {
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
-/** 读档时清洗当日客流：丢掉非对象项，数值字段归位，避免脏存档把 UI 弄崩 */
 function sanitizeQueue(rawQueue) {
   if (!Array.isArray(rawQueue)) return [];
   return rawQueue

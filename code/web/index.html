@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>万宝阁 · M2 Web 验证版</title>
+  <title>万宝阁 · M3 Web 验证版</title>
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
@@ -38,10 +38,21 @@
       </section>
 
       <section class="panel shelf-panel">
-        <h2>可售货架</h2>
-        <div class="shelf" id="shelf"></div>
-        <h2 class="locked-title">下一阶货品</h2>
-        <div class="shelf" id="locked-shelf"></div>
+        <div class="tabs">
+          <button class="tab active" id="tab-shelf" type="button">货架</button>
+          <button class="tab" id="tab-restock" type="button">进货</button>
+        </div>
+
+        <div class="tab-view" id="shelf-view">
+          <div class="shelf" id="shelf"></div>
+          <h2 class="locked-title">下一阶货品</h2>
+          <div class="shelf" id="locked-shelf"></div>
+        </div>
+
+        <div class="tab-view hidden" id="restock-view">
+          <div class="restock-body" id="restock-body"></div>
+          <div class="restock-foot" id="restock-foot"></div>
+        </div>
       </section>
     </main>
 

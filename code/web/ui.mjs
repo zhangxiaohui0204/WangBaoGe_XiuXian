@@ -1,12 +1,9 @@
 /**
- * 万宝阁 Web 验证版 · 表现层
+ * 万宝阁 Web 验证版 · 表现层（M3）
  *
  * 规则来自 game.mjs，立绘来自 art.mjs。本文件只做 DOM 与交互编排。
- *
- * 立绘节点只创建一次（按身份 key 缓存），之后仅切 dataset.mood 与 CSS 类，
- * 这样呼吸/眨眼/点头动画才不会被重建打断。
- * 立绘标记由 art.mjs 生成（可信常量），因此使用 innerHTML 注入；
- * 玩家可见文本一律走 textContent。
+ * 立绘节点按身份缓存、只切 dataset.mood，保证 CSS 动画不被重建打断；
+ * 玩家可见文本一律 textContent，只有自产 SVG 标记用 innerHTML。
  */
 
 import * as Game from "./game.mjs";
@@ -39,12 +36,19 @@ const dom = {
   lockedShelf: document.getElementById("locked-shelf"),
   bottombar: document.getElementById("bottombar"),
   rules: document.getElementById("rules"),
+  tabShelf: document.getElementById("tab-shelf"),
+  tabRestock: document.getElementById("tab-restock"),
+  shelfView: document.getElementById("shelf-view"),
+  restockView: document.getElementById("restock-view"),
+  restockBody: document.getElementById("restock-body"),
+  restockFoot: document.getElementById("restock-foot"),
 };
 
 let goodsList = [];
 let goodsById = new Map();
 let customers = [];
 let shopLevels = [];
+let peddlers = [];
 
 let state = null;
 let queue = [];
@@ -57,6 +61,11 @@ let phase = "idle";
 let dialogueText = "载入中……";
 let hintText = "";
 
+let tab = "shelf";
+let restockPlan = {};
+let collapsed = new Set();
+let appraised = new Set();
+
 let guestNode = null;
 let guestKey = "";
 let ownerNode = null;
@@ -67,17 +76,20 @@ let lastDialogue = "";
 
 async function boot() {
   try {
-    const [goodsResponse, customersResponse, levelsResponse] = await Promise.all([
+    const responses = await Promise.all([
       fetch("/data/goods.json", { cache: "no-store" }),
       fetch("/data/customers.json", { cache: "no-store" }),
       fetch("/data/shop_levels.json", { cache: "no-store" }),
+      fetch("/data/peddlers.json", { cache: "no-store" }),
     ]);
-    if (!goodsResponse.ok || !customersResponse.ok || !levelsResponse.ok) {
-      throw new Error(`数据表请求失败（${goodsResponse.status} / ${customersResponse.status} / ${levelsResponse.status}）`);
+    const [goodsResponse, customersResponse, levelsResponse, peddlersResponse] = responses;
+    if (responses.some((item) => !item.ok)) {
+      throw new Error(`数据表请求失败（${responses.map((item) => item.status).join(" / ")}）`);
     }
     goodsList = Object.values(await goodsResponse.json());
     customers = await customersResponse.json();
     shopLevels = await levelsResponse.json();
+    peddlers = await peddlersResponse.json();
     goodsById = new Map(goodsList.map((goods) => [goods.id, goods]));
     renderRules();
     startNewGame();
@@ -91,15 +103,17 @@ function startNewGame() {
   state = Game.newGame(goodsList, shopLevels);
   queue = Game.buildQueue(customers, state.day, state.seed, state.shopLevel, shopLevels);
   state.queue = queue;
+  state.peddler = Game.rollPeddler(state, peddlers, goodsList, shopLevels);
   resetCounter();
   guestMood = "happy";
+  restockPlan = {};
   dialogueText =
     "九洲坊市，落霞街尾。\n万宝阁的门板吱呀一声推开，祖传天机算盘挂在柜台上。\n\n点「下一位客人」开张。";
-  hintText = "M2 验证版：多件交易、进货规则、Q 版立绘与动效。";
+  hintText = "M3 验证版：手动进货、修为分层客群、行商易物、九类货品。";
   render();
 }
 
-// ────────────────────────── 交互 ──────────────────────────
+// ────────────────────────── 交易交互 ──────────────────────────
 
 function nextCustomer() {
   if (current || queue.length === 0) return;
@@ -109,12 +123,108 @@ function nextCustomer() {
   basket = [];
   offeredPrice = 0;
   counterPrice = 0;
+  appraised = new Set();
   dialogueText = `${current.greet_line ?? ""}\n${current.hint_line ?? ""}`;
   hintText = `这一单他最多要 ${current.wantCount ?? 1} 件，可以多选。`;
   render();
 }
 
+function callPeddler() {
+  if (!state.peddler || current) return;
+  const offer = state.peddler;
+  current = {
+    kind: "peddler",
+    uid: offer.uid,
+    name: offer.name,
+    identity: "行商",
+    identity_key: "scattered",
+    realm: "来历不明",
+    realm_tier: "qi",
+    budget: 0,
+    wantCount: 1,
+    patienceLeft: 1,
+    greet_line: offer.greet,
+    hint_line: offer.hint,
+  };
+  phase = "peddler";
+  basket = [];
+  offeredPrice = 0;
+  counterPrice = 0;
+  appraised = new Set();
+  dialogueText = `${offer.greet}\n${offer.hint}`;
+  hintText = "他是来卖货的。可以买、可以砍价，也可以拿自己的货换。";
+  render();
+}
+
+function peddlerAppraise(index) {
+  const item = state.peddler?.items?.[index];
+  if (!item) return;
+  appraised.add(index);
+  if (item.authenticity === "fake") {
+    hintText = "算盘一响：这件的灵气是空的——赝品。";
+  } else if (item.authenticity === "stolen") {
+    hintText = "看不出问题，但来路……总觉得不对劲。";
+  } else {
+    hintText = "货是真的，成色也对得住这个价。";
+  }
+  render();
+}
+
+function peddlerBuyAt(index) {
+  const result = Game.peddlerBuy(state, state.peddler, index, goodsList);
+  if (!result.ok) {
+    hintText = result.reason;
+    render();
+    return;
+  }
+  hintText = result.authenticity === "fake" ? `花了 ${result.price} 灵石——可这手感有点轻。` : `成交，${result.price} 灵石。`;
+  if (state.peddler.items.length === 0) {
+    dialogueText = "他把空袖子一翻，拱手走了。";
+    state.peddler = null;
+    resetCounter();
+  }
+  render();
+}
+
+function peddlerHaggleAt(index) {
+  const result = Game.peddlerHaggle(state, state.peddler, index);
+  if (!result.ok) {
+    hintText = result.refused ? "他摇头：这价我不亏死？" : result.reason;
+    render();
+    return;
+  }
+  hintText = `砍到 ${result.price} 灵石成交。`;
+  if (state.peddler.items.length === 0) {
+    dialogueText = "他把空袖子一翻，拱手走了。";
+    state.peddler = null;
+    resetCounter();
+  }
+  render();
+}
+
+function doBarter(playerGoodsId) {
+  if (!state.peddler || state.peddler.items.length === 0) return;
+  const result = Game.applyBarter(state, state.peddler, 0, playerGoodsId, goodsList);
+  if (!result.ok) {
+    hintText = result.reason;
+    render();
+    return;
+  }
+  hintText = result.needMoney > 0 ? `换了，另补 ${result.needMoney} 灵石。` : "换成了，谁也不吃亏。";
+  if (state.peddler.items.length === 0) {
+    dialogueText = "他把空袖子一翻，拱手走了。";
+    state.peddler = null;
+    resetCounter();
+  }
+  render();
+}
+
 function addToBasket(goodsId) {
+  if (phase === "peddler") {
+    hintText = "行商只卖不买，先送客再接客。";
+    render();
+    return;
+  }
   if (!current) {
     hintText = "先招呼客人，再挑货。";
     render();
@@ -129,7 +239,7 @@ function addToBasket(goodsId) {
     return;
   }
   if (!Game.wants(current, goods)) {
-    hintText = `${current.name} 不要${goods.category === "pill" ? "丹药以外的" : ""}这个品类。`;
+    hintText = `${current.name} 不要这个品类。`;
     render();
     return;
   }
@@ -191,6 +301,19 @@ function quote() {
   if (!current || basket.length === 0) return;
 
   const items = basketItems();
+
+  // 赝品可能被当场识破
+  for (const item of items) {
+    const exposure = Game.exposureCheck(state, item.goods);
+    if (exposure.exposed) {
+      dialogueText = `「这${item.goods.name}……不对，是拿赝品糊弄我？」\n客人拂袖而去。（声望 -8）`;
+      hintText = "赝品被识破了，这一单黄了。";
+      resetCounter();
+      render();
+      return;
+    }
+  }
+
   const result = Game.evaluateBasket(current, items, offeredPrice, state.reputation);
   guestMood = result.mood ?? "confused";
   const mood = MOOD_TEXT[guestMood] ?? "";
@@ -250,6 +373,16 @@ function acceptCounter() {
 function leaveCustomer() {
   if (!current) return;
   const who = current.name;
+
+  if (phase === "peddler") {
+    state.peddler = null;
+    dialogueText = `${who} 把袖子一收，转身走了。`;
+    hintText = "没做成这笔。";
+    resetCounter();
+    render();
+    return;
+  }
+
   Game.recordWalkaway(state);
   dialogueText = `${who} 空着手走了。\n（声望 -1）`;
   hintText = "送客会掉声望，慎用。";
@@ -267,28 +400,8 @@ function upgradeShop() {
   dialogueText =
     `匾额换了新的，「万宝阁」三个字被重新描了金。\n` +
     `铺子升到 Lv.${result.level.level}「${result.level.name}」，货架也宽了一圈。`;
-  hintText = `升级 ${result.level.cost} 灵石，补货 ${result.spent} 灵石；新货空着就点「立即进货」。`;
+  hintText = `升级 ${result.level.cost} 灵石，自动补货 ${result.spent} 灵石。`;
   bumpStage();
-  render();
-}
-
-function restockNow() {
-  const forecast = Game.restockQuote(state, goodsList, shopLevels);
-  if (forecast.gapCount === 0) {
-    hintText = "货架已经满了。";
-    render();
-    return;
-  }
-  if (forecast.cost <= 0) {
-    hintText = "灵石不够，一件都进不了。";
-    render();
-    return;
-  }
-  const spent = Game.restock(state, goodsList, shopLevels);
-  dialogueText = `伙计把货一件件搬上架（支出 ${spent} 灵石）。`;
-  hintText = forecast.affordable
-    ? `进货花了 ${spent} 灵石，货架已补满。`
-    : `进货花了 ${spent} 灵石，灵石不够没补满。`;
   render();
 }
 
@@ -306,6 +419,7 @@ function closeShop() {
   const report = Game.endDay(state, goodsList, shopLevels);
   queue = Game.buildQueue(customers, state.day, state.seed, state.shopLevel, shopLevels);
   state.queue = queue;
+  state.peddler = Game.rollPeddler(state, peddlers, goodsList, shopLevels);
   dialogueText = reportText(report);
   hintText = "日结完成，已自动存档（浏览器本地）。";
   saveSilently();
@@ -319,6 +433,45 @@ function resetGame() {
 
 function toggleRules() {
   dom.rules.classList.toggle("hidden");
+}
+
+// ────────────────────────── 进货面板 ──────────────────────────
+
+function switchTab(next) {
+  tab = next;
+  render();
+}
+
+function changePlan(goodsId, delta) {
+  const goods = goodsById.get(goodsId);
+  if (!goods) return;
+  const cap = Game.capFor(state, shopLevels);
+  const room = Math.max(0, cap - Game.stockOf(state, goodsId));
+  const value = Math.min(room, Math.max(0, (restockPlan[goodsId] ?? 0) + delta));
+  if (value <= 0) delete restockPlan[goodsId];
+  else restockPlan[goodsId] = value;
+  render();
+}
+
+function fillPlan() {
+  // 复用逻辑层的补货计划，保证「全补满」与「自动补货」行为一致
+  restockPlan = Game.planRestock(state, goodsList, shopLevels).plan;
+  hintText = "已按现有灵石填满计划，确认前还能改。";
+  render();
+}
+
+function confirmRestock() {
+  const spent = Game.restockManual(state, restockPlan, goodsList, shopLevels);
+  restockPlan = {};
+  dialogueText = `伙计把货一件件搬上架（支出 ${spent} 灵石）。`;
+  hintText = spent > 0 ? `进货花了 ${spent} 灵石。` : "这些货已经满了，没花钱。";
+  render();
+}
+
+function toggleGroup(category) {
+  if (collapsed.has(category)) collapsed.delete(category);
+  else collapsed.add(category);
+  render();
 }
 
 // ────────────────────────── 内部 ──────────────────────────
@@ -344,6 +497,7 @@ function resetCounter() {
   counterPrice = 0;
   phase = "idle";
   guestMood = "happy";
+  appraised = new Set();
 }
 
 function consumePatience() {
@@ -394,6 +548,7 @@ function loadGame() {
     ? loaded.queue
     : Game.buildQueue(customers, state.day, state.seed, state.shopLevel, shopLevels);
   state.queue = queue;
+  state.peddler = Game.rollPeddler(state, peddlers, goodsList, shopLevels);
   resetCounter();
   dialogueText = `读档完成：第 ${state.day} 天，Lv.${state.shopLevel}。`;
   hintText = "存档来自浏览器本地存储，与 Godot 存档不互通。";
@@ -401,6 +556,7 @@ function loadGame() {
 }
 
 function shopStateText() {
+  if (phase === "peddler") return "行商上门";
   if (phase === "counter") return "议价中";
   if (current) return "待客中";
   if (queue.length === 0) return "今日已毕";
@@ -415,15 +571,16 @@ function tideText() {
 }
 
 function reportText(report) {
-  return [
+  const lines = [
     `【第 ${report.day} 天 日结】`,
     `营业额 ${report.revenue}  ·  成本 ${report.cost}  ·  净利 ${report.profit}`,
     `成交 ${report.deals} 件  ·  走掉 ${report.walked} 人`,
     `打坐悟道 +${report.meditate} 修为`,
-    `明日备货支出 ${report.restock} 灵石`,
-    "",
-    `天亮了，第 ${state.day} 天开门，当前 Lv.${state.shopLevel}。`,
-  ].join("\n");
+  ];
+  if (report.restock > 0) lines.push(`明日备货支出 ${report.restock} 灵石`);
+  if (report.stolenPenalty > 0) lines.push(`赃物被查，罚没 ${report.stolenPenalty} 灵石（声望 -8）`);
+  lines.push("", `天亮了，第 ${state.day} 天开门，当前 Lv.${state.shopLevel}。`);
+  return lines.join("\n");
 }
 
 // ────────────────────────── 立绘 ──────────────────────────
@@ -443,10 +600,11 @@ function ensureGuestNode() {
     }
     return;
   }
-  if (guestKey !== current.identity_key || !guestNode || !guestNode.isConnected) {
-    dom.guestArt.innerHTML = portraitSvg(current.identity_key, guestMood);
+  const key = current.identity_key ?? "scattered";
+  if (guestKey !== key || !guestNode || !guestNode.isConnected) {
+    dom.guestArt.innerHTML = portraitSvg(key, guestMood);
     guestNode = dom.guestArt.querySelector("svg");
-    guestKey = current.identity_key;
+    guestKey = key;
   }
   if (guestNode) guestNode.dataset.mood = guestMood;
 }
@@ -497,6 +655,12 @@ function mkButton(label, variant, onClick) {
   return button;
 }
 
+function miniButton(label, variant, onClick) {
+  const button = mkButton(label, variant, onClick);
+  button.classList.add("mini");
+  return button;
+}
+
 function svgBox(markup, extraClass) {
   const holder = el("div", `svg-holder ${extraClass}`.trim());
   holder.innerHTML = markup;
@@ -512,9 +676,8 @@ function render() {
   renderQueueList();
   renderStage();
   renderCounterInfo();
-  renderBasket();
-  renderShelf();
-  renderLocked();
+  renderBasketArea();
+  renderTabs();
   renderActions();
 
   if (dialogueText !== lastDialogue) {
@@ -526,9 +689,9 @@ function render() {
 
 function renderTop() {
   dom.topbar.replaceChildren();
-
   const info = Game.levelInfo(state, shopLevels);
   const next = Game.nextLevelInfo(state, shopLevels);
+  const mix = Game.crowdMix(customers, state.shopLevel);
 
   const left = el("div", "row");
   left.append(
@@ -536,6 +699,7 @@ function renderTop() {
     el("span", "level-badge", `Lv.${info.level} ${info.name}`),
     el("span", "stat", `第 ${state.day} 天 · ${shopStateText()}`),
     el("span", "stat jade", `灵潮 ${tideText()}`),
+    el("span", "stat muted", `客群 练气${mix.qi}% 筑基${mix.foundation}% 金丹${mix.golden}%`),
   );
 
   const right = el("div", "row");
@@ -559,18 +723,28 @@ function renderTop() {
     right.append(el("span", "stat muted", "已是最高等级"));
   }
 
-  const rulesButton = mkButton("规则", "", toggleRules);
-  rulesButton.classList.add("upgrade");
-  right.append(rulesButton);
-
+  right.append(miniButton("规则", "", toggleRules));
   dom.topbar.append(left, el("span", "spacer"), right);
 }
 
 function renderQueueList() {
   dom.queue.replaceChildren();
 
+  if (state.peddler && !current) {
+    const peddlerCard = el("div", "queue-item peddler");
+    peddlerCard.append(svgBox(portraitSvg("scattered", "thinking"), "queue-avatar"));
+    const body = el("div", "queue-body");
+    body.append(
+      el("span", "queue-name", `行商 · ${state.peddler.name}`),
+      el("span", "queue-meta", "背包客 · 不是来买东西的"),
+    );
+    peddlerCard.append(body);
+    peddlerCard.append(miniButton("接待", "gold", callPeddler));
+    dom.queue.append(peddlerCard);
+  }
+
   if (queue.length === 0) {
-    dom.queue.append(el("p", "stat muted", "门口没人了，结账收店吧。"));
+    if (!state.peddler) dom.queue.append(el("p", "stat muted", "门口没人了，结账收店吧。"));
     return;
   }
 
@@ -579,8 +753,10 @@ function renderQueueList() {
     item.append(svgBox(portraitSvg(guest.identity_key, "happy"), "queue-avatar"));
 
     const body = el("div", "queue-body");
+    const name = el("span", "queue-name", guest.name ?? "客人");
+    name.style.color = Game.REALM_COLOR[guest.realm_tier] ?? Game.REALM_COLOR.qi;
     body.append(
-      el("span", "queue-name", guest.name ?? "客人"),
+      name,
       el("span", "queue-meta", `${guest.realm ?? ""} · ${guest.identity ?? ""}`),
       el("span", "queue-meta", `预算约 ${guest.budget ?? 0} · 要 ${guest.wantCount ?? 1} 件`),
     );
@@ -601,10 +777,17 @@ function renderStage() {
 function renderCounterInfo() {
   if (!current) {
     dom.customerName.textContent = "铺子静悄悄的";
+    dom.customerName.style.color = "";
     dom.customerInfo.textContent = "";
     dom.customerNeed.textContent = "";
+  } else if (phase === "peddler") {
+    dom.customerName.style.color = "";
+    dom.customerName.textContent = `行商 · ${current.name}`;
+    dom.customerInfo.textContent = "来历不明 · 只卖不买";
+    dom.customerNeed.textContent = `「${current.hint_line ?? ""}」`;
   } else {
     dom.customerName.textContent = current.name ?? "客人";
+    dom.customerName.style.color = Game.REALM_COLOR[current.realm_tier] ?? Game.REALM_COLOR.qi;
     dom.customerInfo.textContent =
       `${current.realm ?? "练气"} · ${current.identity ?? ""}　预算约 ${current.budget ?? 0} 灵石　要 ${current.wantCount ?? 1} 件　耐心 ${current.patienceLeft ?? 0}`;
     dom.customerNeed.textContent = `「${current.want_line ?? ""}」`;
@@ -613,7 +796,12 @@ function renderCounterInfo() {
   dom.hint.textContent = hintText ? `· ${hintText}` : "";
 }
 
-function renderBasket() {
+function renderBasketArea() {
+  if (phase === "peddler") {
+    renderPeddlerPanel();
+    return;
+  }
+
   dom.basket.replaceChildren();
   dom.basket.classList.toggle("empty", basket.length === 0);
 
@@ -645,50 +833,133 @@ function renderBasket() {
   dom.basket.append(total);
 }
 
+function renderPeddlerPanel() {
+  dom.basket.replaceChildren();
+  dom.basket.classList.remove("empty");
+
+  if (!state.peddler || state.peddler.items.length === 0) {
+    dom.basket.append(el("span", "basket-title", "他袖子里空了。"));
+    return;
+  }
+
+  dom.basket.append(el("span", "basket-title", `行商的货 · ${state.peddler.name}`));
+
+  state.peddler.items.forEach((item, index) => {
+    const goods = goodsById.get(item.goodsId);
+    if (!goods) return;
+
+    const row = el("div", "peddler-item");
+    row.append(svgBox(goodsIconSvg(goods.category, goods.rarity), "goods-icon"));
+
+    const main = el("div", "goods-main");
+    const name = el("span", "goods-name", goods.name ?? goods.id);
+    main.append(name, el("span", "goods-meta", `要价 ${item.price} 灵石`));
+    if (appraised.has(index)) {
+      main.append(el("span", "goods-meta warn",
+        item.authenticity === "fake" ? "鉴真：赝品" : item.authenticity === "stolen" ? "鉴真：看不出问题" : "鉴真：真品"));
+    }
+    row.append(main);
+
+    const actions = el("div", "row");
+    const haggleButton = miniButton("砍价", "", () => peddlerHaggleAt(index));
+    haggleButton.disabled = Boolean(item.haggleTried);
+
+    actions.append(
+      miniButton("鉴真", "jade", () => peddlerAppraise(index)),
+      haggleButton,
+      miniButton(`买下 ${item.price}`, "gold", () => peddlerBuyAt(index)),
+    );
+    row.append(actions);
+    dom.basket.append(row);
+  });
+
+  if (state.peddler.barter) {
+    const barter = el("div", "barter-box");
+    barter.append(el("span", "basket-title", "以物易物：拿自己的一件去换"));
+    const select = document.createElement("select");
+    select.className = "select";
+    const stockOptions = goodsList.filter((goods) => Game.stockOf(state, goods.id) > 0);
+    if (stockOptions.length === 0) {
+      barter.append(el("span", "stat muted", "仓库里没货可换。"));
+    } else {
+      for (const goods of stockOptions) {
+        const option = document.createElement("option");
+        option.value = goods.id;
+        option.textContent = `${goods.name}（存 ${Game.stockOf(state, goods.id)}）`;
+        select.append(option);
+      }
+      barter.append(select, miniButton("换", "jade", () => doBarter(select.value)));
+    }
+    dom.basket.append(barter);
+  }
+}
+
+function renderTabs() {
+  dom.tabShelf.classList.toggle("active", tab === "shelf");
+  dom.tabRestock.classList.toggle("active", tab === "restock");
+  dom.shelfView.classList.toggle("hidden", tab !== "shelf");
+  dom.restockView.classList.toggle("hidden", tab !== "restock");
+
+  if (tab === "shelf") renderShelf();
+  else renderRestock();
+}
+
 function renderShelf() {
   dom.shelf.replaceChildren();
   const shortage = Game.shortageIds(state, goodsList, shopLevels);
 
+  const groups = new Map();
   for (const goods of goodsList) {
     if (!Game.isUnlocked(goods, state.shopLevel)) continue;
-
-    const stock = Game.stockOf(state, goods.id);
-    const picked = basketCount(goods.id);
-    const button = el("button", picked > 0 ? "goods picked" : "goods");
-    button.type = "button";
-    button.append(svgBox(goodsIconSvg(goods.category, goods.rarity), "goods-icon"));
-
-    const main = el("div", "goods-main");
-    const meta = el("span", "goods-meta", `×${stock}　市价 ${Game.marketPrice(goods, state.day, state.seed)}`);
-    if (stock <= 0 && shortage.has(goods.id)) {
-      meta.textContent += "　缺货";
-      meta.classList.add("warn");
-    } else if (picked > 0) {
-      meta.textContent += `　已选 ${picked}`;
-    }
-    main.append(el("span", "goods-name", goods.name ?? goods.id), meta);
-    button.append(main);
-
-    button.disabled = stock <= 0;
-    button.addEventListener("click", () => addToBasket(goods.id));
-    dom.shelf.append(button);
+    if (!groups.has(goods.category)) groups.set(goods.category, []);
+    groups.get(goods.category).push(goods);
   }
-}
 
-function renderLocked() {
+  for (const [category, list] of groups) {
+    const wanted = Boolean(current && current.want_categories && current.want_categories.includes(category));
+    const isCollapsed = collapsed.has(category) && !wanted;
+    const label = Game.CATEGORY_LABEL[category] ?? category;
+
+    const header = el("button", "shelf-group", `${label} · ${list.length} 种 ${isCollapsed ? "›" : "⌄"}`);
+    header.type = "button";
+    header.addEventListener("click", () => toggleGroup(category));
+    dom.shelf.append(header);
+
+    if (isCollapsed) continue;
+
+    for (const goods of list) {
+      const stock = Game.stockOf(state, goods.id);
+      const picked = basketCount(goods.id);
+      const button = el("button", picked > 0 ? "goods picked" : "goods");
+      button.type = "button";
+      button.append(svgBox(goodsIconSvg(goods.category, goods.rarity), "goods-icon"));
+
+      const main = el("div", "goods-main");
+      const meta = el("span", "goods-meta", `×${stock}　市价 ${Game.marketPrice(goods, state.day, state.seed)}`);
+      if (stock <= 0 && shortage.has(goods.id)) {
+        meta.textContent += "　缺货";
+        meta.classList.add("warn");
+      } else if (picked > 0) {
+        meta.textContent += `　已选 ${picked}`;
+      }
+      main.append(el("span", "goods-name", goods.name ?? goods.id), meta);
+      button.append(main);
+      button.disabled = stock <= 0;
+      button.addEventListener("click", () => addToBasket(goods.id));
+      dom.shelf.append(button);
+    }
+  }
+
   dom.lockedShelf.replaceChildren();
   const nextTier = state.shopLevel + 1;
   const locked = goodsList.filter((goods) => Number(goods.unlock_level) === nextTier);
-
   if (locked.length === 0) {
     dom.lockedShelf.append(el("p", "stat muted", "已无更高阶货品。"));
     return;
   }
-
   for (const goods of locked) {
     const card = el("div", "goods locked");
     card.append(svgBox(goodsIconSvg(goods.category, goods.rarity), "goods-icon locked-icon"));
-
     const main = el("div", "goods-main");
     main.append(
       el("span", "goods-name", goods.name ?? goods.id),
@@ -700,8 +971,64 @@ function renderLocked() {
   }
 }
 
+function renderRestock() {
+  dom.restockBody.replaceChildren();
+  const cap = Game.capFor(state, shopLevels);
+  const lastSales = state.lastSales ?? {};
+
+  for (const goods of goodsList) {
+    if (!Game.isUnlocked(goods, state.shopLevel)) continue;
+
+    const stock = Game.stockOf(state, goods.id);
+    const row = el("div", "restock-row");
+    row.append(svgBox(goodsIconSvg(goods.category, goods.rarity), "goods-icon"));
+
+    const main = el("div", "goods-main");
+    const sold = Number(lastSales[goods.category] ?? 0);
+    main.append(
+      el("span", "goods-name", goods.name ?? goods.id),
+      el("span", "goods-meta", `成本 ${goods.cost} · ${stock}/${cap}${sold > 0 ? ` · 昨售 ${sold}` : ""}`),
+    );
+    row.append(main);
+
+    const stepper = el("div", "stepper");
+    const planCount = restockPlan[goods.id] ?? 0;
+    stepper.append(
+      miniButton("−", "", () => changePlan(goods.id, -1)),
+      el("span", "stepper-value", String(planCount)),
+      miniButton("+", "", () => changePlan(goods.id, 1)),
+    );
+    row.append(stepper);
+    dom.restockBody.append(row);
+  }
+
+  const planCost = Object.entries(restockPlan).reduce(
+    (sum, [goodsId, count]) => sum + count * Number(goodsById.get(goodsId)?.cost ?? 0),
+    0,
+  );
+
+  dom.restockFoot.replaceChildren();
+  dom.restockFoot.append(el("span", "stat", `计划 ${planCost} / 现有 ${state.money}`));
+
+  const allButton = miniButton("全补满", "", fillPlan);
+  const clearButton = miniButton("清空", "", () => { restockPlan = {}; render(); });
+  const confirmButton = mkButton("确认进货", "gold", confirmRestock);
+  confirmButton.disabled = planCost <= 0 || planCost > state.money;
+  dom.restockFoot.append(allButton, clearButton, confirmButton);
+}
+
 function renderActions() {
   dom.bottombar.replaceChildren();
+
+  if (phase === "peddler") {
+    dom.bottombar.append(
+      mkButton("送客", "", leaveCustomer),
+      el("span", "spacer"),
+      mkButton("存档", "", saveGame),
+      mkButton("读档", "", loadGame),
+    );
+    return;
+  }
 
   const hasCustomer = Boolean(current);
   const hasBasket = basket.length > 0;
@@ -730,20 +1057,8 @@ function renderActions() {
   const leaveButton = mkButton("送客", "", leaveCustomer);
   leaveButton.disabled = !hasCustomer;
 
-  const forecast = Game.restockQuote(state, goodsList, shopLevels);
-  const restockButton = mkButton(
-    forecast.gapCount > 0 ? `立即进货（${forecast.cost}）` : "货架已满",
-    "",
-    restockNow,
-  );
-  restockButton.disabled = forecast.gapCount === 0 || forecast.cost <= 0;
-
   const closeButton = mkButton("结账收店", "red", closeShop);
   closeButton.disabled = hasCustomer || queue.length > 0;
-
-  const saveButton = mkButton("存档", "", saveGame);
-  const loadButton = mkButton("读档", "", loadGame);
-  const resetButton = mkButton("重开", "", resetGame);
 
   dom.bottombar.append(
     next,
@@ -756,11 +1071,10 @@ function renderActions() {
     clearButton,
     leaveButton,
     el("span", "spacer"),
-    restockButton,
     closeButton,
-    saveButton,
-    loadButton,
-    resetButton,
+    mkButton("存档", "", saveGame),
+    mkButton("读档", "", loadGame),
+    mkButton("重开", "", resetGame),
   );
 }
 
@@ -770,11 +1084,12 @@ function renderRules() {
 
   const list = el("ol");
   [
-    "每天开门自动补货，补到当前等级的库存上限。",
-    "按成本价扣灵石；灵石不够时按比例少进，每种货都能补一点。",
+    "每天开门自动补货，补到当前等级的库存上限（可在「进货」页关闭）。",
+    "灵石不够时按比例少进，每种货都能补一点。",
+    "也可以自己决定进什么：右栏「进货」页逐件加减，确认后扣款。",
     "库存上限随店铺等级提高：3 / 5 / 8 / 12 / 16。",
-    "新解锁的货品不会自己来，点「立即进货」即可上架。",
     "一次可以卖多件：点货品加进篮子，最后报整单价。",
+    "行商不定期上门，带的是来路不明的货——鉴真能辨赝品，辨不出赃物。",
   ].forEach((text) => list.append(el("li", "", text)));
   dom.rules.append(list);
   dom.rules.append(mkButton("知道了", "", toggleRules));

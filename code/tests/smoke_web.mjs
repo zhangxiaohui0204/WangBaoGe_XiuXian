@@ -28,8 +28,8 @@ function check(condition, message) {
 }
 
 // 1. 数据完整性
-check(goodsList.length === 15, `货品应为 15 种，实际 ${goodsList.length}`);
-check(customers.length === 5, `顾客身份应为 5 类，实际 ${customers.length}`);
+check(goodsList.length === 27, `货品应为 27 种，实际 ${goodsList.length}`);
+check(customers.length === 7, `顾客身份应为 7 类，实际 ${customers.length}`);
 check(shopLevels.length === 5, `店铺等级应为 5 级，实际 ${shopLevels.length}`);
 
 for (const goods of goodsList) {
@@ -124,7 +124,7 @@ const upgrade = Game.upgradeShop(climber, goodsList, shopLevels);
 check(upgrade.ok, `条件满足时应升级成功：${upgrade.reason ?? ""}`);
 check(climber.shopLevel === 2, "升级后应为 2 级");
 check(climber.money < 50000, "升级应扣灵石");
-check(Game.unlockedGoods(climber, goodsList).length === 6, "2 级铺子应解锁 6 种货");
+check(Game.unlockedGoods(climber, goodsList).length === 10, `2 级铺子应解锁 10 种货，实际 ${Game.unlockedGoods(climber, goodsList).length}`);
 
 const lowCult = Game.newGame(goodsList, shopLevels, 45);
 lowCult.money = 50000;
@@ -136,7 +136,7 @@ maxed.shopLevel = 5;
 maxed.money = 1e9;
 maxed.cultivation = 1e6;
 check(!Game.upgradeShop(maxed, goodsList, shopLevels).ok, "满级后不应再升级");
-check(Game.unlockedGoods(maxed, goodsList).length === 15, "5 级铺子应解锁全部货品");
+check(Game.unlockedGoods(maxed, goodsList).length === 27, "5 级铺子应解锁全部货品");
 
 // 7.5 按比例补货（修复"新货抢不到钱"）
 const thin = Game.newGame(goodsList, shopLevels, 46);
@@ -197,6 +197,110 @@ Game.recordBasketDeal(dealState, basketItems, 100);
 check(dealState.money === moneyBefore + 100, `整单成交应入账 100，实际 ${dealState.money - moneyBefore}`);
 check(Game.stockOf(dealState, "pill_huiling_1") === stockBefore - 1, "整单成交应逐件扣库存");
 check(dealState.today.deals === 2, `成交件数应为 2，实际 ${dealState.today.deals}`);
+
+// 7.7 手动进货
+const manual = Game.newGame(goodsList, shopLevels, 49);
+manual.money = 1000;
+manual.inventory.pill_huiling_1 = 0;
+const spentManual = Game.restockManual(manual, { pill_huiling_1: 2, pill_taiyi_1: 5 }, goodsList, shopLevels);
+check(Game.stockOf(manual, "pill_huiling_1") === 2, "手动进货应按指定数量补");
+check(Game.stockOf(manual, "pill_taiyi_1") === 0, "未解锁货品不应被进货");
+check(spentManual === 36, `手动进货应扣 36 灵石，实际 ${spentManual}`);
+
+const capped = Game.newGame(goodsList, shopLevels, 50);
+capped.inventory.pill_huiling_1 = 0;
+Game.restockManual(capped, { pill_huiling_1: 99 }, goodsList, shopLevels);
+check(Game.stockOf(capped, "pill_huiling_1") === Game.capFor(capped, shopLevels), "手动进货不得超过等级上限");
+
+// 7.8 客群权重与境界分层
+const mixL1 = Game.crowdMix(customers, 1);
+const mixL5 = Game.crowdMix(customers, 5);
+check(mixL1.foundation === 0 && mixL1.golden === 0, "1 级铺子不应出现筑基/金丹客");
+check(mixL5.foundation + mixL5.golden > mixL5.qi, `5 级铺子高修为客应占多数，实际 ${JSON.stringify(mixL5)}`);
+
+// 7.9 行商生成
+const peddlers = JSON.parse(readFileSync(path.join(DATA_ROOT, "peddlers.json"), "utf8"));
+check(peddlers.length === 3, `行商模板应为 3 个，实际 ${peddlers.length}`);
+
+const pedState = Game.newGame(goodsList, shopLevels, 1234);
+pedState.shopLevel = 3;
+let peddler = null;
+for (let i = 0; i < 200 && !peddler; i += 1) {
+  pedState.day += 1;
+  peddler = Game.rollPeddler(pedState, peddlers, goodsList, shopLevels);
+}
+check(peddler !== null, "200 天内应至少出现一次行商");
+if (peddler) {
+  check(peddler.items.length >= 1, "行商至少带一件货");
+  check(peddler.items[0].price > 0, "行商报价应为正");
+  check(["genuine", "fake", "stolen"].includes(peddler.items[0].authenticity), "货源标记非法");
+}
+
+// 7.10 行商买卖与风险标记
+const buyState = Game.newGame(goodsList, shopLevels, 55);
+buyState.money = 100000;
+const fakePeddler = { uid: "t", items: [{ goodsId: "weapon_qingfeng_1", price: 100, authenticity: "fake" }] };
+const buy = Game.peddlerBuy(buyState, fakePeddler, 0, goodsList);
+check(buy.ok && buyState.money === 99900, "买下应扣款");
+check(buyState.suspect.weapon_qingfeng_1 === 1, "赝品应记一笔嫌疑");
+
+const stolenState = Game.newGame(goodsList, shopLevels, 56);
+stolenState.money = 100000;
+const stolenPeddler = { uid: "s", items: [{ goodsId: "weapon_qingfeng_1", price: 100, authenticity: "stolen" }] };
+Game.peddlerBuy(stolenState, stolenPeddler, 0, goodsList);
+check(stolenState.stolenHeat === 3, "赃物应留下 3 天追查热度");
+
+// 以物易物
+const barterState = Game.newGame(goodsList, shopLevels, 57);
+barterState.money = 100000;
+const tradeItem = { goodsId: "pill_jiuzhuan_1", price: 900, authenticity: "genuine" };
+const barterCheck = Game.evaluateBarter(barterState, goodsList, "pill_huiling_1", tradeItem);
+check(barterCheck.ok === false || barterCheck.needMoney > 0, "低价换高价应要求补差");
+const applied = Game.applyBarter(barterState, { uid: "b", items: [tradeItem] }, 0, "pill_huiling_1", goodsList);
+check(applied.ok === true, `补差够时应能成交：${applied.reason ?? ""}`);
+check(Game.stockOf(barterState, "pill_jiuzhuan_1") === 1, "换来的货应入库");
+
+// 砍价每件只能一次
+const hState = Game.newGame(goodsList, shopLevels, 62);
+hState.money = 100000;
+const hPeddler = { uid: "h", items: [{ goodsId: "pill_huiling_1", price: 100, authenticity: "genuine" }] };
+Game.peddlerHaggle(hState, hPeddler, 0);
+check(Game.peddlerHaggle(hState, hPeddler, 0).ok === false, "同一件货不应允许重复砍价");
+
+// 统一补货计划：计划与实际花费必须一致，且不得超支
+const planState = Game.newGame(goodsList, shopLevels, 63);
+planState.money = 200;
+for (const goods of goodsList) planState.inventory[goods.id] = 0;
+const planned = Game.planRestock(planState, goodsList, shopLevels);
+let planCost = 0;
+for (const [goodsId, count] of Object.entries(planned.plan)) {
+  planCost += count * Number(goodsById.get(goodsId).cost);
+}
+check(planCost === planned.spent, `计划花费应与实际一致（${planCost} / ${planned.spent}）`);
+check(planCost <= planState.money, "补货计划不应超支");
+
+// 7.11 赝品与赃物的后果
+const clean = Game.newGame(goodsList, shopLevels, 59);
+check(Game.exposureCheck(clean, goodsById.get("pill_huiling_1")).exposed === false, "没有嫌疑时不应识破");
+
+const suspicious = Game.newGame(goodsList, shopLevels, 60);
+suspicious.suspect = { pill_huiling_1: 2 };
+let lastSuspect = 2;
+for (let d = 1; d <= 20 && lastSuspect > 0; d += 1) {
+  suspicious.day = d;
+  const result = Game.exposureCheck(suspicious, goodsById.get("pill_huiling_1"));
+  check(result.left <= lastSuspect, "嫌疑次数只应减少");
+  lastSuspect = result.left;
+}
+
+const heatState = Game.newGame(goodsList, shopLevels, 61);
+let penalized = 0;
+for (let d = 0; d < 20; d += 1) {
+  heatState.stolenHeat = 3;
+  const report = Game.endDay(heatState, goodsList, shopLevels);
+  if (report.stolenPenalty > 0) penalized += 1;
+}
+check(penalized > 0, "赃物应偶尔被查并按罚灵石");
 
 // 8. 一百天经营（含升级）
 const state = Game.newGame(goodsList, shopLevels, 777);
