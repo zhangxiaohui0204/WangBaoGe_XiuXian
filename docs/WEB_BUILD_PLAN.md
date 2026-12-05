@@ -158,3 +158,25 @@ queue 空 & 无客人 ──结账收店──▶ 日结 → idle（新一天）
 
 - Web 版仅用于验证；正式版仍走 Godot，两边共用 `code/data/*.json`。
 - 若后续要合并，把 Web 版得到的数值结论回写到 `docs/BALANCE.md`，再同步到 GDScript 常数。
+
+---
+
+## 十、追加：单文件 exe 交付（2026-12-05）
+
+使用者不想碰命令行，因此把 Web 版打包成双击即玩的 `build\TobeGodShop.exe`。
+
+| 项 | 做法 |
+|---|---|
+| 技术 | C# 5 + WinForms，用 Windows 自带的 `csc.exe`（.NET Framework 4.8）编译，零外部依赖 |
+| 服务 | 自写 `TcpListener` 的最小 HTTP/1.1 服务，**不用 HttpListener**（后者绑定前缀可能要管理员权限） |
+| 资源 | `web/` 与 `data/` 全部 `csc /resource:` 嵌入 exe（46 KB），运行时不读磁盘 → 天然无路径穿越 |
+| 地址 | 固定 `127.0.0.1`。监听只绑 IPv4 回环，`localhost` 可能先解析到 `::1` 而连接失败 |
+| 单实例 | 端口占用时先探测 `/` 的 `X-TobeGod-Shop` 响应头，是自家实例就只开浏览器后退出 |
+| 托盘 | `NotifyIcon` + 运行时生成的「宝」字图标，菜单为「打开页面 / 退出」 |
+| 关闭 | 响应后先 `Shutdown(Send)` 再关连接，并且**读干净请求头**——否则内核缓冲区残留会让 close 变成 RST，浏览器报 connection reset |
+
+**踩坑记录**
+
+1. PowerShell 5.1 会把无 BOM 的 `.ps1` 按 ANSI 解码 → 打包脚本必须纯 ASCII。
+2. `csc` 默认按系统代码页读源码 → 中文注释与字面量必须加 `/codepage:65001`。
+3. 探测用 `HEAD` 时，服务端返回非零 `Content-Length` 却没有 body，客户端会判为异常 → 改用 `GET`。

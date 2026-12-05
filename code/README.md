@@ -13,9 +13,21 @@ Godot 4 工程。M0 目标：跑通**单日营业闭环**——招呼客人 → 
 godot --path . --headless --quit
 ```
 
-## Web 验证版（没有 Godot 也能玩）
+## Web 验证版（双击 exe 就能玩）
 
-只用 Node 内置模块，零依赖、不需要联网：
+**首选：双击 `build\TobeGodShop.exe`** —— 自动起本地服务并打开浏览器，托盘常驻（右键可退出）。
+不需要 Node、不会弹命令行窗口。
+
+改了前端或数据表后需要重新打包，否则跑的还是旧内容：
+
+```
+powershell -ExecutionPolicy Bypass -File code\tools\build_web_exe.ps1
+```
+
+exe 支持两个参数：`--port=8090`（换端口）、`--no-browser`（只起服务不开浏览器）。
+重复双击不会开第二份服务：第二个实例检测到已有实例后会直接打开浏览器并退出。
+
+**备选：Node 直跑（开发用，改完刷新即生效）**
 
 ```
 node code/tools/serve.mjs
@@ -23,6 +35,8 @@ node code/tools/serve.mjs
 ```
 
 端口被占用时：`node code/tools/serve.mjs --port=8090`
+
+> `build/` 是交付产物目录，不进版本库；换机器后跑一次上面的打包脚本即可重新生成 exe。
 
 自检：
 
