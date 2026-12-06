@@ -1,0 +1,35 @@
+[
+    {
+        "id": "sect_taixu",
+        "name": "太虚宗",
+        "tax_rate": 0.05,
+        "base_tax": 100,
+        "exempt_realm_index": 15,
+        "support_realm_index": 16,
+        "support_goods": ["pill_taiyi_1", "manual_budong_1", "artifact_linghe_1"],
+        "protect": 0.15,
+        "desc": "正统大宗，税赋中规中矩，护店最力。"
+    },
+    {
+        "id": "sect_sanxiu",
+        "name": "散修盟",
+        "tax_rate": 0.03,
+        "base_tax": 50,
+        "exempt_realm_index": 15,
+        "support_realm_index": 16,
+        "support_goods": ["herb_jiuye_1", "material_xingchen_1", "beast_xunbao_1"],
+        "protect": 0.05,
+        "desc": "散修互助，税低但护店弱，胜在门槛低。"
+    },
+    {
+        "id": "sect_wantong",
+        "name": "万通商会",
+        "tax_rate": 0.07,
+        "base_tax": 150,
+        "exempt_realm_index": 15,
+        "support_realm_index": 16,
+        "support_goods": ["weapon_hantie_1", "artifact_juling_1", "weapon_zhanyue_1"],
+        "protect": 0.1,
+        "desc": "商道同门，税高但货源硬，适合走量的大铺。"
+    }
+]

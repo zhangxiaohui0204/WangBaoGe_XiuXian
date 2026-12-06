@@ -5,7 +5,7 @@
  *
  * 覆盖：数据完整性、客流确定性、价格边界、预算生效、议价四分支、
  *      按昨日销量补货、店铺升级、货品解锁、时辰/排队/雇员、100 天经营、
- *      存档 v5 与 v1~v4 旧档迁移。
+ *      存档 v6 与 v1~v5 旧档迁移。
  */
 
 import { readFileSync } from "node:fs";
@@ -23,6 +23,7 @@ const shopLevels = JSON.parse(readFileSync(path.join(DATA_ROOT, "shop_levels.jso
 const employeeTemplates = JSON.parse(readFileSync(path.join(DATA_ROOT, "employees.json"), "utf8"));
 const buildings = JSON.parse(readFileSync(path.join(DATA_ROOT, "buildings.json"), "utf8"));
 const recipes = JSON.parse(readFileSync(path.join(DATA_ROOT, "recipes.json"), "utf8"));
+const sects = JSON.parse(readFileSync(path.join(DATA_ROOT, "sects.json"), "utf8"));
 const goodsList = Object.values(goodsJson);
 const goodsById = new Map(goodsList.map((goods) => [goods.id, goods]));
 
@@ -39,6 +40,17 @@ check(shopLevels.length === 5, `店铺等级应为 5 级，实际 ${shopLevels.l
 check(employeeTemplates.length === 8, `雇员模板应为 8 名，实际 ${employeeTemplates.length}`);
 check(buildings.length === 2, `建筑应为 2 座，实际 ${buildings.length}`);
 check(recipes.length === 6, `配方应为 6 个，实际 ${recipes.length}`);
+check(sects.length === 3, `宗门应为 3 家，实际 ${sects.length}`);
+check(new Set(sects.map((sect) => sect.id)).size === sects.length, "宗门 id 不应重复");
+for (const sect of sects) {
+  check(sect.tax_rate > 0 && sect.tax_rate < 0.2, `${sect.id} 税率异常`);
+  check(sect.base_tax >= 0, `${sect.id} 底额异常`);
+  check(sect.exempt_realm_index < Game.REALMS.length, `${sect.id} 豁免境界越界`);
+  check(sect.support_realm_index < Game.REALMS.length, `${sect.id} 支持境界越界`);
+  for (const goodsId of sect.support_goods ?? []) {
+    check(Boolean(goodsById.get(goodsId)), `${sect.id} 支持货品 ${goodsId} 不存在`);
+  }
+}
 
 const expectedCategories = {
   pill: 7, talisman: 5, weapon: 6, artifact: 4, manual: 5, puppet: 5, herb: 5, material: 5, beast: 3,
@@ -551,6 +563,116 @@ if (v4) {
   check(v4.production.alchemy.queue.length === 0, "v4 存档默认没有生产队列");
 }
 
+// 7.14 宗门税 / 豁免 / 支持
+const taxState = Game.newGame(goodsList, shopLevels, 90);
+taxState.day = 30;
+taxState.sect.nextTaxDay = 30;
+taxState.money = 100000;
+taxState.today.revenue = 10000;
+taxState.autoRestock = false;
+const taxReport = Game.endDay(taxState, goodsList, shopLevels, [], [], sects);
+check(taxReport.tax === 500, `1 级太虚宗应缴 500，实际 ${taxReport.tax}`);
+check(taxReport.taxPaid === 500, `应实缴 500，实际 ${taxReport.taxPaid}`);
+check(taxState.money === 99500, `缴税后灵石应为 99500，实际 ${taxState.money}`);
+check(taxState.sect.favor === 5, "按时缴税应加 5 好感");
+check(taxState.sect.nextTaxDay === 60, "下次缴税应推到第 60 天");
+check(taxState.sect.monthRevenue === 0, "缴税后本月营收应清零");
+check(taxState.totals.tax === 500, "累计税赋应记 500");
+
+const exemptState = Game.newGame(goodsList, shopLevels, 91);
+exemptState.day = 30;
+exemptState.realmIndex = 15;
+exemptState.sect.nextTaxDay = 30;
+exemptState.money = 1000;
+exemptState.today.revenue = 10000;
+exemptState.autoRestock = false;
+const exemptReport = Game.endDay(exemptState, goodsList, shopLevels, [], [], sects);
+check(exemptReport.taxExempt === true && exemptReport.tax === 0, "修为达标应豁免");
+check(exemptState.money === 1000, "豁免不应扣灵石");
+check(exemptState.sect.favor === 5, "豁免也应加好感");
+check(exemptState.sect.supportOffer === null, "元婴初期只豁免，支持要到元婴中期");
+
+const debtState = Game.newGame(goodsList, shopLevels, 92);
+debtState.day = 30;
+debtState.sect.nextTaxDay = 30;
+debtState.money = 100;
+debtState.today.revenue = 10000;
+debtState.autoRestock = false;
+const debtReport = Game.endDay(debtState, goodsList, shopLevels, [], [], sects);
+check(debtReport.taxPaid === 100 && debtReport.taxDebt === 400, `首月应欠 400，实际 ${debtReport.taxDebt}`);
+check(debtState.money === 0 && debtState.sect.debt === 400, "欠税应入账");
+check(debtState.sect.debtMonths === 1, "欠税月数应为 1");
+check(debtState.reputation === 5, `欠税应扣 5 声望，实际 ${debtState.reputation}`);
+
+debtState.day = 60;
+debtState.sect.nextTaxDay = 60;
+debtState.today.revenue = 10000;
+const debt2 = Game.endDay(debtState, goodsList, shopLevels, [], [], sects);
+check(debt2.taxDebt === 900, `第二月应累计欠 900，实际 ${debt2.taxDebt}`);
+check(debtState.sect.debtMonths === 2, "欠税月数应为 2");
+check(Game.sectSupportLocked(debtState), "连续两月欠税应停支持");
+debtState.money = 1000;
+const debtPaid = Game.paySectDebt(debtState);
+check(debtPaid.ok && debtState.sect.debt === 0, "补缴后欠税应清零");
+check(!Game.sectSupportLocked(debtState), "补清后应恢复支持");
+
+const supportState = Game.newGame(goodsList, shopLevels, 93);
+supportState.shopLevel = 4;
+supportState.realmIndex = 16;
+supportState.day = 30;
+supportState.sect.nextTaxDay = 30;
+supportState.money = 100000;
+supportState.today.revenue = 10000;
+supportState.autoRestock = false;
+const supportReport = Game.endDay(supportState, goodsList, shopLevels, [], [], sects);
+check(supportReport.supportOffer === true, "缴税日应刷新宗门供货");
+const offer = supportState.sect.supportOffer;
+check(Boolean(offer), "应有七折供货");
+const offerStockBefore = Game.stockOf(supportState, offer.goodsId);
+const bought = Game.buySectSupport(supportState, goodsList, shopLevels, sects);
+check(bought.ok, `应能购入宗门供货：${bought.reason ?? ""}`);
+check(supportState.money === 100000 - offer.price, "购入应扣七折价");
+check(Game.stockOf(supportState, offer.goodsId) === offerStockBefore + 1, "供货应入库");
+check(supportState.sect.supportOffer === null, "购入后供货应清空");
+check(supportState.sect.favor === 7, `豁免 +5、购入 +2，好感应为 7，实际 ${supportState.sect.favor}`);
+
+const switchState = Game.newGame(goodsList, shopLevels, 94);
+switchState.shopLevel = 2;
+switchState.money = 1000;
+const switched = Game.switchSect(switchState, "sect_sanxiu", sects);
+check(switched.ok && switchState.sect.id === "sect_sanxiu", "应能改投散修盟");
+check(switchState.money === 1000 - Game.RULES.sectSwitchCost, "改投应扣灵石");
+check(switchState.sect.switched === true, "应记录已改投");
+check(switchState.sect.nextTaxDay === switchState.day + 30, "改投后税期应重算");
+check(!Game.switchSect(switchState, "sect_wantong", sects).ok, "只能改投一次");
+const lowShopSwitch = Game.newGame(goodsList, shopLevels, 95);
+lowShopSwitch.money = 1000;
+check(!Game.switchSect(lowShopSwitch, "sect_sanxiu", sects).ok, "Lv.1 不应能改投");
+
+const sectSave = Game.newGame(goodsList, shopLevels, 96);
+sectSave.sect.favor = 12;
+sectSave.sect.debt = 300;
+sectSave.sect.debtMonths = 1;
+sectSave.sect.supportOffer = { goodsId: "pill_taiyi_1", price: 3640 };
+const restoredSectState = Game.deserialize(JSON.parse(JSON.stringify(Game.serialize(sectSave))), goodsList, shopLevels);
+check(restoredSectState !== null, "v6 宗门存档往返失败");
+if (restoredSectState) {
+  check(restoredSectState.sect.favor === 12, "v6 存档应保留好感");
+  check(restoredSectState.sect.debt === 300, "v6 存档应保留欠税");
+  check(restoredSectState.sect.supportOffer?.goodsId === "pill_taiyi_1", "v6 存档应保留宗门供货");
+}
+
+const v5 = Game.deserialize(
+  { version: 5, state: { day: 10, money: 500, shopLevel: 2, inventory: { pill_huiling_1: 2 } } },
+  goodsList,
+  shopLevels,
+);
+check(v5 !== null, "v5 存档应能迁移到 v6");
+if (v5) {
+  check(v5.sect.id === "sect_taixu" && v5.sect.nextTaxDay === 30, "v5 存档默认太虚宗");
+  check(v5.sect.debt === 0 && v5.sect.favor === 0, "v5 存档默认无欠税、无好感");
+}
+
 // 8. 一百天经营（含升级、时辰与等待）
 function tryHireClerks(sim) {
   const slots = Game.employeeSlots(sim, shopLevels);
@@ -614,7 +736,7 @@ function runSimulation(days, options = {}) {
       }
     }
 
-    const report = Game.endDay(sim, goodsList, shopLevels);
+    const report = Game.endDay(sim, goodsList, shopLevels, [], [], options.sects ?? []);
     autoServed += report.autoServed;
     leftCount += report.leftUnserved;
     capHistory.push(Game.capFor(sim, shopLevels));
@@ -683,6 +805,14 @@ check(staffedRun.dealCount >= run.dealCount, `雇伙计后成交不应减少（$
 console.log(
   `  雇伙计：成交 ${staffedRun.dealCount} · 迟到 ${staffedRun.leftCount} · 代接 ${staffedRun.autoServed} · ` +
     `工资 ${staffedRun.sim.totals.wages} · 现金 ${staffedRun.sim.money} · Lv.${staffedRun.sim.shopLevel}`,
+);
+
+const sectRun = runSimulation(100, { seed: 777, sects });
+check(sectRun.sim.totals.tax > 0, "缴税跑法应产生宗门税");
+check(sectRun.sim.money >= 0, "缴税跑法灵石不应为负");
+console.log(
+  `  宗门税：累计 ${sectRun.sim.totals.tax} · 现金 ${sectRun.sim.money} · ` +
+    `境界 ${Game.realmName(sectRun.sim)} · 欠税 ${sectRun.sim.sect.debt}`,
 );
 
 // 8.6 雇员对比：同一队列（Lv.4），无伙计 vs 2 名伙计

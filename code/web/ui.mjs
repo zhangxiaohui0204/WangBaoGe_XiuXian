@@ -53,6 +53,7 @@ let peddlers = [];
 let employeeTemplates = [];
 let buildings = [];
 let recipes = [];
+let sects = [];
 
 let state = null;
 let queue = [];
@@ -90,10 +91,11 @@ async function boot() {
       fetch("/data/employees.json", { cache: "no-store" }),
       fetch("/data/buildings.json", { cache: "no-store" }),
       fetch("/data/recipes.json", { cache: "no-store" }),
+      fetch("/data/sects.json", { cache: "no-store" }),
     ]);
     const [
       goodsResponse, customersResponse, levelsResponse, peddlersResponse,
-      employeesResponse, buildingsResponse, recipesResponse,
+      employeesResponse, buildingsResponse, recipesResponse, sectsResponse,
     ] = responses;
     if (responses.some((item) => !item.ok)) {
       throw new Error(`数据表请求失败（${responses.map((item) => item.status).join(" / ")}）`);
@@ -105,6 +107,7 @@ async function boot() {
     employeeTemplates = await employeesResponse.json();
     buildings = await buildingsResponse.json();
     recipes = await recipesResponse.json();
+    sects = await sectsResponse.json();
     goodsById = new Map(goodsList.map((goods) => [goods.id, goods]));
     renderRules();
     startNewGame();
@@ -454,7 +457,7 @@ function closeShop() {
     if (!sure) return;
   }
   state.queue = queue;
-  const report = Game.endDay(state, goodsList, shopLevels, recipes, buildings);
+  const report = Game.endDay(state, goodsList, shopLevels, recipes, buildings, sects);
   queue = Game.buildQueue(customers, state.day, state.seed, state.shopLevel, shopLevels, Game.clerkCount(state));
   state.queue = queue;
   state.peddler = Game.rollPeddler(state, peddlers, goodsList, shopLevels);
@@ -485,7 +488,6 @@ const PANEL_LABEL = {
 };
 
 const PANEL_PHASE = {
-  sect: "M4-4",
   auction: "M4-6",
   map: "M5",
 };
@@ -519,6 +521,11 @@ function renderShopPanel() {
 
   if (panelTab === "alchemy" || panelTab === "forge") {
     renderBuildingTab(panelTab);
+    return;
+  }
+
+  if (panelTab === "sect") {
+    renderSectTab();
     return;
   }
 
@@ -743,6 +750,120 @@ function doStartRecipe(recipeId) {
   render();
 }
 
+// ────────────────────────── 宗门面板 ──────────────────────────
+
+function realmNameByIndex(index) {
+  const safe = Math.max(0, Math.min(Game.REALMS.length - 1, Math.floor(Number(index) || 0)));
+  return Game.REALMS[safe]?.name ?? "—";
+}
+
+function renderSectTab() {
+  const info = Game.sectInfo(state, sects);
+  const preview = Game.sectTaxPreview(state, sects);
+  const sect = state.sect ?? {};
+
+  dom.shopPanel.append(el("h4", "panel-subtitle", `宗门 · ${info.name}`));
+  const summary = el("div", "emp-summary");
+  summary.append(
+    el("span", "stat", `好感 ${sect.favor ?? 0}/100`),
+    el("span", "stat jade", `${preview.daysLeft} 天后缴税`),
+    el("span", "stat muted", `本月营收 ${preview.revenue}`),
+    el("span", "stat", preview.exempt ? "修为豁免" : `预计税 ${preview.due}`),
+  );
+  dom.shopPanel.append(summary);
+  if (info.desc) dom.shopPanel.append(el("p", "stat muted", info.desc));
+
+  const ruleRow = el("div", "emp-card");
+  ruleRow.append(el("span", "emp-meta",
+    `税率 ${Math.round(Number(info.tax_rate ?? 0) * 100)}% · 底额 ${info.base_tax} + 店级×100 · ` +
+    `豁免 ${realmNameByIndex(info.exempt_realm_index)} · 支持 ${realmNameByIndex(info.support_realm_index)}`));
+  dom.shopPanel.append(ruleRow);
+
+  if (preview.debt > 0) {
+    const debtRow = el("div", "emp-card");
+    debtRow.append(
+      el("span", "emp-name", `欠税 ${preview.debt}`),
+      el("span", "emp-meta", `连续欠税 ${sect.debtMonths ?? 0}/2 月`),
+    );
+    const pay = miniButton(`补缴 ${Math.min(state.money, preview.debt)}`, "gold", doPayDebt);
+    pay.disabled = state.money <= 0;
+    debtRow.append(pay);
+    dom.shopPanel.append(debtRow);
+  }
+  if (preview.supportLocked) {
+    dom.shopPanel.append(el("p", "stat muted", "欠税两月，宗门支持已停；补清欠税后恢复。"));
+  }
+
+  dom.shopPanel.append(el("h4", "panel-subtitle", "宗门供货"));
+  const offer = sect.supportOffer;
+  if (!offer) {
+    dom.shopPanel.append(el("p", "stat muted",
+      Number(state.realmIndex ?? 0) >= Number(info.support_realm_index ?? 99)
+        ? "本次供货已购或待下次缴税刷新。"
+        : `修为到 ${realmNameByIndex(info.support_realm_index)} 后，每次缴税刷新一件七折货。`));
+  } else {
+    const goods = goodsById.get(offer.goodsId);
+    const cap = Game.capFor(state, shopLevels);
+    const stock = goods ? Game.stockOf(state, offer.goodsId) : 0;
+    const card = el("div", "recipe-card");
+    const main = el("div", "emp-main");
+    main.append(
+      el("span", "emp-name", `${goods?.name ?? offer.goodsId} · 七折`),
+      el("span", "emp-meta", `价格 ${offer.price} · 库存 ${stock}/${cap}`),
+    );
+    card.append(main);
+    const buy = miniButton(`购入 ${offer.price}`, "gold", doBuySupport);
+    buy.disabled = preview.supportLocked || state.money < offer.price || stock >= cap;
+    buy.title = preview.supportLocked ? "欠税未清" : state.money < offer.price ? "灵石不足" : stock >= cap ? "库存已满" : "购入";
+    card.append(buy);
+    dom.shopPanel.append(card);
+  }
+
+  dom.shopPanel.append(el("h4", "panel-subtitle", "改投宗门"));
+  for (const target of sects) {
+    if (target.id === info.id) continue;
+    const card = el("div", "emp-card");
+    const main = el("div", "emp-main");
+    main.append(
+      el("span", "emp-name", target.name),
+      el("span", "emp-meta",
+        `税率 ${Math.round(Number(target.tax_rate ?? 0) * 100)}% · 底额 ${target.base_tax} · ${target.desc ?? ""}`),
+    );
+    card.append(main);
+    const canSwitch = !sect.switched && Number(state.shopLevel) >= 2 && state.money >= Game.RULES.sectSwitchCost;
+    const button = miniButton(`改投 ${Game.RULES.sectSwitchCost}`, "", () => doSwitchSect(target.id));
+    button.disabled = !canSwitch;
+    button.title = sect.switched ? "只能改投一次" : Number(state.shopLevel) < 2 ? "需铺子 Lv.2" : state.money < Game.RULES.sectSwitchCost ? "灵石不足" : "改投";
+    card.append(button);
+    dom.shopPanel.append(card);
+  }
+  if (sect.switched) dom.shopPanel.append(el("p", "stat muted", "已经改投过一次，不能再换。"));
+}
+
+function doSwitchSect(sectId) {
+  const result = Game.switchSect(state, sectId, sects);
+  hintText = result.ok
+    ? `改投 ${result.sect.name}，花费 ${result.cost} 灵石；税期从今天重新计算。`
+    : `改投失败：${result.reason}`;
+  render();
+}
+
+function doBuySupport() {
+  const result = Game.buySectSupport(state, goodsList, shopLevels, sects);
+  hintText = result.ok
+    ? `${result.goods.name} 七折购入，花 ${result.price} 灵石。`
+    : `购入失败：${result.reason}`;
+  render();
+}
+
+function doPayDebt() {
+  const result = Game.paySectDebt(state);
+  hintText = result.ok
+    ? `补缴 ${result.paid} 灵石，剩余欠税 ${result.debt}。`
+    : `补缴失败：${result.reason}`;
+  render();
+}
+
 // ────────────────────────── 进货面板 ──────────────────────────
 
 function switchTab(next) {
@@ -905,6 +1026,12 @@ function reportText(report) {
         : `${item.building}：${item.name} 失败，${item.reason}`,
     );
   }
+  if (report.taxExempt) {
+    lines.push("修为达标，宗门豁免本月税赋");
+  } else if (report.tax > 0) {
+    lines.push(`宗门税 ${report.taxPaid} / ${report.tax}${report.taxDebt > 0 ? `（欠 ${report.taxDebt}）` : ""}`);
+  }
+  if (report.supportOffer) lines.push("宗门七折供货已刷新");
   if (report.restock > 0) lines.push(`明日备货支出 ${report.restock} 灵石`);
   if (report.stolenPenalty > 0) lines.push(`赃物被查，罚没 ${report.stolenPenalty} 灵石（声望 -8）`);
   lines.push("", `天亮了，第 ${state.day} 天开门，当前 Lv.${state.shopLevel}。`);
@@ -1028,6 +1155,8 @@ function renderTop() {
     el("span", "level-badge", `Lv.${info.level} ${info.name}`),
     el("span", "stat", `第 ${state.day} 天 · 第 ${state.month ?? 1} 月 · ${shopStateText()}`),
     el("span", "stat jade", `时辰 ${state.timeLeft ?? 0}/${Game.timeSlotsFor(state, shopLevels)}`),
+    el("span", "stat muted",
+      `${Game.sectInfo(state, sects).name} · 税 ${Game.sectTaxPreview(state, sects).daysLeft} 天`),
     el("span", "stat muted", `灵潮 ${tideText()}`),
     el("span", "stat muted", `客群 练气${mix.qi}% 筑基${mix.foundation}% 金丹${mix.golden}%`),
   );
@@ -1426,6 +1555,9 @@ function renderRules() {
     "雇员日薪在日结扣除；连续 3 天付不起工资，雇员会离职。",
     "Lv.2 起可在「店铺 → 炼丹阁/炼器阁」建造；开工扣材料与工资，日结出炉，失败损失材料。",
     "炼丹师/炼器师驻店可提高成功率，并有机会多产一件。",
+    "每 30 天按本月营收缴宗门税；修为到筑基后期豁免，金丹初期起每次缴税刷新一件七折供货。",
+    "欠税会掉好感与声望；连续两月欠税停止宗门支持，补缴后恢复。",
+    "Lv.2 起可改投一次宗门，花费 500 灵石。",
     "每天开门自动补货：按昨日各品类销量 + 2 进货，每种货至少 1 件（可在「进货」页关闭）。",
     "灵石不够时按比例少进，优先保证便宜货。",
     "也可以自己决定进什么：右栏「进货」页逐件加减，「按昨日需求」与「全补满」是两种快捷填法。",

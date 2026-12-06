@@ -7,9 +7,10 @@
  *           行商（兜售 / 以物易物 / 赝品 / 赃物）、按品类销售统计、存档 v3。
  * M4-0/1 新增：境界扩到元婴、时辰与排队等待、雇员（伙计）招聘/工资/代接、存档 v4。
  * M4-2/3 新增：货品扩到 45、炼丹阁/炼器阁、配方生产队列、炼丹师/炼器师、存档 v5。
+ * M4-4 新增：宗门归属、月度税赋、修为豁免、宗门供货支持、存档 v6。
  */
 
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 
 export const RULES = Object.freeze({
   startMoney: 500,
@@ -35,6 +36,8 @@ export const RULES = Object.freeze({
   autoServePriceFactor: 0.95,
   autoServeBudgetCap: 800,
   unpaidQuitDays: 3,
+  sectSwitchCost: 500,
+  sectSupportDiscount: 0.7,
   // 行商
   haggleRatio: 0.8,
   haggleSuccess: 0.5,
@@ -131,7 +134,10 @@ export function emptyToday() {
 }
 
 export function emptyTotals() {
-  return { revenue: 0, cost: 0, deals: 0, days: 0, restock: 0, wages: 0, left: 0, autoServed: 0, crafted: 0 };
+  return {
+    revenue: 0, cost: 0, deals: 0, days: 0, restock: 0, wages: 0,
+    left: 0, autoServed: 0, crafted: 0, tax: 0,
+  };
 }
 
 export function levelInfo(state, shopLevels) {
@@ -184,6 +190,16 @@ export function newGame(goodsList, shopLevels, seedValue = Date.now()) {
       forge: { level: 0, queue: [], employeeId: null },
     },
     craftSeq: 0,
+    sect: {
+      id: "sect_taixu",
+      favor: 0,
+      debt: 0,
+      debtMonths: 0,
+      nextTaxDay: 30,
+      monthRevenue: 0,
+      switched: false,
+      supportOffer: null,
+    },
     autoRestock: true,
     suspect: {},
     stolenHeat: 0,
@@ -576,6 +592,196 @@ export function advanceProduction(state, goodsList, shopLevels, recipes, buildin
   }
 
   return results;
+}
+
+// ────────────────────────── 宗门 / 税赋 ──────────────────────────
+
+function sanitizeSupportOffer(raw) {
+  if (!raw || typeof raw !== "object" || !raw.goodsId) return null;
+  return {
+    goodsId: String(raw.goodsId).slice(0, 64),
+    price: Math.max(1, Math.floor(Number(raw.price ?? 1))),
+  };
+}
+
+function ensureSect(state) {
+  if (!state.sect || typeof state.sect !== "object") state.sect = {};
+  const sect = state.sect;
+  sect.id = String(sect.id ?? "sect_taixu");
+  sect.favor = clamp(Math.floor(Number(sect.favor ?? 0)), 0, 100);
+  sect.debt = Math.max(0, Math.floor(Number(sect.debt ?? 0)));
+  sect.debtMonths = Math.max(0, Math.floor(Number(sect.debtMonths ?? 0)));
+  sect.nextTaxDay = Math.max(1, Math.floor(Number(sect.nextTaxDay ?? 30)));
+  sect.monthRevenue = Math.max(0, Math.floor(Number(sect.monthRevenue ?? 0)));
+  sect.switched = Boolean(sect.switched);
+  sect.supportOffer = sanitizeSupportOffer(sect.supportOffer);
+  return sect;
+}
+
+export function sectInfo(state, sects) {
+  const list = Array.isArray(sects) ? sects : [];
+  const sect = ensureSect(state);
+  return list.find((item) => item.id === sect.id) ?? list[0] ?? {
+    id: "sect_taixu",
+    name: "太虚宗",
+    tax_rate: 0.05,
+    base_tax: 100,
+    exempt_realm_index: 11,
+    support_realm_index: 12,
+    support_goods: [],
+    protect: 0,
+  };
+}
+
+export function sectSupportLocked(state) {
+  return ensureSect(state).debtMonths >= 2;
+}
+
+export function sectTaxPreview(state, sects) {
+  const sect = ensureSect(state);
+  const info = sectInfo(state, sects);
+  const exempt = Number(state.realmIndex ?? 0) >= Number(info.exempt_realm_index ?? 99);
+  const base = Math.max(0, Number(info.base_tax ?? 0)) + Number(state.shopLevel ?? 1) * 100;
+  const revenue = Number(sect.monthRevenue ?? 0) + Math.max(0, Number(state.today?.revenue ?? 0));
+  const tax = exempt ? 0 : Math.max(base, Math.floor(revenue * Number(info.tax_rate ?? 0)));
+  return {
+    sect: info,
+    exempt,
+    base,
+    revenue,
+    tax,
+    due: tax + Number(sect.debt ?? 0),
+    debt: Number(sect.debt ?? 0),
+    daysLeft: Math.max(0, Number(sect.nextTaxDay ?? 30) - Number(state.day ?? 1)),
+    supportLocked: sectSupportLocked(state),
+    supportOffer: sect.supportOffer,
+  };
+}
+
+function refreshSectSupport(state, goodsList, sects) {
+  const sect = ensureSect(state);
+  const info = sectInfo(state, sects);
+  if (Number(state.realmIndex ?? 0) < Number(info.support_realm_index ?? 99) || sect.debtMonths >= 2) {
+    sect.supportOffer = null;
+    return null;
+  }
+  const pool = (info.support_goods ?? []).filter((goodsId) => goodsList.some((goods) => goods.id === goodsId));
+  if (pool.length === 0) {
+    sect.supportOffer = null;
+    return null;
+  }
+  const rng = createRng(`sect_support|${state.day}|${state.seed}`);
+  const goodsId = pool[Math.floor(rng() * pool.length)];
+  const goods = goodsList.find((item) => item.id === goodsId);
+  const price = Math.max(1, Math.round(Number(goods?.base_price ?? 1) * RULES.sectSupportDiscount));
+  sect.supportOffer = { goodsId, price };
+  return sect.supportOffer;
+}
+
+/** 日结时结算宗门税：满 30 天一次；修为达标豁免；付不起转欠税 */
+function settleSectTax(state, goodsList, sects) {
+  const result = { tax: 0, taxPaid: 0, taxDebt: 0, taxExempt: false, supportOffer: false };
+  if (!Array.isArray(sects) || sects.length === 0) return result;
+
+  const sect = ensureSect(state);
+  const info = sectInfo(state, sects);
+  sect.monthRevenue = Math.max(0, Number(sect.monthRevenue ?? 0)) + Math.max(0, Number(state.today?.revenue ?? 0));
+
+  if (Number(state.day ?? 1) < Number(sect.nextTaxDay ?? 30)) return result;
+
+  const exempt = Number(state.realmIndex ?? 0) >= Number(info.exempt_realm_index ?? 99);
+  if (exempt) {
+    sect.debt = 0;
+    sect.debtMonths = 0;
+    sect.favor = clamp(sect.favor + 5, 0, 100);
+    result.taxExempt = true;
+  } else {
+    const base = Math.max(0, Number(info.base_tax ?? 0)) + Number(state.shopLevel ?? 1) * 100;
+    const tax = Math.max(base, Math.floor(sect.monthRevenue * Number(info.tax_rate ?? 0)));
+    const totalDue = tax + Number(sect.debt ?? 0);
+    const paid = Math.min(state.money, totalDue);
+    state.money -= paid;
+    const remaining = Math.max(0, totalDue - paid);
+
+    result.tax = totalDue;
+    result.taxPaid = paid;
+    result.taxDebt = remaining;
+    state.totals.tax = Number(state.totals.tax ?? 0) + paid;
+
+    if (remaining <= 0) {
+      sect.debt = 0;
+      sect.debtMonths = 0;
+      sect.favor = clamp(sect.favor + 5, 0, 100);
+    } else {
+      sect.debt = remaining;
+      sect.debtMonths = Number(sect.debtMonths ?? 0) + 1;
+      sect.favor = clamp(sect.favor - 20, 0, 100);
+      state.reputation = clamp(state.reputation - 5, -100, 100);
+    }
+  }
+
+  sect.monthRevenue = 0;
+  sect.nextTaxDay = Number(sect.nextTaxDay ?? 30) + 30;
+  result.supportOffer = Boolean(refreshSectSupport(state, goodsList, sects));
+  return result;
+}
+
+/** 改投宗门：Lv.2 起、一次、扣灵石、重置好感与税期 */
+export function switchSect(state, sectId, sects) {
+  const list = Array.isArray(sects) ? sects : [];
+  const sect = ensureSect(state);
+  const target = list.find((item) => item.id === sectId);
+  if (!target) return { ok: false, reason: "没有这个宗门" };
+  if (sect.switched) return { ok: false, reason: "只能改投一次" };
+  if (Number(state.shopLevel) < 2) return { ok: false, reason: "需铺子 Lv.2" };
+  if (target.id === sect.id) return { ok: false, reason: "已经是本宗" };
+
+  const cost = RULES.sectSwitchCost;
+  if (state.money < cost) return { ok: false, reason: `灵石不足，需 ${cost}` };
+
+  state.money -= cost;
+  sect.id = target.id;
+  sect.favor = 0;
+  sect.debt = 0;
+  sect.debtMonths = 0;
+  sect.nextTaxDay = Number(state.day ?? 1) + 30;
+  sect.monthRevenue = 0;
+  sect.switched = true;
+  sect.supportOffer = null;
+  return { ok: true, sect: target, cost };
+}
+
+export function buySectSupport(state, goodsList, shopLevels, sects) {
+  const sect = ensureSect(state);
+  const offer = sanitizeSupportOffer(sect.supportOffer);
+  if (!offer) return { ok: false, reason: "暂无宗门供货" };
+  if (sect.debtMonths >= 2) return { ok: false, reason: "欠税未清，宗门支持已停" };
+
+  const goods = goodsList.find((item) => item.id === offer.goodsId);
+  if (!goods) return { ok: false, reason: "供货已下架" };
+  const cap = capFor(state, shopLevels);
+  if (stockOf(state, offer.goodsId) >= cap) return { ok: false, reason: "库存已满" };
+  if (state.money < offer.price) return { ok: false, reason: `灵石不足，需 ${offer.price}` };
+
+  state.money -= offer.price;
+  addStock(state, offer.goodsId, 1);
+  sect.favor = clamp(sect.favor + 2, 0, 100);
+  sect.supportOffer = null;
+  return { ok: true, goods, price: offer.price };
+}
+
+export function paySectDebt(state) {
+  const sect = ensureSect(state);
+  if (sect.debt <= 0) return { ok: false, reason: "没有欠税" };
+  const paid = Math.min(state.money, sect.debt);
+  state.money -= paid;
+  sect.debt -= paid;
+  if (sect.debt <= 0) {
+    sect.debt = 0;
+    sect.debtMonths = 0;
+    sect.favor = clamp(sect.favor + 2, 0, 100);
+  }
+  return { ok: true, paid, debt: sect.debt };
 }
 
 // ────────────────────────── 补货 ──────────────────────────
@@ -1002,7 +1208,7 @@ export function exposureCheck(state, goods) {
   return { exposed: false, left: count };
 }
 
-export function endDay(state, goodsList, shopLevels, recipes = [], buildings = []) {
+export function endDay(state, goodsList, shopLevels, recipes = [], buildings = [], sects = []) {
   addCultivation(state, RULES.meditateGain);
 
   // 收店前处理等候队列：伙计代接低阶客，剩下的直接离开（不扣声望）
@@ -1025,6 +1231,11 @@ export function endDay(state, goodsList, shopLevels, recipes = [], buildings = [
     wages: 0,
     wageShortfall: 0,
     quit: [],
+    tax: 0,
+    taxPaid: 0,
+    taxDebt: 0,
+    taxExempt: false,
+    supportOffer: false,
     meditate: RULES.meditateGain,
     level: state.shopLevel,
     restock: 0,
@@ -1073,6 +1284,13 @@ export function endDay(state, goodsList, shopLevels, recipes = [], buildings = [
     for (const employee of quitters) detachEmployee(state, employee.id);
     report.quit = quitters.map((employee) => employee.name ?? "雇员");
   }
+
+  const taxResult = settleSectTax(state, goodsList, sects);
+  report.tax = taxResult.tax;
+  report.taxPaid = taxResult.taxPaid;
+  report.taxDebt = taxResult.taxDebt;
+  report.taxExempt = taxResult.taxExempt;
+  report.supportOffer = taxResult.supportOffer;
 
   state.lastSales = { ...(state.today.byCategory ?? {}) };
   state.totals.days += 1;
@@ -1281,7 +1499,7 @@ export function deserialize(payload, goodsList, shopLevels) {
   if (!payload || typeof payload !== "object") return null;
 
   const version = Number(payload.version);
-  if (![1, 2, 3, 4, SAVE_VERSION].includes(version)) return null;
+  if (![1, 2, 3, 4, 5, SAVE_VERSION].includes(version)) return null;
 
   const raw = payload.state;
   if (!raw || typeof raw !== "object") return null;
@@ -1347,6 +1565,7 @@ export function deserialize(payload, goodsList, shopLevels) {
       left: Math.max(0, Math.floor(toNumber(totals.left, 0))),
       autoServed: Math.max(0, Math.floor(toNumber(totals.autoServed, 0))),
       crafted: Math.max(0, Math.floor(toNumber(totals.crafted, 0))),
+      tax: Math.max(0, Math.floor(toNumber(totals.tax, 0))),
     },
     seed: toNumber(raw.seed, Date.now()),
     queue: sanitizeQueue(raw.queue),
@@ -1354,6 +1573,7 @@ export function deserialize(payload, goodsList, shopLevels) {
     employees,
     production: sanitizeProduction(raw.production),
     craftSeq: Math.max(0, Math.floor(toNumber(raw.craftSeq, 0))),
+    sect: sanitizeSect(raw.sect),
     autoRestock: raw.autoRestock !== false,
     suspect,
     stolenHeat: Math.max(0, Math.floor(toNumber(raw.stolenHeat, 0))),
@@ -1425,6 +1645,30 @@ function sanitizeEmployees(rawEmployees, shopLevel, shopLevels) {
       unpaidDays: Math.max(0, Math.floor(toNumber(item.unpaidDays, 0))),
     }))
     .filter((item) => item.id);
+}
+
+function sanitizeSect(rawSect) {
+  const base = {
+    id: "sect_taixu",
+    favor: 0,
+    debt: 0,
+    debtMonths: 0,
+    nextTaxDay: 30,
+    monthRevenue: 0,
+    switched: false,
+    supportOffer: null,
+  };
+  if (!rawSect || typeof rawSect !== "object") return base;
+  return {
+    id: String(rawSect.id ?? "sect_taixu").slice(0, 64),
+    favor: clamp(Math.floor(toNumber(rawSect.favor, 0)), 0, 100),
+    debt: Math.max(0, Math.floor(toNumber(rawSect.debt, 0))),
+    debtMonths: Math.max(0, Math.floor(toNumber(rawSect.debtMonths, 0))),
+    nextTaxDay: Math.max(1, Math.floor(toNumber(rawSect.nextTaxDay, 30))),
+    monthRevenue: Math.max(0, Math.floor(toNumber(rawSect.monthRevenue, 0))),
+    switched: Boolean(rawSect.switched),
+    supportOffer: sanitizeSupportOffer(rawSect.supportOffer),
+  };
 }
 
 function sanitizeProduction(rawProduction) {
