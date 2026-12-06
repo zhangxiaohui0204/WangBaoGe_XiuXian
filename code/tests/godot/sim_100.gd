@@ -4,6 +4,11 @@ extends Node
 ## 运行：
 ##   Godot_v4.4-stable_win64_console.exe --headless --path code res://tests/godot/sim_100.tscn
 
+var travels := 0
+var traveled_yunhai := false
+var traveled_chisha := false
+
+
 func _ready() -> void:
     GameState.new_game(777)
     var deals := 0
@@ -13,12 +18,23 @@ func _ready() -> void:
     var upgrades: Array = []
 
     for day_index in 100:
+        if _try_travel():
+            var travel_report := GameState.end_day()
+            walked += int(travel_report.get("leftUnserved", 0))
+            _try_breakthrough()
+            continue
+
+        Auction.refresh_auctions(GameState, Data.auctions, Data.goods.values(), Data.shop_levels)
+        Auction.refresh_commissions(GameState, Data.commissions, Data.shop_levels)
         GameState.events["pending"] = EventsSystem.roll_daily(
             GameState, Data.events, Data.shop_levels, Data.sects,
         )
         _resolve_events()
         _try_craft_setup()
         _try_craft()
+        _handle_commissions()
+        _handle_auction()
+        _handle_consignment()
         var queue := CustomerAI.build_queue(
             GameState.day, GameState.seed_value, GameState.shop_level, Data.shop_levels,
         )
@@ -61,6 +77,7 @@ func _ready() -> void:
             else:
                 walked += 1
 
+        _deliver_commissions()
         var report := GameState.end_day()
         walked += int(report.get("leftUnserved", 0))
         if report.get("crafted", []) is Array:
@@ -73,6 +90,7 @@ func _ready() -> void:
                 break
             upgrades.append([GameState.day, GameState.shop_level])
         _try_hire()
+        _try_breakthrough()
 
     var summary := {
         "day": GameState.day,
@@ -90,6 +108,13 @@ func _ready() -> void:
         "wages": GameState.totals.get("wages", 0),
         "tax": GameState.totals.get("tax", 0),
         "crafted": crafted,
+        "auctionSpend": GameState.totals.get("auctionSpend", 0),
+        "commissionReward": GameState.totals.get("commissionReward", 0),
+        "consignment": GameState.totals.get("consignment", 0),
+        "rent": GameState.totals.get("rent", 0),
+        "region": GameState.region.get("current", ""),
+        "realmIndex": GameState.realm_index,
+        "travels": travels,
         "upgrades": upgrades,
     }
     print("GODOT SIM 100D: ", summary)
@@ -249,3 +274,98 @@ func _procure(recipe: Dictionary) -> bool:
     if not plan.is_empty():
         Economy.restock_manual(GameState, plan, Data.goods.values(), Data.shop_levels)
     return true
+
+
+func _try_travel() -> bool:
+    if not traveled_yunhai and GameState.shop_level >= 3 and GameState.realm_index >= 9 and String(GameState.region.get("current", "")) != "region_yunhai":
+        var result := Regions.travel(GameState, "region_yunhai", Data.regions, Data.shop_levels)
+        if bool(result.get("ok", false)):
+            traveled_yunhai = true
+            travels += 1
+            return true
+    if not traveled_chisha and GameState.shop_level >= 4 and GameState.realm_index >= 12 and String(GameState.region.get("current", "")) != "region_chisha":
+        var result := Regions.travel(GameState, "region_chisha", Data.regions, Data.shop_levels)
+        if bool(result.get("ok", false)):
+            traveled_chisha = true
+            travels += 1
+            return true
+    return false
+
+
+func _try_breakthrough() -> void:
+    var check := GameState.can_breakthrough()
+    if not bool(check.get("ok", false)):
+        return
+    var cost := int(check.get("cost", 0))
+    if cost == 0 or GameState.money >= cost + 500:
+        GameState.breakthrough()
+
+
+func _commission_ready(need: Dictionary) -> bool:
+    for goods_id in need.keys():
+        if GameState.stock_of(String(goods_id)) < int(need[goods_id]):
+            return false
+    return true
+
+
+func _handle_commissions() -> void:
+    for offer in (GameState.commissions.get("available", []) as Array).duplicate():
+        if not (offer is Dictionary):
+            continue
+        if (GameState.commissions.get("active", []) as Array).size() >= 2:
+            break
+        if not _commission_ready(offer.get("need", {})):
+            continue
+        Auction.accept_commission(GameState, String(offer.get("uid", "")))
+
+
+func _deliver_commissions() -> void:
+    for offer in (GameState.commissions.get("active", []) as Array).duplicate():
+        if not (offer is Dictionary):
+            continue
+        if _commission_ready(offer.get("need", {})):
+            Auction.deliver_commission(GameState, String(offer.get("uid", "")), Data.goods.values(), Data.sects)
+
+
+func _handle_auction() -> void:
+    if int(GameState.shop_level) < int(Rules.RULES["auctionUnlockLevel"]):
+        return
+    var lots: Array = GameState.auction.get("lots", [])
+    for index in lots.size():
+        for round_index in 4:
+            var lot: Dictionary = GameState.auction["lots"][index]
+            if String(lot.get("status", "")) != "open":
+                break
+            var current_bid := int(lot.get("currentBid", 1))
+            var next_bid: int = max(current_bid + 1, int(round(float(current_bid) * (1.0 + float(Rules.RULES["auctionBidStep"])))))
+            var total: int = int(round(float(next_bid) * (1.0 + float(Rules.RULES["auctionBuyerPremium"]))))
+            if GameState.money < total + 3000:
+                break
+            if GameState.stock_of(String(lot.get("goodsId", ""))) >= GameState.cap_for():
+                break
+            var result := Auction.bid(GameState, index, Data.goods.values(), Data.shop_levels)
+            if not bool(result.get("ok", false)) or bool(result.get("won", false)):
+                break
+
+
+func _handle_consignment() -> void:
+    if GameState.consignments.size() >= int(Rules.RULES["consignmentMax"]):
+        return
+    var crafting_inputs: Dictionary = {}
+    for recipe in Data.recipes:
+        if not (recipe is Dictionary):
+            continue
+        for goods_id in (recipe.get("inputs", {}) as Dictionary).keys():
+            crafting_inputs[String(goods_id)] = true
+    var candidates: Array = []
+    for goods_id in Data.goods_ids():
+        var key := String(goods_id)
+        if crafting_inputs.has(key):
+            continue
+        if GameState.stock_of(key) < 3:
+            continue
+        candidates.append(key)
+    if candidates.is_empty():
+        return
+    candidates.sort_custom(func(a, b): return GameState.stock_of(String(b)) > GameState.stock_of(String(a)))
+    Auction.list_consignment(GameState, String(candidates[0]), 1.0, Data.goods.values())

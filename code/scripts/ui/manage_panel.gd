@@ -16,13 +16,16 @@ signal sect_pay_requested
 signal auction_bid_requested(index: int)
 signal commission_accept_requested(uid: String)
 signal commission_deliver_requested(uid: String)
-signal consign_requested(goods_id: String)
+signal consign_requested(goods_id: String, factor: float)
 signal withdraw_requested(uid: String)
 signal travel_requested(region_id: String)
 
 var _tab := "employees"
 var _body: VBoxContainer
 var _tabs: Dictionary = {}
+var _consign_select: OptionButton
+var _consign_factor: OptionButton
+var _consign_ids: Array = []
 
 
 func _init() -> void:
@@ -115,9 +118,9 @@ func refresh() -> void:
         "sect":
             _build_sect()
         "auction":
-            _placeholder("拍卖 / 委托 / 寄卖将在 G4-3 接入。")
+            _build_auction()
         "map":
-            _placeholder("三地区与迁店将在 G4-3 接入。")
+            _build_map()
         _:
             _placeholder("")
 
@@ -360,3 +363,185 @@ func _build_sect() -> void:
         switch_btn.pressed.connect(func(): sect_switch_requested.emit(String(sect.get("id", ""))))
         row.add_child(switch_btn)
         _body.add_child(row)
+
+
+func _goods_names(need: Dictionary) -> String:
+    var parts: Array = []
+    for goods_id in need.keys():
+        var goods := Data.get_goods(String(goods_id))
+        parts.append("%s×%d" % [String(goods.get("name", goods_id)), int(need[goods_id])])
+    return "、".join(parts)
+
+
+func _build_auction() -> void:
+    if int(GameState.shop_level) < int(Rules.RULES["auctionUnlockLevel"]):
+        _body.add_child(UITheme.label("拍卖行需铺子 Lv.4 解锁。", 14, UITheme.C_MUTED))
+        _body.add_child(UITheme.separator())
+    else:
+        _body.add_child(UITheme.label("拍卖行 · 下一场第 %d 天" % int(GameState.auction.get("nextDay", 30)), 16, UITheme.C_GOLD))
+        var lots: Array = GameState.auction.get("lots", [])
+        if lots.is_empty():
+            _body.add_child(UITheme.label("本场还没有拍品。", 13, UITheme.C_MUTED))
+        for index in lots.size():
+            var lot: Dictionary = lots[index]
+            var goods := Data.get_goods(String(lot.get("goodsId", "")))
+            var status := String(lot.get("status", "open"))
+            var status_text := "竞拍中"
+            if status == "won":
+                status_text = "已拍得"
+            elif status == "lost":
+                status_text = "已流拍"
+            var row := HBoxContainer.new()
+            row.add_theme_constant_override("separation", 8)
+            var info := UITheme.label("%s · 当前 %d 灵石 · 剩 %d 轮 · %s" % [
+                String(goods.get("name", lot.get("goodsId", ""))),
+                int(lot.get("currentBid", 0)), int(lot.get("roundsLeft", 0)), status_text,
+            ], 13, UITheme.C_TEXT)
+            info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+            row.add_child(info)
+            var bid_btn := UITheme.button("出价", UITheme.C_GOLD)
+            bid_btn.custom_minimum_size = Vector2(58, 28)
+            bid_btn.disabled = status != "open"
+            bid_btn.pressed.connect(func(): auction_bid_requested.emit(index))
+            row.add_child(bid_btn)
+            _body.add_child(row)
+        _body.add_child(UITheme.separator())
+
+    _body.add_child(UITheme.label("宗门委托", 16, UITheme.C_GOLD))
+    var available: Array = GameState.commissions.get("available", [])
+    if available.is_empty():
+        _body.add_child(UITheme.label("暂无新委托。", 13, UITheme.C_MUTED))
+    for offer in available:
+        if not (offer is Dictionary):
+            continue
+        var row := HBoxContainer.new()
+        row.add_theme_constant_override("separation", 8)
+        var info := UITheme.label("%s · %s · %d 天 · 报酬 %d" % [
+            String(offer.get("title", "")), _goods_names(offer.get("need", {})),
+            int(offer.get("daysLeft", 0)), int(offer.get("reward", 0)),
+        ], 13, UITheme.C_TEXT)
+        info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        row.add_child(info)
+        var accept := UITheme.button("接取", UITheme.C_JADE)
+        accept.custom_minimum_size = Vector2(58, 28)
+        accept.pressed.connect(func(): commission_accept_requested.emit(String(offer.get("uid", ""))))
+        row.add_child(accept)
+        _body.add_child(row)
+
+    var active: Array = GameState.commissions.get("active", [])
+    if not active.is_empty():
+        _body.add_child(UITheme.label("进行中", 14, UITheme.C_JADE))
+    for offer in active:
+        if not (offer is Dictionary):
+            continue
+        var row := HBoxContainer.new()
+        row.add_theme_constant_override("separation", 8)
+        var info := UITheme.label("%s · %s · 剩 %d 天" % [
+            String(offer.get("title", "")), _goods_names(offer.get("need", {})),
+            int(offer.get("daysLeft", 0)),
+        ], 13, UITheme.C_TEXT)
+        info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        row.add_child(info)
+        var deliver := UITheme.button("交付", UITheme.C_GOLD)
+        deliver.custom_minimum_size = Vector2(58, 28)
+        deliver.pressed.connect(func(): commission_deliver_requested.emit(String(offer.get("uid", ""))))
+        row.add_child(deliver)
+        _body.add_child(row)
+    _body.add_child(UITheme.separator())
+
+    _body.add_child(UITheme.label("寄卖 · %d / %d" % [
+        GameState.consignments.size(), int(Rules.RULES["consignmentMax"]),
+    ], 16, UITheme.C_GOLD))
+    for entry in GameState.consignments:
+        if not (entry is Dictionary):
+            continue
+        var goods := Data.get_goods(String(entry.get("goodsId", "")))
+        var row := HBoxContainer.new()
+        row.add_theme_constant_override("separation", 8)
+        var info := UITheme.label("%s · %d 灵石 · 剩 %d 天" % [
+            String(goods.get("name", entry.get("goodsId", ""))),
+            int(entry.get("price", 0)), int(entry.get("daysLeft", 0)),
+        ], 13, UITheme.C_TEXT)
+        info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        row.add_child(info)
+        var withdraw := UITheme.button("撤回", UITheme.C_PANEL_2)
+        withdraw.custom_minimum_size = Vector2(58, 28)
+        withdraw.pressed.connect(func(): withdraw_requested.emit(String(entry.get("uid", ""))))
+        row.add_child(withdraw)
+        _body.add_child(row)
+
+    var consign_row := HBoxContainer.new()
+    consign_row.add_theme_constant_override("separation", 6)
+    _consign_select = OptionButton.new()
+    _consign_select.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    _consign_ids = []
+    for goods_id in Data.goods_ids():
+        var key := String(goods_id)
+        var goods := Data.get_goods(key)
+        if not Economy.is_unlocked(goods, GameState.shop_level):
+            continue
+        if GameState.stock_of(key) <= 0:
+            continue
+        _consign_select.add_item(String(goods.get("name", key)))
+        _consign_ids.append(key)
+    consign_row.add_child(_consign_select)
+    _consign_factor = OptionButton.new()
+    _consign_factor.add_item("市价")
+    _consign_factor.add_item("九折")
+    _consign_factor.add_item("加价20%")
+    consign_row.add_child(_consign_factor)
+    var consign := UITheme.button("寄卖", UITheme.C_JADE)
+    consign.custom_minimum_size = Vector2(58, 28)
+    consign.disabled = _consign_ids.is_empty() or GameState.consignments.size() >= int(Rules.RULES["consignmentMax"])
+    consign.pressed.connect(_on_consign_clicked)
+    consign_row.add_child(consign)
+    _body.add_child(consign_row)
+
+
+func _on_consign_clicked() -> void:
+    if _consign_select == null or _consign_ids.is_empty():
+        return
+    var selected := _consign_select.get_selected()
+    if selected < 0 or selected >= _consign_ids.size():
+        return
+    var factors: Array = [1.0, 0.9, 1.2]
+    var factor: float = factors[clampi(_consign_factor.get_selected(), 0, 2)]
+    consign_requested.emit(String(_consign_ids[selected]), factor)
+
+
+func _build_map() -> void:
+    var current := Regions.info(GameState, Data.regions)
+    _body.add_child(UITheme.label("当前：%s · 日租 %d · 税×%.2f · 风险×%.2f · 客流×%.2f" % [
+        String(current.get("name", "落霞坊市")), int(GameState.region.get("rent", 0)),
+        float(GameState.region.get("taxModifier", 1.0)),
+        float(GameState.region.get("risk", 1.0)),
+        float(GameState.region.get("customerModifier", 1.0)),
+    ], 15, UITheme.C_GOLD))
+    _body.add_child(UITheme.separator())
+
+    for region in Data.regions:
+        if not (region is Dictionary):
+            continue
+        var region_id := String(region.get("id", ""))
+        var is_current := region_id == String(GameState.region.get("current", ""))
+        var locked := Regions.lock_reason(GameState, region)
+        var row := HBoxContainer.new()
+        row.add_theme_constant_override("separation", 8)
+        var info := UITheme.label("%s · 租 %d · 税×%.2f · 风险×%.2f · 客流×%.2f%s" % [
+            String(region.get("name", region_id)), int(region.get("rent", 0)),
+            float(region.get("tax_modifier", 1.0)), float(region.get("risk", 1.0)),
+            float(region.get("customer_modifier", 1.0)),
+            "（当前）" if is_current else "",
+        ], 13, UITheme.C_TEXT)
+        info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        row.add_child(info)
+        var btn := UITheme.button("迁店 %d" % int(region.get("travel_cost", 0)), UITheme.C_JADE)
+        btn.custom_minimum_size = Vector2(90, 28)
+        btn.disabled = is_current or locked != "" or GameState.money < int(region.get("travel_cost", 0))
+        btn.tooltip_text = locked
+        btn.pressed.connect(func(): travel_requested.emit(region_id))
+        row.add_child(btn)
+        _body.add_child(row)
+        var desc := UITheme.label(String(region.get("desc", "")), 12, UITheme.C_MUTED)
+        desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+        _body.add_child(desc)

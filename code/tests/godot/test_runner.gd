@@ -31,6 +31,10 @@ func _ready() -> void:
     _test_crafting()
     _test_sect()
     _test_events()
+    _test_auction()
+    _test_commissions()
+    _test_consignment()
+    _test_travel()
     _test_ui_basket()
     _test_ui_peddler()
     _test_ui_manage()
@@ -544,6 +548,80 @@ func _test_events() -> void:
     GameState.realm_index = 16
     var chance_high := EventsSystem.daily_chance(GameState)
     _check(chance_high < chance_low, "高修为应降低事件触发率")
+
+
+func _test_auction() -> void:
+    GameState.new_game(110001)
+    GameState.shop_level = 4
+    GameState.cultivation = 2500
+    GameState.day = 30
+    GameState.money = 100000
+    var lots := Auction.refresh_auctions(GameState, Data.auctions, Data.goods.values(), Data.shop_levels)
+    _check(lots.size() == 3, "Lv.4 第 30 天应生成 3 件拍品")
+
+    var lot: Dictionary = GameState.auction["lots"][0]
+    lot["rivalCap"] = 0
+    var goods_id := String(lot.get("goodsId", ""))
+    GameState.inventory[goods_id] = 0
+    var bid := Auction.bid(GameState, 0, Data.goods.values(), Data.shop_levels)
+    _check(bool(bid.get("won", false)), "出价高于对手上限应拍得")
+    _check(String((GameState.auction["lots"][0] as Dictionary).get("status", "")) == "won", "拍得后状态应为 won")
+    _check(GameState.stock_of(goods_id) == 1, "拍得后库存应 +1")
+    _check(int(GameState.totals.get("auctionSpend", 0)) > 0, "应记录拍卖支出")
+
+
+func _test_commissions() -> void:
+    GameState.new_game(110002)
+    GameState.shop_level = 3
+    GameState.cultivation = 700
+    GameState.day = 30
+    var offers := Auction.refresh_commissions(GameState, Data.commissions, Data.shop_levels)
+    _check(offers.size() == 2, "第 30 天应刷新 2 个委托")
+    var offer: Dictionary = GameState.commissions["available"][0]
+    var uid := String(offer.get("uid", ""))
+    var accepted := Auction.accept_commission(GameState, uid)
+    _check(bool(accepted.get("ok", false)), "应能接取委托")
+    _check((GameState.commissions.get("active", []) as Array).size() == 1, "进行中委托应为 1")
+
+    var need: Dictionary = offer.get("need", {})
+    for goods_id in need.keys():
+        GameState.inventory[String(goods_id)] = int(need[goods_id])
+    var delivered := Auction.deliver_commission(GameState, uid, Data.goods.values(), Data.sects)
+    _check(bool(delivered.get("ok", false)), "货物齐备应能交付")
+    _check((GameState.commissions.get("active", []) as Array).is_empty(), "交付后应移出进行中")
+    _check(int(GameState.totals.get("commissionReward", 0)) > 0, "应记录委托报酬")
+
+
+func _test_consignment() -> void:
+    GameState.new_game(110003)
+    GameState.inventory["pill_huiling_1"] = 2
+    var listed := Auction.list_consignment(GameState, "pill_huiling_1", 1.0, Data.goods.values())
+    _check(bool(listed.get("ok", false)), "应能上架寄卖")
+    _check(GameState.stock_of("pill_huiling_1") == 1, "寄卖应从库存扣 1")
+    var uid := String((listed.get("consignment", {}) as Dictionary).get("uid", ""))
+    var withdrawn := Auction.withdraw_consignment(GameState, uid, Data.goods.values(), Data.shop_levels)
+    _check(bool(withdrawn.get("ok", false)), "应能撤回寄卖")
+    _check(GameState.stock_of("pill_huiling_1") == 2, "撤回后库存应恢复")
+
+
+func _test_travel() -> void:
+    GameState.new_game(110004)
+    GameState.shop_level = 3
+    GameState.cultivation = 700
+    GameState.realm_index = 9
+    GameState.money = 5000
+    var locked := Regions.travel(GameState, "region_chisha", Data.regions, Data.shop_levels)
+    _check(not bool(locked.get("ok", false)), "Lv.3 不应能去赤砂城")
+
+    var moved := Regions.travel(GameState, "region_yunhai", Data.regions, Data.shop_levels)
+    _check(bool(moved.get("ok", false)), "Lv.3 + 筑基应能去云海渡")
+    _check(String(GameState.region.get("current", "")) == "region_yunhai", "迁店后地区应变化")
+    _check(GameState.money == 4200, "迁店应扣路费 800")
+    _check(int(GameState.region.get("rent", 0)) == 30, "云海渡日租应为 30")
+    _check(GameState.time_left == 0, "迁店当天应歇业")
+
+    var same := Regions.travel(GameState, "region_yunhai", Data.regions, Data.shop_levels)
+    _check(not bool(same.get("ok", false)), "同地区不应重复迁店")
 
 
 func _test_ui_basket() -> void:

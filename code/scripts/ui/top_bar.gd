@@ -4,15 +4,17 @@ extends PanelContainer
 
 signal rules_pressed
 signal upgrade_pressed
+signal breakthrough_pressed
 
 var lbl_day: Label
 var lbl_time: Label
-var lbl_tide: Label
+var lbl_region: Label
 var lbl_money: Label
 var lbl_cultivation: Label
 var lbl_reputation: Label
 var btn_rules: Button
 var btn_upgrade: Button
+var btn_breakthrough: Button
 
 
 func _init() -> void:
@@ -23,20 +25,26 @@ func _init() -> void:
 
     lbl_day = UITheme.label("第 1 天 · 待开场", 16, UITheme.C_TEXT)
     lbl_time = UITheme.label("时辰 4/4", 15, UITheme.C_JADE)
-    lbl_tide = UITheme.label("潮汐 0%", 13, UITheme.C_JADE)
+    lbl_region = UITheme.label("落霞坊市", 13, UITheme.C_JADE)
     lbl_money = UITheme.label("灵石 500", 16, UITheme.C_GOLD)
     lbl_cultivation = UITheme.label("修为 0 / 100 · 练气一层", 14, UITheme.C_TEXT)
     lbl_reputation = UITheme.label("声望 10", 14, UITheme.C_TEXT)
 
     row.add_child(lbl_day)
     row.add_child(lbl_time)
-    row.add_child(lbl_tide)
+    row.add_child(lbl_region)
     var spacer := Control.new()
     spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     row.add_child(spacer)
     row.add_child(lbl_money)
     row.add_child(lbl_cultivation)
     row.add_child(lbl_reputation)
+
+    btn_breakthrough = UITheme.button("突破", UITheme.C_JADE)
+    btn_breakthrough.add_theme_font_size_override("font_size", 13)
+    btn_breakthrough.visible = false
+    btn_breakthrough.pressed.connect(func(): breakthrough_pressed.emit())
+    row.add_child(btn_breakthrough)
 
     btn_upgrade = UITheme.button("升级铺子", UITheme.C_PANEL_2)
     btn_upgrade.add_theme_font_size_override("font_size", 14)
@@ -57,15 +65,29 @@ func refresh(shop_state_text: String) -> void:
         String(info.get("name", "破铺")), shop_state_text,
     ]
     lbl_time.text = "时辰 %d/%d" % [GameState.time_left, GameState.time_slots_for()]
-    var tide_pct := int(round((Economy.tide_factor(GameState.day, GameState.seed_value) - 1.0) * 100.0))
-    var tide_sign := "+" if tide_pct >= 0 else ""
-    lbl_tide.text = "潮汐 %s%d%%" % [tide_sign, tide_pct]
+    lbl_region.text = String(Regions.info(GameState, Data.regions).get("name", "落霞坊市"))
     lbl_money.text = "灵石 %d" % GameState.money
     lbl_cultivation.text = "修为 %d / %d · %s" % [
         GameState.cultivation, GameState.next_realm_need(), GameState.realm_name(),
     ]
     lbl_reputation.text = "声望 %d" % GameState.reputation
+    _refresh_breakthrough()
     _refresh_upgrade()
+
+
+func _refresh_breakthrough() -> void:
+    var next := GameState.next_realm_info()
+    if next.is_empty() or int(GameState.cultivation) < int(next.get("need", 0)):
+        btn_breakthrough.visible = false
+        return
+    btn_breakthrough.visible = true
+    var check := GameState.can_breakthrough()
+    if bool(check.get("ok", false)):
+        btn_breakthrough.text = "突破 %d" % int(check.get("cost", 0))
+    else:
+        btn_breakthrough.text = "缺 %d 灵石" % int(check.get("cost", 0))
+    btn_breakthrough.disabled = not bool(check.get("ok", false))
+    btn_breakthrough.tooltip_text = String(check.get("reason", ""))
 
 
 func _refresh_upgrade() -> void:

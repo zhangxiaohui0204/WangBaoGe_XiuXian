@@ -1,6 +1,6 @@
 # Godot M1~M4 移植方案
 
-> 版本 v1.0 · 2026-12-06 · 状态：方案确认，按阶段执行
+> 版本 v1.1 · 2026-12-06 · 状态：G0~G4 已全部落地，headless 183 项断言与全系统 100 天模拟通过
 > 依据：Web 版（`code/web/`）为规则基准；`docs/M1_PLAN.md` ~ `docs/M4_PLAN.md` 为需求来源。
 > 约束：`docs/DEV_CONVENTIONS.md`；每阶段可玩 + 冒烟测试 + CodeReview。
 

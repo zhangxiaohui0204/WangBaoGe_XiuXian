@@ -311,6 +311,8 @@ func end_day() -> Dictionary:
     var crafted := Crafting.advance_production(
         self, Data.goods.values(), Data.shop_levels, Data.recipes, Data.buildings,
     )
+    var consignment_results := Auction.process_consignments(self, Data.goods.values(), Data.shop_levels)
+    var commission_results := Auction.process_commissions(self, Data.sects)
 
     var rent: int = max(0, int(region.get("rent", 0)))
     var paid_rent: int = min(money, rent)
@@ -328,6 +330,8 @@ func end_day() -> Dictionary:
         "leftUnserved": int(closed.get("left", 0)),
         "autoServed": int(closed.get("served", 0)),
         "crafted": crafted,
+        "consignments": consignment_results,
+        "commissions": commission_results,
         "rent": paid_rent,
         "meditate": int(Rules.RULES["meditateGain"]),
         "level": shop_level,

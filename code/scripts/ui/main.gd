@@ -59,6 +59,7 @@ func _build_ui() -> void:
     top_bar = TopBar.new()
     top_bar.rules_pressed.connect(_on_rules)
     top_bar.upgrade_pressed.connect(_on_upgrade_shop)
+    top_bar.breakthrough_pressed.connect(_on_breakthrough)
     root.add_child(top_bar)
 
     var body := HBoxContainer.new()
@@ -109,6 +110,12 @@ func _build_ui() -> void:
     manage_panel.sect_switch_requested.connect(_on_switch_sect)
     manage_panel.sect_support_requested.connect(_on_buy_support)
     manage_panel.sect_pay_requested.connect(_on_pay_sect_debt)
+    manage_panel.auction_bid_requested.connect(_on_auction_bid)
+    manage_panel.commission_accept_requested.connect(_on_accept_commission)
+    manage_panel.commission_deliver_requested.connect(_on_deliver_commission)
+    manage_panel.consign_requested.connect(_on_list_consignment)
+    manage_panel.withdraw_requested.connect(_on_withdraw_consignment)
+    manage_panel.travel_requested.connect(_on_travel)
     add_child(manage_panel)
 
 
@@ -146,6 +153,8 @@ func _start_new_game(load_save: bool) -> void:
         GameState.events["pending"] = EventsSystem.roll_daily(
             GameState, Data.events, Data.shop_levels, Data.sects,
         )
+    Auction.refresh_auctions(GameState, Data.auctions, Data.goods.values(), Data.shop_levels)
+    Auction.refresh_commissions(GameState, Data.commissions, Data.shop_levels)
     _refresh_all()
 
 
@@ -523,6 +532,8 @@ func _on_close_shop() -> void:
     GameState.events["pending"] = EventsSystem.roll_daily(
         GameState, Data.events, Data.shop_levels, Data.sects,
     )
+    Auction.refresh_auctions(GameState, Data.auctions, Data.goods.values(), Data.shop_levels)
+    Auction.refresh_commissions(GameState, Data.commissions, Data.shop_levels)
     dialogue_text = _report_text(report)
     _toast("日结完成，已自动存档。")
     _refresh_all()
@@ -628,6 +639,94 @@ func _on_pay_sect_debt() -> void:
         ])
     else:
         _toast(String(result.get("reason", "")))
+    manage_panel.refresh()
+    _refresh_all()
+
+
+func _on_breakthrough() -> void:
+    var result := GameState.breakthrough()
+    if bool(result.get("ok", false)):
+        _toast("突破到 %s，花 %d 灵石。" % [
+            String((result.get("realm", {}) as Dictionary).get("name", "")),
+            int(result.get("cost", 0)),
+        ])
+    else:
+        _toast("突破失败：" + String(result.get("reason", "")))
+    _refresh_all()
+
+
+func _on_auction_bid(index: int) -> void:
+    var result := Auction.bid(GameState, index, Data.goods.values(), Data.shop_levels)
+    if bool(result.get("ok", false)):
+        if bool(result.get("won", false)):
+            _toast("拍得！总价 %d 灵石（含佣金）。" % int(result.get("total", 0)))
+        else:
+            _toast("对手跟价到 %d。" % int(result.get("bid", 0)))
+    else:
+        _toast(String(result.get("reason", "")))
+    manage_panel.refresh()
+    _refresh_all()
+
+
+func _on_accept_commission(uid: String) -> void:
+    var result := Auction.accept_commission(GameState, uid)
+    if bool(result.get("ok", false)):
+        _toast("接下委托：%s。" % String((result.get("commission", {}) as Dictionary).get("title", "")))
+    else:
+        _toast(String(result.get("reason", "")))
+    manage_panel.refresh()
+    _refresh_all()
+
+
+func _on_deliver_commission(uid: String) -> void:
+    var result := Auction.deliver_commission(GameState, uid, Data.goods.values(), Data.sects)
+    if bool(result.get("ok", false)):
+        _toast("交付成功，报酬 %d。" % int((result.get("commission", {}) as Dictionary).get("reward", 0)))
+    else:
+        _toast(String(result.get("reason", "")))
+    manage_panel.refresh()
+    _refresh_all()
+
+
+func _on_list_consignment(goods_id: String, factor: float) -> void:
+    var result := Auction.list_consignment(GameState, goods_id, factor, Data.goods.values())
+    if bool(result.get("ok", false)):
+        _toast("上架寄卖，标价 %d。" % int((result.get("consignment", {}) as Dictionary).get("price", 0)))
+    else:
+        _toast(String(result.get("reason", "")))
+    manage_panel.refresh()
+    _refresh_all()
+
+
+func _on_withdraw_consignment(uid: String) -> void:
+    var result := Auction.withdraw_consignment(GameState, uid, Data.goods.values(), Data.shop_levels)
+    if bool(result.get("ok", false)):
+        _toast("已撤回寄卖。")
+    else:
+        _toast(String(result.get("reason", "")))
+    manage_panel.refresh()
+    _refresh_all()
+
+
+func _on_travel(region_id: String) -> void:
+    if not current.is_empty():
+        _toast("先把柜台前的客人送走。")
+        return
+    var result := Regions.travel(GameState, region_id, Data.regions, Data.shop_levels)
+    if bool(result.get("ok", false)):
+        peddler = {}
+        queue = []
+        GameState.queue = []
+        current = {}
+        basket = []
+        phase = "idle"
+        var region: Dictionary = result.get("region", {})
+        dialogue_text = "搬到 %s，花 %d 灵石。\n今天歇业，结账收店后明日在新区开门。" % [
+            String(region.get("name", "")), int(result.get("cost", 0)),
+        ]
+        _toast("迁店完成，今日歇业。")
+    else:
+        _toast("迁店失败：" + String(result.get("reason", "")))
     manage_panel.refresh()
     _refresh_all()
 
