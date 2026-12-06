@@ -88,12 +88,12 @@ export const REALMS = Object.freeze([
   { name: "练气九层", need: 4200 },
   { name: "筑基", need: 6000 },
   { name: "筑基中期", need: 12000 },
-  { name: "筑基后期", need: 20000 },
-  { name: "金丹初期", need: 40000 },
-  { name: "金丹中期", need: 65000 },
-  { name: "金丹后期", need: 100000 },
-  { name: "元婴初期", need: 160000 },
-  { name: "元婴中期", need: 250000 },
+  { name: "筑基后期", need: 20000, cost: 6000 },
+  { name: "金丹初期", need: 40000, cost: 12000 },
+  { name: "金丹中期", need: 65000, cost: 24000 },
+  { name: "金丹后期", need: 100000, cost: 48000 },
+  { name: "元婴初期", need: 160000, cost: 96000 },
+  { name: "元婴中期", need: 250000, cost: 180000 },
 ]);
 
 export const CATEGORY_LABEL = Object.freeze({
@@ -1703,14 +1703,36 @@ export function nextRealmNeed(state) {
   return REALMS[Math.min(clampIndex(state.realmIndex) + 1, REALMS.length - 1)].need;
 }
 
+export function nextRealmInfo(state) {
+  const index = clampIndex(state.realmIndex) + 1;
+  return index < REALMS.length ? REALMS[index] : null;
+}
+
+/** 修为只累积，不再自动升境；突破需要手动且消耗灵石 */
 export function addCultivation(state, delta) {
   state.cultivation += Number(delta) || 0;
-  let advanced = false;
-  while (state.realmIndex < REALMS.length - 1 && state.cultivation >= nextRealmNeed(state)) {
-    state.realmIndex += 1;
-    advanced = true;
+  return false;
+}
+
+export function canBreakthrough(state) {
+  const next = nextRealmInfo(state);
+  if (!next) return { ok: false, reason: "已至最高境界", next: null, cost: 0 };
+  if (state.cultivation < Number(next.need ?? 0)) {
+    return { ok: false, reason: `修为不足，需 ${next.need}`, next, cost: Number(next.cost ?? 0) };
   }
-  return advanced;
+  const cost = Number(next.cost ?? 0);
+  if (state.money < cost) {
+    return { ok: false, reason: `灵石不足，需 ${cost}`, next, cost };
+  }
+  return { ok: true, next, cost };
+}
+
+export function breakthrough(state) {
+  const check = canBreakthrough(state);
+  if (!check.ok) return check;
+  state.money -= check.cost;
+  state.realmIndex = clampIndex(state.realmIndex) + 1;
+  return { ok: true, realm: REALMS[state.realmIndex], cost: check.cost };
 }
 
 export function recordDeal(state, goods, price) {

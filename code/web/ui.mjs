@@ -459,6 +459,14 @@ function upgradeShop() {
   render();
 }
 
+function doBreakthrough() {
+  const result = Game.breakthrough(state);
+  hintText = result.ok
+    ? `突破到 ${result.realm.name}，花 ${result.cost} 灵石。`
+    : `突破失败：${result.reason}`;
+  render();
+}
+
 function closeShop() {
   if (current) {
     hintText = "还有客人在柜台前，先接待完。";
@@ -1451,6 +1459,19 @@ function renderTop() {
     el("span", "stat muted", `伙计 ${Game.clerkCount(state)} · 护卫 ${Game.guardCount(state)}`),
   );
 
+  const nextRealm = Game.nextRealmInfo(state);
+  if (nextRealm) {
+    const check = Game.canBreakthrough(state);
+    const breakButton = miniButton(
+      check.ok ? `突破（${check.cost}）` : `突破需 ${check.cost} / 修为 ${nextRealm.need}`,
+      check.ok ? "gold" : "",
+      doBreakthrough,
+    );
+    breakButton.disabled = !check.ok;
+    breakButton.title = check.ok ? "消耗灵石突破" : check.reason;
+    right.append(breakButton);
+  }
+
   if (next) {
     const ready = state.cultivation >= Number(next.cultivation) && state.money >= Number(next.cost);
     const upgradeButton = mkButton(
@@ -1900,6 +1921,7 @@ function renderRules() {
   [
     "一天 4 个时辰；每次「下一位客人」或接待行商消耗 1 个时辰。",
     "等待中的客人每过 1 个时辰耐心 -1，归零会离开去别家（不扣声望）。",
+    "修为满后需在顶栏消耗灵石「突破」；筑基中期之后每次突破费用递增。",
     "Lv.2 起可在「店铺 → 雇员」雇伙计：每天 +1 个时辰，收店时还能代接低阶客。",
     "雇员日薪在日结扣除；连续 3 天付不起工资，雇员会离职。",
     "Lv.2 起可在「店铺 → 炼丹阁/炼器阁」建造；开工扣材料与工资，日结出炉，失败损失材料。",

@@ -1082,6 +1082,34 @@ if (v8) {
   check(v8.region.rent === 0, "v8 存档默认无租金");
 }
 
+// 7.18 手动突破消耗
+const breakState = Game.newGame(goodsList, shopLevels, 130);
+breakState.realmIndex = 10;
+breakState.cultivation = 25000;
+breakState.money = 100000;
+const canBreak = Game.canBreakthrough(breakState);
+check(canBreak.ok && canBreak.next.name === "筑基后期" && canBreak.cost === 6000, "应可突破到筑基后期");
+const breakResult = Game.breakthrough(breakState);
+check(breakResult.ok && breakState.realmIndex === 11, "突破后境界应提升");
+check(breakState.money === 94000, `突破应扣 6000，实际 ${breakState.money}`);
+check(!Game.canBreakthrough(breakState).ok, "修为不足时不应继续突破");
+
+const noAuto = Game.newGame(goodsList, shopLevels, 131);
+noAuto.realmIndex = 10;
+noAuto.cultivation = 30000;
+Game.addCultivation(noAuto, 1);
+check(noAuto.realmIndex === 10, "修为增加不应自动升境");
+
+const poorBreak = Game.newGame(goodsList, shopLevels, 132);
+poorBreak.realmIndex = 10;
+poorBreak.cultivation = 25000;
+poorBreak.money = 1000;
+check(!Game.canBreakthrough(poorBreak).ok, "灵石不足不应能突破");
+
+const maxRealm = Game.newGame(goodsList, shopLevels, 133);
+maxRealm.realmIndex = Game.REALMS.length - 1;
+check(!Game.canBreakthrough(maxRealm).ok, "最高境界不应能再突破");
+
 // 8. 一百天经营（含升级、时辰与等待）
 function tryHireClerks(sim) {
   const slots = Game.employeeSlots(sim, shopLevels);
@@ -1162,6 +1190,11 @@ function runSimulation(days, options = {}) {
       capHistory.push(Game.capFor(sim, shopLevels));
       levelLog.push(`第 ${sim.day} 天升到 Lv.${sim.shopLevel}`);
       upgradeResult = Game.upgradeShop(sim, goodsList, shopLevels);
+    }
+
+    const breakCheck = Game.canBreakthrough(sim);
+    if (breakCheck.ok && (breakCheck.cost === 0 || sim.money >= breakCheck.cost + 500)) {
+      Game.breakthrough(sim);
     }
   }
 

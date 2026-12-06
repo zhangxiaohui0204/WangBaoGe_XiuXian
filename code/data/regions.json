@@ -31,7 +31,7 @@
         "unlock_shop_level": 4,
         "unlock_realm_index": 12,
         "travel_cost": 1500,
-        "rent": 80,
+        "rent": 150,
         "tax_modifier": 0.9,
         "risk": 1.35,
         "customer_modifier": 1.1,
