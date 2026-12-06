@@ -67,6 +67,7 @@ func _build_ui() -> void:
     root.add_child(body)
 
     queue_panel = QueuePanel.new()
+    queue_panel.resolve_event.connect(_on_resolve_event)
     body.add_child(queue_panel)
 
     counter_panel = CounterPanel.new()
@@ -101,6 +102,13 @@ func _build_ui() -> void:
     manage_panel.close_pressed.connect(_on_manage_close)
     manage_panel.hire_requested.connect(_on_hire_employee)
     manage_panel.fire_requested.connect(_on_fire_employee)
+    manage_panel.build_requested.connect(_on_build_crafting)
+    manage_panel.assign_requested.connect(_on_assign_employee)
+    manage_panel.unassign_requested.connect(_on_unassign_employee)
+    manage_panel.craft_requested.connect(_on_craft_recipe)
+    manage_panel.sect_switch_requested.connect(_on_switch_sect)
+    manage_panel.sect_support_requested.connect(_on_buy_support)
+    manage_panel.sect_pay_requested.connect(_on_pay_sect_debt)
     add_child(manage_panel)
 
 
@@ -134,6 +142,10 @@ func _start_new_game(load_save: bool) -> void:
     hint_text = ""
     appraised = {}
     peddler = Peddler.roll(GameState, Data.peddlers, Data.goods.values(), Data.shop_levels)
+    if (GameState.events.get("pending", []) as Array).is_empty():
+        GameState.events["pending"] = EventsSystem.roll_daily(
+            GameState, Data.events, Data.shop_levels, Data.sects,
+        )
     _refresh_all()
 
 
@@ -495,6 +507,9 @@ func _on_close_shop() -> void:
     if not current.is_empty():
         _toast("还有客人在柜台前，先接待完。")
         return
+    if not (GameState.events.get("pending", []) as Array).is_empty():
+        _toast("门外的事还没处理完，先解决再收店。")
+        return
 
     var report := GameState.end_day()
     SaveManager.save_game(GameState.to_dict())
@@ -505,6 +520,9 @@ func _on_close_shop() -> void:
     GameState.queue = queue
     appraised = {}
     peddler = Peddler.roll(GameState, Data.peddlers, Data.goods.values(), Data.shop_levels)
+    GameState.events["pending"] = EventsSystem.roll_daily(
+        GameState, Data.events, Data.shop_levels, Data.sects,
+    )
     dialogue_text = _report_text(report)
     _toast("日结完成，已自动存档。")
     _refresh_all()
@@ -524,6 +542,94 @@ func _on_load() -> void:
         return
     _start_new_game(true)
     _toast("读档完成：第 %d 天。" % GameState.day)
+
+
+func _on_resolve_event(event_uid: String, choice: String) -> void:
+    var result := EventsSystem.resolve(GameState, event_uid, choice, Data.sects, Data.shop_levels)
+    if bool(result.get("ok", false)):
+        var event: Dictionary = result.get("event", {})
+        dialogue_text = "事件「%s」处理结果：%s。" % [
+            String(event.get("title", "")), String(result.get("outcome", "")),
+        ]
+        _toast("事件已处理。")
+    else:
+        _toast(String(result.get("reason", "处理失败。")))
+    _refresh_all()
+
+
+func _on_build_crafting(building_id: String) -> void:
+    var result := Crafting.build(GameState, building_id, Data.buildings)
+    if bool(result.get("ok", false)):
+        var level: Dictionary = result.get("level", {})
+        _toast("建到 Lv.%d，花了 %d 灵石。" % [
+            int(level.get("level", 0)), int(result.get("cost", 0)),
+        ])
+    else:
+        _toast("建造失败：" + String(result.get("reason", "")))
+    manage_panel.refresh()
+    _refresh_all()
+
+
+func _on_assign_employee(employee_id: String, building_id: String) -> void:
+    var result := Crafting.assign_employee(GameState, employee_id, building_id, Data.buildings)
+    if bool(result.get("ok", false)):
+        _toast("已派驻。")
+    else:
+        _toast("派驻失败：" + String(result.get("reason", "")))
+    manage_panel.refresh()
+    _refresh_all()
+
+
+func _on_unassign_employee(building_id: String) -> void:
+    Crafting.unassign_employee(GameState, building_id)
+    _toast("已撤下。")
+    manage_panel.refresh()
+    _refresh_all()
+
+
+func _on_craft_recipe(recipe_id: String) -> void:
+    var recipe := Data.get_recipe(recipe_id)
+    var result := Crafting.start_recipe(GameState, recipe, Data.goods.values(), Data.buildings)
+    if bool(result.get("ok", false)):
+        _toast("开工：%s，工钱 %d。" % [
+            String(recipe.get("name", recipe_id)), int(result.get("wage", 0)),
+        ])
+    else:
+        _toast("开不了工：" + String(result.get("reason", "")))
+    manage_panel.refresh()
+    _refresh_all()
+
+
+func _on_switch_sect(sect_id: String) -> void:
+    var result := Sect.switch_sect(GameState, sect_id, Data.sects)
+    if bool(result.get("ok", false)):
+        _toast("已改投 %s。" % String((result.get("sect", {}) as Dictionary).get("name", "宗门")))
+    else:
+        _toast("改投失败：" + String(result.get("reason", "")))
+    manage_panel.refresh()
+    _refresh_all()
+
+
+func _on_buy_support() -> void:
+    var result := Sect.buy_support(GameState, Data.goods.values(), Data.shop_levels, Data.sects)
+    if bool(result.get("ok", false)):
+        _toast("买了宗门供货，%d 灵石。" % int(result.get("price", 0)))
+    else:
+        _toast(String(result.get("reason", "")))
+    manage_panel.refresh()
+    _refresh_all()
+
+
+func _on_pay_sect_debt() -> void:
+    var result := Sect.pay_debt(GameState)
+    if bool(result.get("ok", false)):
+        _toast("补缴 %d 灵石，还欠 %d。" % [
+            int(result.get("paid", 0)), int(result.get("debt", 0)),
+        ])
+    else:
+        _toast(String(result.get("reason", "")))
+    manage_panel.refresh()
+    _refresh_all()
 
 
 func _on_manage() -> void:
@@ -623,7 +729,7 @@ func _basket_name_list() -> String:
 
 func _refresh_all() -> void:
     top_bar.refresh(_shop_state_text())
-    queue_panel.refresh(queue)
+    queue_panel.refresh(queue, GameState.events.get("pending", []))
     if phase == "peddler":
         counter_panel.show_peddler_guest(peddler)
         counter_panel.refresh_peddler(peddler, appraised)

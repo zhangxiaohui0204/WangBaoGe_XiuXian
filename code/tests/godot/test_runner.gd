@@ -28,6 +28,9 @@ func _ready() -> void:
     _test_employees()
     _test_time_queue()
     _test_wages()
+    _test_crafting()
+    _test_sect()
+    _test_events()
     _test_ui_basket()
     _test_ui_peddler()
     _test_ui_manage()
@@ -416,6 +419,133 @@ func _test_wages() -> void:
     _check((third.get("quit", []) as Array).size() == 1, "日结报告应记录离职")
 
 
+func _test_crafting() -> void:
+    GameState.new_game(100001)
+    GameState.shop_level = 3
+    GameState.cultivation = 700
+    GameState.money = 20000
+    var build := Crafting.build(GameState, "alchemy", Data.buildings)
+    _check(bool(build.get("ok", false)), "Lv.3 应能建炼丹阁")
+    _check(int(GameState.production["alchemy"].get("level", 0)) == 1, "炼丹阁应为 Lv.1")
+    _check(GameState.money == 19200, "建炼丹阁应扣 800")
+
+    var hire := Employees.hire(GameState, Data.get_employee("emp_alchemist_01"), Data.shop_levels)
+    _check(bool(hire.get("ok", false)), "Lv.3 应能雇炼丹师")
+    var assign := Crafting.assign_employee(GameState, "emp_alchemist_01", "alchemy", Data.buildings)
+    _check(bool(assign.get("ok", false)), "炼丹师应能派驻炼丹阁")
+
+    var recipe := {
+        "id": "test_recipe", "name": "测试丹", "building": "alchemy", "level": 1,
+        "inputs": {}, "output": "pill_huiling_1", "output_count": 1,
+        "success": 1.0, "days": 1, "wage": 0,
+    }
+    GameState.inventory["pill_huiling_1"] = 0
+    var start := Crafting.start_recipe(GameState, recipe, Data.goods.values(), Data.buildings)
+    _check(bool(start.get("ok", false)), "材料足够时应能开工")
+    _check(Crafting.slots_used(GameState, "alchemy") == 1, "开工后应占 1 个生产槽")
+
+    var results := Crafting.advance_production(
+        GameState, Data.goods.values(), Data.shop_levels, [recipe], Data.buildings,
+    )
+    _check(results.size() == 1, "日结应推进 1 个生产任务")
+    _check(bool((results[0] as Dictionary).get("ok", false)), "成功率 100% 应出炉")
+    _check(GameState.stock_of("pill_huiling_1") >= 1, "出炉后应增加成品库存")
+    _check(Crafting.slots_used(GameState, "alchemy") == 0, "出炉后生产槽应释放")
+
+
+func _test_sect() -> void:
+    GameState.new_game(101001)
+    GameState.shop_level = 3
+    GameState.money = 10000
+    var preview := Sect.tax_preview(GameState, Data.sects)
+    _check(int(preview.get("daysLeft", 0)) == 29, "第 1 天距缴税应为 29 天")
+    _check(int(preview.get("tax", 0)) > 0, "税预览应大于 0")
+
+    GameState.day = 30
+    GameState.today["revenue"] = 2000
+    var settled := Sect.settle_tax(GameState, Data.goods.values(), Data.sects)
+    _check(int(settled.get("taxPaid", 0)) > 0, "第 30 天应缴税")
+    _check(int(GameState.sect.get("nextTaxDay", 0)) == 60, "下次缴税应推迟 30 天")
+    _check(int(GameState.sect.get("monthRevenue", -1)) == 0, "缴税后月营收应清零")
+
+    GameState.new_game(101002)
+    GameState.realm_index = 15
+    GameState.day = 30
+    GameState.today["revenue"] = 2000
+    var exempt := Sect.settle_tax(GameState, Data.goods.values(), Data.sects)
+    _check(bool(exempt.get("taxExempt", false)), "元婴初期应豁免")
+    _check(int(exempt.get("taxPaid", -1)) == 0, "豁免时不应扣税")
+
+    GameState.new_game(101003)
+    GameState.shop_level = 2
+    GameState.money = 1000
+    var switched := Sect.switch_sect(GameState, "sect_sanxiu", Data.sects)
+    _check(bool(switched.get("ok", false)), "Lv.2 应能改投")
+    _check(String(GameState.sect.get("id", "")) == "sect_sanxiu", "改投后宗门应变化")
+    _check(GameState.money == 500, "改投应扣 500")
+    var again := Sect.switch_sect(GameState, "sect_wantong", Data.sects)
+    _check(not bool(again.get("ok", false)), "只能改投一次")
+
+    GameState.new_game(101004)
+    GameState.realm_index = 16
+    var offer := Sect.refresh_support(GameState, Data.goods.values(), Data.sects)
+    _check(not offer.is_empty(), "元婴中期应刷新宗门供货")
+    GameState.money = 10000
+    var stock_before := GameState.stock_of(String(offer.get("goodsId", "")))
+    var bought := Sect.buy_support(GameState, Data.goods.values(), Data.shop_levels, Data.sects)
+    _check(bool(bought.get("ok", false)), "宗门供货应能购买")
+    _check(GameState.stock_of(String(offer.get("goodsId", ""))) == stock_before + 1, "购买后库存应 +1")
+
+    GameState.sect["debt"] = 500
+    GameState.money = 200
+    var paid := Sect.pay_debt(GameState)
+    _check(bool(paid.get("ok", false)), "有欠税时应能补缴")
+    _check(int(GameState.sect.get("debt", 0)) == 300, "补缴后应剩 300 欠税")
+
+
+func _test_events() -> void:
+    GameState.new_game(102001)
+    var found: Dictionary = {}
+    for i in 200:
+        GameState.day = i + 1
+        GameState.events = {"pending": [], "history": []}
+        var rolled := EventsSystem.roll_daily(GameState, Data.events, Data.shop_levels, Data.sects)
+        if not rolled.is_empty():
+            found = rolled[0]
+            break
+    _check(not found.is_empty(), "200 天内应至少触发一次骚扰事件")
+
+    GameState.new_game(102002)
+    GameState.money = 1000
+    GameState.events = {
+        "pending": [{
+            "uid": "e1", "type": "rumor", "title": "测试流言", "desc": "",
+            "severity": 1, "pay_cost_base": 100, "pay_cost_per_level": 0,
+            "money_loss_base": 0, "money_loss_per_level": 0,
+            "rep_loss_base": 0, "rep_loss_per_level": 0, "targetEmployeeId": "",
+        }],
+        "history": [],
+    }
+    var resolved := EventsSystem.resolve(GameState, "e1", "pay", Data.sects, Data.shop_levels)
+    _check(bool(resolved.get("ok", false)), "应能花钱消灾")
+    _check(GameState.money == 900, "花钱消灾应扣 100")
+    _check((GameState.events.get("pending", []) as Array).is_empty(), "处理后待办应清空")
+    _check((GameState.events.get("history", []) as Array).size() == 1, "应写入事件历史")
+
+    GameState.new_game(102003)
+    var low_score := EventsSystem.defense_score(GameState, Data.sects)
+    GameState.shop_level = 2
+    Employees.hire(GameState, Data.get_employee("emp_guard_01"), Data.shop_levels)
+    var high_score := EventsSystem.defense_score(GameState, Data.sects)
+    _check(high_score > low_score, "雇护卫应提高防御值")
+
+    GameState.new_game(102004)
+    var chance_low := EventsSystem.daily_chance(GameState)
+    GameState.realm_index = 16
+    var chance_high := EventsSystem.daily_chance(GameState)
+    _check(chance_high < chance_low, "高修为应降低事件触发率")
+
+
 func _test_ui_basket() -> void:
     var scene = load("res://scenes/main.tscn")
     var main = scene.instantiate()
@@ -478,4 +608,14 @@ func _test_ui_manage() -> void:
     _check(main.manage_panel.visible, "点店铺应打开管理面板")
     main._on_manage_close()
     _check(not main.manage_panel.visible, "关闭后管理面板应隐藏")
+
+    GameState.shop_level = 3
+    GameState.cultivation = 700
+    GameState.money = 20000
+    main._on_build_crafting("alchemy")
+    _check(int(GameState.production["alchemy"].get("level", 0)) == 1, "UI 建造炼丹阁应生效")
+    main._on_manage()
+    main.manage_panel._on_tab_requested("crafting")
+    main.manage_panel._on_tab_requested("sect")
+    main._on_manage_close()
     main.queue_free()

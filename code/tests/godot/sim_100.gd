@@ -9,9 +9,16 @@ func _ready() -> void:
     var deals := 0
     var walked := 0
     var served_by_clerk := 0
+    var crafted := 0
     var upgrades: Array = []
 
     for day_index in 100:
+        GameState.events["pending"] = EventsSystem.roll_daily(
+            GameState, Data.events, Data.shop_levels, Data.sects,
+        )
+        _resolve_events()
+        _try_craft_setup()
+        _try_craft()
         var queue := CustomerAI.build_queue(
             GameState.day, GameState.seed_value, GameState.shop_level, Data.shop_levels,
         )
@@ -56,6 +63,10 @@ func _ready() -> void:
 
         var report := GameState.end_day()
         walked += int(report.get("leftUnserved", 0))
+        if report.get("crafted", []) is Array:
+            for craft in report.get("crafted", []):
+                if craft is Dictionary and bool(craft.get("ok", false)):
+                    crafted += int(craft.get("count", 0))
         while true:
             var up := Economy.upgrade_shop(GameState, Data.goods.values(), Data.shop_levels)
             if not bool(up.get("ok", false)):
@@ -77,6 +88,8 @@ func _ready() -> void:
         "cost": GameState.totals.get("cost", 0),
         "restock": GameState.totals.get("restock", 0),
         "wages": GameState.totals.get("wages", 0),
+        "tax": GameState.totals.get("tax", 0),
+        "crafted": crafted,
         "upgrades": upgrades,
     }
     print("GODOT SIM 100D: ", summary)
@@ -114,3 +127,125 @@ func _try_hire() -> void:
         Employees.hire(GameState, template, Data.shop_levels)
         if GameState.employees.size() >= GameState.employee_slots():
             return
+
+
+func _resolve_events() -> void:
+    for event in (GameState.events.get("pending", []) as Array).duplicate():
+        if not (event is Dictionary):
+            continue
+        var cost := EventsSystem.pay_cost(GameState, event)
+        if GameState.money > cost + 300:
+            EventsSystem.resolve(GameState, String(event.get("uid", "")), "pay", Data.sects, Data.shop_levels)
+        elif GameState.guard_count() > 0:
+            EventsSystem.resolve(GameState, String(event.get("uid", "")), "guard", Data.sects, Data.shop_levels)
+        elif int(GameState.sect.get("favor", 0)) >= int(Rules.RULES["eventSectFavorCost"]):
+            EventsSystem.resolve(GameState, String(event.get("uid", "")), "sect", Data.sects, Data.shop_levels)
+        else:
+            EventsSystem.resolve(GameState, String(event.get("uid", "")), "stand", Data.sects, Data.shop_levels)
+
+
+func _try_craft_setup() -> void:
+    var alchemy := int(GameState.production.get("alchemy", {}).get("level", 0))
+    var forge := int(GameState.production.get("forge", {}).get("level", 0))
+    if int(GameState.shop_level) >= 2 and alchemy == 0 and GameState.money > 2000:
+        Crafting.build(GameState, "alchemy", Data.buildings)
+    elif int(GameState.shop_level) >= 3 and alchemy == 1 and GameState.money > 5000:
+        Crafting.build(GameState, "alchemy", Data.buildings)
+    if int(GameState.shop_level) >= 3 and forge == 0 and GameState.money > 2000:
+        Crafting.build(GameState, "forge", Data.buildings)
+    elif int(GameState.shop_level) >= 4 and forge == 1 and GameState.money > 5000:
+        Crafting.build(GameState, "forge", Data.buildings)
+
+    _hire_role_if_needed("alchemist", alchemy)
+    _hire_role_if_needed("forge", forge)
+
+    for building_id in ["alchemy", "forge"]:
+        if int(GameState.production.get(building_id, {}).get("level", 0)) <= 0:
+            continue
+        var assigned := Crafting.craft_employee(GameState, building_id)
+        if not assigned.is_empty():
+            continue
+        for employee in GameState.employees:
+            if not (employee is Dictionary):
+                continue
+            if String(employee.get("role", "")) == String(Data.get_building(building_id).get("role", "")):
+                Crafting.assign_employee(GameState, String(employee.get("id", "")), building_id, Data.buildings)
+                break
+
+
+func _hire_role_if_needed(role: String, building_level: int) -> void:
+    if building_level <= 0:
+        return
+    for employee in GameState.employees:
+        if employee is Dictionary and String(employee.get("role", "")) == role:
+            return
+    if GameState.employees.size() >= GameState.employee_slots():
+        return
+    var candidates: Array = []
+    for template in Data.employees:
+        if not (template is Dictionary):
+            continue
+        if String(template.get("role", "")) != role:
+            continue
+        if int(template.get("unlock_shop_level", 1)) > GameState.shop_level:
+            continue
+        candidates.append(template)
+    candidates.sort_custom(func(a, b): return int(a.get("level", 1)) < int(b.get("level", 1)))
+    if candidates.is_empty():
+        return
+    var template: Dictionary = candidates[0]
+    if GameState.money < int(template.get("hire_cost", 0)) + 300:
+        return
+    Employees.hire(GameState, template, Data.shop_levels)
+
+
+func _try_craft() -> void:
+    for building_id in ["alchemy", "forge"]:
+        var building: Dictionary = GameState.production.get(building_id, {})
+        var level := int(building.get("level", 0))
+        if level <= 0:
+            continue
+        var slots := Crafting.building_slots(GameState, building_id, Data.buildings)
+        var guard := 0
+        while Crafting.slots_used(GameState, building_id) < slots and guard < 3:
+            guard += 1
+            var candidates: Array = []
+            for recipe in Data.recipes:
+                if not (recipe is Dictionary):
+                    continue
+                if String(recipe.get("building", "")) != building_id:
+                    continue
+                if int(recipe.get("level", 1)) > level:
+                    continue
+                if GameState.stock_of(String(recipe.get("output", ""))) >= GameState.cap_for():
+                    continue
+                candidates.append(recipe)
+            candidates.sort_custom(func(a, b):
+                var value_a := int(Data.get_goods(String(a.get("output", ""))).get("base_price", 0)) * int(a.get("output_count", 1))
+                var value_b := int(Data.get_goods(String(b.get("output", ""))).get("base_price", 0)) * int(b.get("output_count", 1))
+                return value_b > value_a
+            )
+            if candidates.is_empty():
+                break
+            var recipe: Dictionary = candidates[0]
+            if not _procure(recipe):
+                break
+            var result := Crafting.start_recipe(GameState, recipe, Data.goods.values(), Data.buildings)
+            if not bool(result.get("ok", false)):
+                break
+
+
+func _procure(recipe: Dictionary) -> bool:
+    var plan: Dictionary = {}
+    var cost := 0
+    var inputs: Dictionary = recipe.get("inputs", {})
+    for goods_id in inputs.keys():
+        var need: int = max(0, int(inputs[goods_id]) - GameState.stock_of(String(goods_id)))
+        if need > 0:
+            plan[String(goods_id)] = need
+            cost += need * int(Data.get_goods(String(goods_id)).get("cost", 0))
+    if cost > GameState.money - int(recipe.get("wage", 0)) - 200:
+        return false
+    if not plan.is_empty():
+        Economy.restock_manual(GameState, plan, Data.goods.values(), Data.shop_levels)
+    return true

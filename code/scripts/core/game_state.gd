@@ -308,6 +308,14 @@ func end_day() -> Dictionary:
     add_cultivation(int(Rules.RULES["meditateGain"]))
 
     var closed := Employees.close_queue(self, queue, Data.goods.values())
+    var crafted := Crafting.advance_production(
+        self, Data.goods.values(), Data.shop_levels, Data.recipes, Data.buildings,
+    )
+
+    var rent: int = max(0, int(region.get("rent", 0)))
+    var paid_rent: int = min(money, rent)
+    money -= paid_rent
+    totals["rent"] = int(totals.get("rent", 0)) + paid_rent
 
     var profit := int(today.get("revenue", 0)) - int(today.get("cost", 0))
     var report := {
@@ -319,8 +327,15 @@ func end_day() -> Dictionary:
         "walked": int(today.get("walked", 0)),
         "leftUnserved": int(closed.get("left", 0)),
         "autoServed": int(closed.get("served", 0)),
+        "crafted": crafted,
+        "rent": paid_rent,
         "meditate": int(Rules.RULES["meditateGain"]),
         "level": shop_level,
+        "tax": 0,
+        "taxPaid": 0,
+        "taxDebt": 0,
+        "taxExempt": false,
+        "supportOffer": false,
         "wages": 0,
         "wageShortfall": 0,
         "quit": [],
@@ -362,6 +377,13 @@ func end_day() -> Dictionary:
             Employees.detach_employee(self, String(employee.get("id", "")))
             quit_names.append(String(employee.get("name", "雇员")))
         report["quit"] = quit_names
+
+    var tax_result := Sect.settle_tax(self, Data.goods.values(), Data.sects)
+    report["tax"] = int(tax_result.get("tax", 0))
+    report["taxPaid"] = int(tax_result.get("taxPaid", 0))
+    report["taxDebt"] = int(tax_result.get("taxDebt", 0))
+    report["taxExempt"] = bool(tax_result.get("taxExempt", false))
+    report["supportOffer"] = bool(tax_result.get("supportOffer", false))
 
     if stolen_heat > 0:
         var stolen_rng := Rules.rng_for("stolen|%d|%d" % [day, seed_value])

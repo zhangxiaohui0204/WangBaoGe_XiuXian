@@ -8,6 +8,8 @@ signal hire_requested(employee_id: String)
 signal fire_requested(employee_id: String)
 signal build_requested(building_id: String)
 signal assign_requested(employee_id: String, building_id: String)
+signal unassign_requested(building_id: String)
+signal craft_requested(recipe_id: String)
 signal sect_switch_requested(sect_id: String)
 signal sect_support_requested
 signal sect_pay_requested
@@ -109,9 +111,9 @@ func refresh() -> void:
         "employees":
             _build_employees()
         "crafting":
-            _placeholder("炼丹阁 / 炼器阁将在 G4-2 接入。")
+            _build_crafting()
         "sect":
-            _placeholder("宗门税赋将在 G4-2 接入。")
+            _build_sect()
         "auction":
             _placeholder("拍卖 / 委托 / 寄卖将在 G4-3 接入。")
         "map":
@@ -204,4 +206,157 @@ func _build_employees() -> void:
         hire.disabled = GameState.employees.size() >= GameState.employee_slots() or GameState.money < int(template.get("hire_cost", 0))
         hire.pressed.connect(func(): hire_requested.emit(String(template.get("id", ""))))
         row.add_child(hire)
+        _body.add_child(row)
+
+
+func _build_crafting() -> void:
+    for building_id in ["alchemy", "forge"]:
+        var def := Data.get_building(building_id)
+        if def.is_empty():
+            continue
+        var building: Dictionary = GameState.production.get(building_id, {})
+        var level := int(building.get("level", 0))
+        var slots := Crafting.building_slots(GameState, building_id, Data.buildings)
+        var used := Crafting.slots_used(GameState, building_id)
+        _body.add_child(UITheme.label("%s Lv.%d · 生产槽 %d/%d" % [
+            String(def.get("name", building_id)), level, used, slots,
+        ], 16, UITheme.C_GOLD))
+
+        var assigned := Crafting.craft_employee(GameState, building_id)
+        if not assigned.is_empty():
+            _body.add_child(UITheme.label("派驻：%s（技能 %d）" % [
+                String(assigned.get("name", "")), int(assigned.get("skill", 0)),
+            ], 13, UITheme.C_JADE))
+            var unassign := UITheme.button("撤下", UITheme.C_PANEL_2)
+            unassign.custom_minimum_size = Vector2(64, 28)
+            unassign.pressed.connect(func(): unassign_requested.emit(building_id))
+            _body.add_child(unassign)
+
+        var next := Crafting.next_building_level(GameState, building_id, Data.buildings)
+        if next.is_empty():
+            _body.add_child(UITheme.label("已是最高等级。", 13, UITheme.C_MUTED))
+        else:
+            var build_btn := UITheme.button("升级到 Lv.%d（%d）" % [
+                int(next.get("level", 0)), int(next.get("cost", 0)),
+            ], UITheme.C_JADE)
+            build_btn.custom_minimum_size = Vector2(0, 30)
+            build_btn.disabled = int(GameState.shop_level) < int(next.get("shop_level", 1)) or GameState.money < int(next.get("cost", 0))
+            build_btn.pressed.connect(func(): build_requested.emit(building_id))
+            _body.add_child(build_btn)
+
+        if level > 0:
+            for employee in GameState.employees:
+                if not (employee is Dictionary):
+                    continue
+                if String(employee.get("role", "")) != String(def.get("role", "")):
+                    continue
+                if String(employee.get("id", "")) == String(assigned.get("id", "")):
+                    continue
+                var assign := UITheme.button("派驻 %s" % String(employee.get("name", "雇员")), UITheme.C_PANEL_2)
+                assign.custom_minimum_size = Vector2(0, 28)
+                assign.pressed.connect(func(): assign_requested.emit(String(employee.get("id", "")), building_id))
+                _body.add_child(assign)
+
+            for recipe in Data.recipes:
+                if not (recipe is Dictionary):
+                    continue
+                if String(recipe.get("building", "")) != building_id:
+                    continue
+                if int(recipe.get("level", 1)) > level:
+                    continue
+                var inputs: Dictionary = recipe.get("inputs", {})
+                var parts: Array = []
+                for goods_id in inputs.keys():
+                    var goods := Data.get_goods(String(goods_id))
+                    parts.append("%s×%d" % [String(goods.get("name", goods_id)), int(inputs[goods_id])])
+                var check := Crafting.can_start_recipe(GameState, recipe, Data.goods.values(), Data.buildings)
+                var row := HBoxContainer.new()
+                row.add_theme_constant_override("separation", 8)
+                var info := UITheme.label("%s · %s · 成功 %d%% · %d 天 · 工钱 %d" % [
+                    String(recipe.get("name", recipe.get("id", ""))), "、".join(parts),
+                    int(round(float(recipe.get("success", 0.0)) * 100.0)),
+                    int(recipe.get("days", 1)), int(recipe.get("wage", 0)),
+                ], 13, UITheme.C_TEXT)
+                info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+                row.add_child(info)
+                var start := UITheme.button("开工", UITheme.C_GOLD)
+                start.custom_minimum_size = Vector2(58, 28)
+                start.disabled = not bool(check.get("ok", false))
+                start.tooltip_text = String(check.get("reason", ""))
+                start.pressed.connect(func(): craft_requested.emit(String(recipe.get("id", ""))))
+                row.add_child(start)
+                _body.add_child(row)
+
+            var queue: Array = building.get("queue", [])
+            if not queue.is_empty():
+                var jobs: Array = []
+                for job in queue:
+                    var recipe := Data.get_recipe(String(job.get("recipeId", "")))
+                    jobs.append("%s（%d 天）" % [
+                        String(recipe.get("name", "未知")), int(job.get("daysLeft", 0)),
+                    ])
+                _body.add_child(UITheme.label("在制：%s" % "、".join(jobs), 13, UITheme.C_MUTED))
+        _body.add_child(UITheme.separator())
+
+
+func _build_sect() -> void:
+    var preview := Sect.tax_preview(GameState, Data.sects)
+    var info: Dictionary = preview.get("sect", {})
+    _body.add_child(UITheme.label("%s · 好感 %d · 欠税 %d（连续 %d 月）" % [
+        String(info.get("name", "宗门")), int(GameState.sect.get("favor", 0)),
+        int(GameState.sect.get("debt", 0)), int(GameState.sect.get("debtMonths", 0)),
+    ], 16, UITheme.C_GOLD))
+    _body.add_child(UITheme.label(String(info.get("desc", "")), 13, UITheme.C_MUTED))
+    var tax_text := "修为豁免，本期不缴税。"
+    if not bool(preview.get("exempt", false)):
+        tax_text = "本期税 %d 灵石 · 欠税 %d · 距下次缴税 %d 天" % [
+            int(preview.get("tax", 0)), int(preview.get("debt", 0)), int(preview.get("daysLeft", 0)),
+        ]
+    _body.add_child(UITheme.label(tax_text, 14, UITheme.C_TEXT))
+
+    var offer = GameState.sect.get("supportOffer", null)
+    if offer is Dictionary and String(offer.get("goodsId", "")) != "":
+        var goods := Data.get_goods(String(offer.get("goodsId", "")))
+        var row := HBoxContainer.new()
+        row.add_theme_constant_override("separation", 8)
+        var label := UITheme.label("宗门供货：%s · %d 灵石（七折）" % [
+            String(goods.get("name", offer.get("goodsId", ""))), int(offer.get("price", 0)),
+        ], 14, UITheme.C_JADE)
+        label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        row.add_child(label)
+        var buy := UITheme.button("买", UITheme.C_GOLD)
+        buy.custom_minimum_size = Vector2(52, 28)
+        buy.pressed.connect(func(): sect_support_requested.emit())
+        row.add_child(buy)
+        _body.add_child(row)
+    elif bool(preview.get("supportLocked", false)):
+        _body.add_child(UITheme.label("欠税未清，宗门支持已停。", 13, UITheme.C_RED))
+
+    if int(GameState.sect.get("debt", 0)) > 0:
+        var pay := UITheme.button("补缴欠税", UITheme.C_JADE)
+        pay.custom_minimum_size = Vector2(0, 30)
+        pay.pressed.connect(func(): sect_pay_requested.emit())
+        _body.add_child(pay)
+
+    _body.add_child(UITheme.separator())
+    _body.add_child(UITheme.label("改投宗门（一次，500 灵石）", 15, UITheme.C_GOLD))
+    for sect in Data.sects:
+        if not (sect is Dictionary):
+            continue
+        if String(sect.get("id", "")) == String(GameState.sect.get("id", "")):
+            continue
+        var row := HBoxContainer.new()
+        row.add_theme_constant_override("separation", 8)
+        var label := UITheme.label("%s · 税率 %d%% · 护店 %d%%" % [
+            String(sect.get("name", "宗门")),
+            int(round(float(sect.get("tax_rate", 0.0)) * 100.0)),
+            int(round(float(sect.get("protect", 0.0)) * 100.0)),
+        ], 14, UITheme.C_TEXT)
+        label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        row.add_child(label)
+        var switch_btn := UITheme.button("改投", UITheme.C_PANEL_2)
+        switch_btn.custom_minimum_size = Vector2(58, 28)
+        switch_btn.disabled = bool(GameState.sect.get("switched", false)) or int(GameState.shop_level) < 2 or GameState.money < int(Rules.RULES["sectSwitchCost"])
+        switch_btn.pressed.connect(func(): sect_switch_requested.emit(String(sect.get("id", ""))))
+        row.add_child(switch_btn)
         _body.add_child(row)
