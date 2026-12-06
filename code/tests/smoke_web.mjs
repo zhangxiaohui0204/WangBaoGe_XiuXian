@@ -5,7 +5,7 @@
  *
  * 覆盖：数据完整性、客流确定性、价格边界、预算生效、议价四分支、
  *      按昨日销量补货、店铺升级、货品解锁、时辰/排队/雇员、100 天经营、
- *      存档 v6 与 v1~v5 旧档迁移。
+ *      骚扰事件/修为威慑、存档 v7 与 v1~v6 旧档迁移。
  */
 
 import { readFileSync } from "node:fs";
@@ -24,6 +24,7 @@ const employeeTemplates = JSON.parse(readFileSync(path.join(DATA_ROOT, "employee
 const buildings = JSON.parse(readFileSync(path.join(DATA_ROOT, "buildings.json"), "utf8"));
 const recipes = JSON.parse(readFileSync(path.join(DATA_ROOT, "recipes.json"), "utf8"));
 const sects = JSON.parse(readFileSync(path.join(DATA_ROOT, "sects.json"), "utf8"));
+const eventTemplates = JSON.parse(readFileSync(path.join(DATA_ROOT, "events.json"), "utf8"));
 const goodsList = Object.values(goodsJson);
 const goodsById = new Map(goodsList.map((goods) => [goods.id, goods]));
 
@@ -37,7 +38,7 @@ check(goodsList.length === 45, `货品应为 45 种，实际 ${goodsList.length}
 check(new Set(goodsList.map((goods) => goods.id)).size === goodsList.length, "货品 id 不应重复");
 check(customers.length === 7, `顾客身份应为 7 类，实际 ${customers.length}`);
 check(shopLevels.length === 5, `店铺等级应为 5 级，实际 ${shopLevels.length}`);
-check(employeeTemplates.length === 8, `雇员模板应为 8 名，实际 ${employeeTemplates.length}`);
+check(employeeTemplates.length === 10, `雇员模板应为 10 名，实际 ${employeeTemplates.length}`);
 check(buildings.length === 2, `建筑应为 2 座，实际 ${buildings.length}`);
 check(recipes.length === 6, `配方应为 6 个，实际 ${recipes.length}`);
 check(sects.length === 3, `宗门应为 3 家，实际 ${sects.length}`);
@@ -61,6 +62,13 @@ for (const [category, count] of Object.entries(expectedCategories)) {
 }
 check(employeeTemplates.some((item) => item.role === "alchemist"), "缺少炼丹师模板");
 check(employeeTemplates.some((item) => item.role === "forge"), "缺少炼器师模板");
+check(employeeTemplates.filter((item) => item.role === "guard").length >= 2, "护卫模板不足 2 名");
+check(eventTemplates.length === 4, `事件模板应为 4 个，实际 ${eventTemplates.length}`);
+for (const event of eventTemplates) {
+  check(Boolean(event.type && event.title && event.desc), `${event.id} 事件字段缺失`);
+  check(event.severity >= 1, `${event.id} 严重度异常`);
+  check(event.min_shop_level >= 1, `${event.id} 等级门槛异常`);
+}
 
 for (const recipe of recipes) {
   check(Boolean(Game.buildingDef(buildings, recipe.building)), `${recipe.id} 建筑不存在`);
@@ -673,11 +681,162 @@ if (v5) {
   check(v5.sect.debt === 0 && v5.sect.favor === 0, "v5 存档默认无欠税、无好感");
 }
 
+// 7.15 骚扰事件与修为威慑
+const lowRealm = Game.newGame(goodsList, shopLevels, 100);
+check(Game.eventChanceFactor(lowRealm) === 1, "练气期事件触发率不应降低");
+const highRealm = Game.newGame(goodsList, shopLevels, 100);
+highRealm.realmIndex = 16;
+check(Game.eventChanceFactor(highRealm) < 0.6, "高境界应显著降低事件触发率");
+
+const defState = Game.newGame(goodsList, shopLevels, 101);
+defState.reputation = 60;
+defState.realmIndex = 6;
+const baseDefense = Game.defenseScore(defState, sects);
+check(baseDefense === 33, `基础防御应为 33，实际 ${baseDefense}`);
+defState.employees = [
+  { id: "g1", role: "guard", wage: 40 },
+  { id: "g2", role: "guard", wage: 40 },
+];
+check(Game.defenseScore(defState, sects) === 39, "两名护卫应 +6 防御");
+
+let triggered = null;
+for (let seed = 100; seed < 200 && !triggered; seed += 1) {
+  const probe = Game.newGame(goodsList, shopLevels, seed);
+  probe.shopLevel = 5;
+  probe.day = 10;
+  probe.employees = [{ id: "g1", role: "guard", wage: 40 }];
+  const rolled = Game.rollDailyEvents(probe, eventTemplates, shopLevels, sects);
+  if (rolled.length > 0) {
+    triggered = { seed, rolled, probe };
+  }
+}
+check(triggered !== null, "100 个事件种子中应至少触发一次");
+if (triggered) {
+  const repeat = Game.newGame(goodsList, shopLevels, triggered.seed);
+  repeat.shopLevel = 5;
+  repeat.day = 10;
+  repeat.employees = [{ id: "g1", role: "guard", wage: 40 }];
+  const again = Game.rollDailyEvents(repeat, eventTemplates, shopLevels, sects);
+  check(
+    JSON.stringify(again.map((item) => item.eventId)) === JSON.stringify(triggered.rolled.map((item) => item.eventId)),
+    "同种子同日期事件应一致",
+  );
+  check(triggered.rolled.every((item) => item.uid && item.title && item.severity), "事件实例字段缺失");
+}
+
+const payState = Game.newGame(goodsList, shopLevels, 102);
+payState.shopLevel = 1;
+payState.money = 1000;
+payState.events.pending = [{
+  uid: "e-pay", eventId: "evt_rumor", type: "rumor", title: "坊市流言", desc: "测试",
+  severity: 1, targetEmployeeId: null,
+  pay_cost_base: 100, pay_cost_per_level: 50,
+  money_loss_base: 0, money_loss_per_level: 0, rep_loss_base: 4, rep_loss_per_level: 1,
+}];
+const payCost = Game.eventPayCost(payState, payState.events.pending[0]);
+check(payCost === 150, `1 级破财价应为 150，实际 ${payCost}`);
+const payResult = Game.resolveEvent(payState, "e-pay", "pay", sects, shopLevels);
+check(payResult.ok && payState.money === 850, "破财消灾应扣钱");
+check(payState.events.pending.length === 0 && payState.events.history.length === 1, "事件应转为历史");
+
+const standState = Game.newGame(goodsList, shopLevels, 103);
+standState.realmIndex = 16;
+standState.reputation = 100;
+standState.shopLevel = 1;
+standState.employees = [{ id: "g1", role: "guard" }, { id: "g2", role: "guard" }];
+standState.events.pending = [{
+  uid: "e-stand", eventId: "evt_rumor", type: "rumor", title: "坊市流言", desc: "测试",
+  severity: 1, targetEmployeeId: null,
+}];
+const standResult = Game.resolveEvent(standState, "e-stand", "stand", sects, shopLevels);
+check(standResult.ok && standResult.outcome === "stood", "高修为 + 护卫应能靠防御解决");
+
+const guardState = Game.newGame(goodsList, shopLevels, 104);
+guardState.shopLevel = 1;
+guardState.employees = [{ id: "g1", role: "guard" }, { id: "g2", role: "guard" }];
+guardState.events.pending = [{
+  uid: "e-guard", eventId: "evt_rumor", type: "rumor", title: "坊市流言", desc: "测试",
+  severity: 1, targetEmployeeId: null,
+}];
+const guardResult = Game.resolveEvent(guardState, "e-guard", "guard", sects, shopLevels);
+check(guardResult.ok && guardResult.outcome === "guarded", "让护卫处理应成功");
+
+const eventFailState = Game.newGame(goodsList, shopLevels, 105);
+eventFailState.shopLevel = 5;
+eventFailState.money = 1000;
+eventFailState.events.pending = [{
+  uid: "e-fail", eventId: "evt_extort", type: "extort", title: "坏修士勒索", desc: "测试",
+  severity: 10, targetEmployeeId: null,
+  pay_cost_base: 200, pay_cost_per_level: 120,
+  money_loss_base: 250, money_loss_per_level: 150, rep_loss_base: 2, rep_loss_per_level: 0,
+}];
+const failResult = Game.resolveEvent(eventFailState, "e-fail", "stand", sects, shopLevels);
+check(failResult.ok && failResult.outcome === "failed", "低防御应失败");
+check(eventFailState.money < 1000, "失败应造成损失");
+
+const sectResolveState = Game.newGame(goodsList, shopLevels, 106);
+sectResolveState.shopLevel = 1;
+sectResolveState.sect.favor = 10;
+sectResolveState.events.pending = [{
+  uid: "e-sect", eventId: "evt_extort", type: "extort", title: "坏修士勒索", desc: "测试",
+  severity: 2, targetEmployeeId: null,
+}];
+const sectResolve = Game.resolveEvent(sectResolveState, "e-sect", "sect", sects, shopLevels);
+check(sectResolve.ok && sectResolve.outcome === "sect", "请宗门出面应解决");
+check(sectResolveState.sect.favor === 0, "请宗门出面应扣 10 好感");
+
+const poachState = Game.newGame(goodsList, shopLevels, 107);
+poachState.shopLevel = 2;
+poachState.money = 1000;
+const poachTarget = employeeTemplates.find((item) => item.role === "clerk");
+Game.hireEmployee(poachState, poachTarget, shopLevels);
+const poachEmployeeId = poachState.employees[0].id;
+poachState.events.pending = [{
+  uid: "e-poach", eventId: "evt_poach", type: "poach", title: "同行挖角", desc: "测试",
+  severity: 10, targetEmployeeId: poachEmployeeId,
+}];
+const poachPay = Game.resolveEvent(poachState, "e-poach", "pay", sects, shopLevels);
+check(poachPay.ok && poachState.employees.length === 1, "花钱应能留住雇员");
+
+const poachFail = Game.newGame(goodsList, shopLevels, 108);
+poachFail.shopLevel = 2;
+const poachFailEmployee = employeeTemplates.find((item) => item.role === "clerk");
+Game.hireEmployee(poachFail, poachFailEmployee, shopLevels);
+poachFail.events.pending = [{
+  uid: "e-poach-fail", eventId: "evt_poach", type: "poach", title: "同行挖角", desc: "测试",
+  severity: 10, targetEmployeeId: poachFail.employees[0].id,
+}];
+const poachFailResult = Game.resolveEvent(poachFail, "e-poach-fail", "stand", sects, shopLevels);
+check(poachFailResult.ok && poachFailResult.outcome === "failed", "低防御应被挖走");
+check(poachFail.employees.length === 0, "失败应失去雇员");
+
+const eventSave = Game.newGame(goodsList, shopLevels, 109);
+eventSave.events.pending = [{
+  uid: "e-save", eventId: "evt_rumor", type: "rumor", title: "坊市流言", desc: "存档测试",
+  severity: 1, targetEmployeeId: null,
+}];
+eventSave.events.history.push({ day: 3, eventId: "evt_rumor", title: "旧事", choice: "pay", outcome: "paid", detail: {} });
+const restoredEventState = Game.deserialize(JSON.parse(JSON.stringify(Game.serialize(eventSave))), goodsList, shopLevels);
+check(restoredEventState !== null, "v7 事件存档往返失败");
+if (restoredEventState) {
+  check(restoredEventState.events.pending.length === 1, "v7 存档应保留待办事件");
+  check(restoredEventState.events.history.length === 1, "v7 存档应保留事件历史");
+}
+
+const v6 = Game.deserialize(
+  { version: 6, state: { day: 10, money: 500, shopLevel: 2, inventory: { pill_huiling_1: 2 } } },
+  goodsList,
+  shopLevels,
+);
+check(v6 !== null, "v6 存档应能迁移到 v7");
+if (v6) check(v6.events.pending.length === 0 && v6.events.history.length === 0, "v6 存档默认没有事件");
+
 // 8. 一百天经营（含升级、时辰与等待）
 function tryHireClerks(sim) {
   const slots = Game.employeeSlots(sim, shopLevels);
   if (sim.employees.length >= slots) return;
   const candidates = employeeTemplates
+    .filter((template) => template.role === "clerk")
     .filter((template) => !sim.employees.some((employee) => employee.id === template.id))
     .filter((template) => Number(sim.shopLevel) >= Number(template.unlock_shop_level ?? 1))
     .filter((template) => sim.money >= Number(template.hire_cost ?? 0) + 200)
@@ -698,6 +857,12 @@ function runSimulation(days, options = {}) {
 
   for (let round = 0; round < days; round += 1) {
     if (options.hireClerks) tryHireClerks(sim);
+    if (options.events) {
+      sim.events.pending = Game.rollDailyEvents(sim, eventTemplates, shopLevels, sects);
+      for (const event of [...sim.events.pending]) {
+        Game.resolveEvent(sim, event.uid, "stand", sects, shopLevels);
+      }
+    }
     sim.timeLeft = Game.timeSlotsFor(sim, shopLevels);
     sim.queue = Game.buildQueue(
       customers, sim.day, sim.seed, sim.shopLevel, shopLevels, Game.clerkCount(sim),
@@ -813,6 +978,15 @@ check(sectRun.sim.money >= 0, "缴税跑法灵石不应为负");
 console.log(
   `  宗门税：累计 ${sectRun.sim.totals.tax} · 现金 ${sectRun.sim.money} · ` +
     `境界 ${Game.realmName(sectRun.sim)} · 欠税 ${sectRun.sim.sect.debt}`,
+);
+
+const eventRun = runSimulation(100, { seed: 777, sects, events: true });
+check(eventRun.sim.events.history.length > 0, "100 天应至少处理一次骚扰事件");
+check(eventRun.sim.events.pending.length === 0, "事件跑法不应留下待办事件");
+check(eventRun.sim.money >= 0, "事件跑法灵石不应为负");
+console.log(
+  `  骚扰事件：处理 ${eventRun.sim.events.history.length} 件 · 现金 ${eventRun.sim.money} · ` +
+    `声望 ${eventRun.sim.reputation}`,
 );
 
 // 8.6 雇员对比：同一队列（Lv.4），无伙计 vs 2 名伙计

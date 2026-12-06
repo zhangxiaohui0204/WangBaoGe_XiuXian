@@ -316,6 +316,17 @@ body {
 .queue-name { font-size: 13px; }
 .queue-meta { font-size: 11px; color: var(--muted); }
 
+.queue-item.event-card {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  background: rgba(200, 64, 47, 0.14);
+  border: 1px solid rgba(200, 64, 47, 0.45);
+  color: var(--text);
+}
+
+.event-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+
 /* ───────── 标签页 ───────── */
 
 .hidden { display: none !important; }

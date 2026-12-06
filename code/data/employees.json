@@ -94,5 +94,29 @@
         "unlock_shop_level": 4,
         "auto_serve_limit": 0,
         "traits": ["眼光毒"]
+    },
+    {
+        "id": "emp_guard_01",
+        "name": "护院·铁牛",
+        "role": "guard",
+        "level": 1,
+        "skill": 2,
+        "wage": 40,
+        "hire_cost": 120,
+        "unlock_shop_level": 2,
+        "auto_serve_limit": 0,
+        "traits": ["皮糙肉厚"]
+    },
+    {
+        "id": "emp_guard_02",
+        "name": "护卫·冷七",
+        "role": "guard",
+        "level": 2,
+        "skill": 3,
+        "wage": 80,
+        "hire_cost": 260,
+        "unlock_shop_level": 4,
+        "auto_serve_limit": 0,
+        "traits": ["眼神冷"]
     }
 ]

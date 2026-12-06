@@ -8,9 +8,10 @@
  * M4-0/1 新增：境界扩到元婴、时辰与排队等待、雇员（伙计）招聘/工资/代接、存档 v4。
  * M4-2/3 新增：货品扩到 45、炼丹阁/炼器阁、配方生产队列、炼丹师/炼器师、存档 v5。
  * M4-4 新增：宗门归属、月度税赋、修为豁免、宗门供货支持、存档 v6。
+ * M4-5 新增：每日骚扰事件、修为/护卫/宗门防御、事件结算与历史、存档 v7。
  */
 
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 
 export const RULES = Object.freeze({
   startMoney: 500,
@@ -38,6 +39,15 @@ export const RULES = Object.freeze({
   unpaidQuitDays: 3,
   sectSwitchCost: 500,
   sectSupportDiscount: 0.7,
+  eventBaseChance: 0.15,
+  eventChancePerLevel: 0.04,
+  eventSecondChance: 0.2,
+  eventRealmReduction: 0.04,
+  eventMaxReduction: 0.6,
+  eventDifficultyBase: 8,
+  eventGuardDefense: 3,
+  eventSectFavorCost: 10,
+  eventGuardBonus: 5,
   // 行商
   haggleRatio: 0.8,
   haggleSuccess: 0.5,
@@ -200,6 +210,7 @@ export function newGame(goodsList, shopLevels, seedValue = Date.now()) {
       switched: false,
       supportOffer: null,
     },
+    events: { pending: [], history: [] },
     autoRestock: true,
     suspect: {},
     stolenHeat: 0,
@@ -227,6 +238,10 @@ export function lockedGoods(state, goodsList) {
 
 export function clerkCount(state) {
   return (Array.isArray(state.employees) ? state.employees : []).filter((item) => item.role === "clerk").length;
+}
+
+export function guardCount(state) {
+  return (Array.isArray(state.employees) ? state.employees : []).filter((item) => item.role === "guard").length;
 }
 
 export function employeeSlots(state, shopLevels) {
@@ -782,6 +797,200 @@ export function paySectDebt(state) {
     sect.favor = clamp(sect.favor + 2, 0, 100);
   }
   return { ok: true, paid, debt: sect.debt };
+}
+
+// ────────────────────────── 骚扰事件 ──────────────────────────
+
+function ensureEvents(state) {
+  if (!state.events || typeof state.events !== "object") state.events = { pending: [], history: [] };
+  state.events.pending = Array.isArray(state.events.pending) ? state.events.pending : [];
+  state.events.history = Array.isArray(state.events.history) ? state.events.history : [];
+  return state.events;
+}
+
+export function eventChanceFactor(state) {
+  const raw = 1 - Number(state.realmIndex ?? 0) * RULES.eventRealmReduction;
+  return clamp(raw, 1 - RULES.eventMaxReduction, 1);
+}
+
+export function defenseScore(state, sects) {
+  const info = sectInfo(state, sects);
+  const protect = sectSupportLocked(state) ? 0 : Math.round(Number(info.protect ?? 0) * 100);
+  return (
+    Number(state.realmIndex ?? 0) * 2 +
+    Math.floor(Number(state.reputation ?? 0) / 10) +
+    guardCount(state) * RULES.eventGuardDefense +
+    protect
+  );
+}
+
+export function eventPayCost(state, event) {
+  const level = Number(state.shopLevel ?? 1);
+  const base = Number(event?.pay_cost_base ?? 100) + Number(event?.pay_cost_per_level ?? 0) * level;
+  if (event?.type === "poach" && event.targetEmployeeId) {
+    const employee = (Array.isArray(state.employees) ? state.employees : []).find(
+      (item) => item.id === event.targetEmployeeId,
+    );
+    if (employee) return Math.max(base, Math.floor(Number(employee.wage ?? 0) * 5));
+  }
+  return base;
+}
+
+function eventDifficulty(state, event) {
+  return RULES.eventDifficultyBase + Number(event?.severity ?? 1) * 3 + Number(state.shopLevel ?? 1) * 2;
+}
+
+/** 每天开门掷 0~2 个骚扰事件；高修为降低触发率 */
+export function rollDailyEvents(state, eventTemplates, shopLevels, sects) {
+  const box = ensureEvents(state);
+  if (box.pending.length > 0) return box.pending;
+
+  const level = Number(state.shopLevel ?? 1);
+  const baseChance = RULES.eventBaseChance + level * RULES.eventChancePerLevel;
+  const chance = clamp(baseChance * eventChanceFactor(state), 0, 0.85);
+  const rng = createRng(`events|${state.day}|${state.seed}`);
+  if (rng() >= chance) return [];
+
+  const count = rng() < RULES.eventSecondChance ? 2 : 1;
+  const pool = (Array.isArray(eventTemplates) ? eventTemplates : []).filter(
+    (item) => Number(item.min_shop_level ?? 1) <= level,
+  ).filter(
+    (item) => item.target !== "employee" || (Array.isArray(state.employees) && state.employees.length > 0),
+  );
+  if (pool.length === 0) return [];
+
+  const totalWeight = pool.reduce((sum, item) => sum + Math.max(0, Number(item.weight ?? 1)), 0);
+  const pending = [];
+  for (let i = 0; i < count; i += 1) {
+    let roll = rng() * totalWeight;
+    let template = pool[pool.length - 1];
+    for (const item of pool) {
+      roll -= Math.max(0, Number(item.weight ?? 1));
+      if (roll <= 0) {
+        template = item;
+        break;
+      }
+    }
+
+    const event = {
+      uid: `evt-${state.day}-${i}`,
+      eventId: template.id,
+      type: template.type,
+      title: template.title,
+      desc: template.desc,
+      severity: template.severity,
+      pay_cost_base: template.pay_cost_base,
+      pay_cost_per_level: template.pay_cost_per_level,
+      money_loss_base: template.money_loss_base,
+      money_loss_per_level: template.money_loss_per_level,
+      rep_loss_base: template.rep_loss_base,
+      rep_loss_per_level: template.rep_loss_per_level,
+      targetEmployeeId: null,
+    };
+    if (template.target === "employee" && state.employees.length > 0) {
+      const target = state.employees[Math.floor(rng() * state.employees.length)];
+      event.targetEmployeeId = target.id;
+    }
+    pending.push(event);
+  }
+
+  box.pending = pending;
+  return pending;
+}
+
+function applyEventLoss(state, event, sects, shopLevels) {
+  const level = Number(state.shopLevel ?? 1);
+  const factor = eventChanceFactor(state);
+  const detail = {};
+
+  if (event.type === "rumor") {
+    const loss = Math.max(1, Math.round(
+      (Number(event.rep_loss_base ?? 0) + Number(event.rep_loss_per_level ?? 0) * level) * factor,
+    ));
+    state.reputation = clamp(state.reputation - loss, -100, 100);
+    detail.repLoss = loss;
+  } else if (event.type === "pricewar" || event.type === "extort") {
+    const loss = Math.max(1, Math.round(
+      (Number(event.money_loss_base ?? 0) + Number(event.money_loss_per_level ?? 0) * level) * factor,
+    ));
+    const paid = Math.min(state.money, loss);
+    state.money -= paid;
+    detail.moneyLoss = paid;
+    if (event.type === "extort") {
+      state.reputation = clamp(state.reputation - 2, -100, 100);
+      detail.repLoss = 2;
+    }
+  } else if (event.type === "poach" && event.targetEmployeeId) {
+    const employee = (Array.isArray(state.employees) ? state.employees : []).find(
+      (item) => item.id === event.targetEmployeeId,
+    );
+    if (employee) {
+      state.employees = state.employees.filter((item) => item.id !== employee.id);
+      detachEmployee(state, employee.id);
+      detail.employeeLeft = employee.name;
+    }
+  }
+
+  return detail;
+}
+
+/** 处理一个待办事件：pay / stand / guard / sect */
+export function resolveEvent(state, eventUid, choice, sects, shopLevels) {
+  const box = ensureEvents(state);
+  const event = box.pending.find((item) => item.uid === eventUid);
+  if (!event) return { ok: false, reason: "这件事已经处理过了" };
+
+  const level = Number(state.shopLevel ?? 1);
+  let outcome = "";
+  let detail = {};
+
+  if (choice === "pay") {
+    const cost = eventPayCost(state, event);
+    if (state.money < cost) return { ok: false, reason: `灵石不足，需 ${cost}` };
+    state.money -= cost;
+    outcome = "paid";
+    detail = { moneyPaid: cost };
+  } else if (choice === "sect") {
+    if (sectSupportLocked(state)) return { ok: false, reason: "欠税未清，宗门不出面" };
+    const sect = ensureSect(state);
+    if (sect.favor < RULES.eventSectFavorCost) {
+      return { ok: false, reason: `好感不足，需 ${RULES.eventSectFavorCost}` };
+    }
+    sect.favor -= RULES.eventSectFavorCost;
+    outcome = "sect";
+    detail = { favorCost: RULES.eventSectFavorCost };
+  } else if (choice === "stand" || choice === "guard") {
+    if (choice === "guard" && guardCount(state) <= 0) {
+      return { ok: false, reason: "没有护卫" };
+    }
+    const score = defenseScore(state, sects) + (choice === "guard" ? RULES.eventGuardBonus : 0);
+    const difficulty = eventDifficulty(state, event);
+    const rng = createRng(`event_resolve|${event.uid}|${choice}|${state.seed}`);
+    const success = score + rng() * 10 >= difficulty;
+    if (success) {
+      state.reputation = clamp(state.reputation + 2, -100, 100);
+      outcome = choice === "guard" ? "guarded" : "stood";
+      detail = { score, difficulty };
+    } else {
+      detail = { ...applyEventLoss(state, event, sects, shopLevels), score, difficulty };
+      outcome = "failed";
+    }
+  } else {
+    return { ok: false, reason: "未知处理方式" };
+  }
+
+  box.pending = box.pending.filter((item) => item.uid !== eventUid);
+  box.history.push({
+    day: state.day,
+    eventId: event.eventId,
+    title: event.title,
+    choice,
+    outcome,
+    detail,
+  });
+  box.history = box.history.slice(-50);
+
+  return { ok: true, outcome, detail, event };
 }
 
 // ────────────────────────── 补货 ──────────────────────────
@@ -1499,7 +1708,7 @@ export function deserialize(payload, goodsList, shopLevels) {
   if (!payload || typeof payload !== "object") return null;
 
   const version = Number(payload.version);
-  if (![1, 2, 3, 4, 5, SAVE_VERSION].includes(version)) return null;
+  if (![1, 2, 3, 4, 5, 6, SAVE_VERSION].includes(version)) return null;
 
   const raw = payload.state;
   if (!raw || typeof raw !== "object") return null;
@@ -1574,6 +1783,7 @@ export function deserialize(payload, goodsList, shopLevels) {
     production: sanitizeProduction(raw.production),
     craftSeq: Math.max(0, Math.floor(toNumber(raw.craftSeq, 0))),
     sect: sanitizeSect(raw.sect),
+    events: sanitizeEvents(raw.events),
     autoRestock: raw.autoRestock !== false,
     suspect,
     stolenHeat: Math.max(0, Math.floor(toNumber(raw.stolenHeat, 0))),
@@ -1645,6 +1855,44 @@ function sanitizeEmployees(rawEmployees, shopLevel, shopLevels) {
       unpaidDays: Math.max(0, Math.floor(toNumber(item.unpaidDays, 0))),
     }))
     .filter((item) => item.id);
+}
+
+function sanitizeEvents(rawEvents) {
+  const base = { pending: [], history: [] };
+  if (!rawEvents || typeof rawEvents !== "object") return base;
+
+  base.pending = (Array.isArray(rawEvents.pending) ? rawEvents.pending : [])
+    .filter((item) => item !== null && typeof item === "object" && item.eventId)
+    .slice(0, 4)
+    .map((item) => ({
+      uid: String(item.uid ?? "").slice(0, 64),
+      eventId: String(item.eventId).slice(0, 64),
+      type: String(item.type ?? "rumor").slice(0, 32),
+      title: String(item.title ?? "突发事件").slice(0, 64),
+      desc: String(item.desc ?? "").slice(0, 256),
+      severity: clamp(Math.floor(toNumber(item.severity, 1)), 1, 9),
+      pay_cost_base: Math.max(0, Math.floor(toNumber(item.pay_cost_base, 100))),
+      pay_cost_per_level: Math.max(0, Math.floor(toNumber(item.pay_cost_per_level, 0))),
+      money_loss_base: Math.max(0, Math.floor(toNumber(item.money_loss_base, 0))),
+      money_loss_per_level: Math.max(0, Math.floor(toNumber(item.money_loss_per_level, 0))),
+      rep_loss_base: Math.max(0, Math.floor(toNumber(item.rep_loss_base, 0))),
+      rep_loss_per_level: Math.max(0, Math.floor(toNumber(item.rep_loss_per_level, 0))),
+      targetEmployeeId: item.targetEmployeeId ? String(item.targetEmployeeId).slice(0, 64) : null,
+    }));
+
+  base.history = (Array.isArray(rawEvents.history) ? rawEvents.history : [])
+    .filter((item) => item !== null && typeof item === "object")
+    .slice(-50)
+    .map((item) => ({
+      day: Math.max(1, Math.floor(toNumber(item.day, 1))),
+      eventId: String(item.eventId ?? "").slice(0, 64),
+      title: String(item.title ?? "").slice(0, 64),
+      choice: String(item.choice ?? "").slice(0, 32),
+      outcome: String(item.outcome ?? "").slice(0, 32),
+      detail: item.detail && typeof item.detail === "object" ? JSON.parse(JSON.stringify(item.detail)) : {},
+    }));
+
+  return base;
 }
 
 function sanitizeSect(rawSect) {

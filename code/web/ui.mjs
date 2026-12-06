@@ -54,6 +54,7 @@ let employeeTemplates = [];
 let buildings = [];
 let recipes = [];
 let sects = [];
+let eventTemplates = [];
 
 let state = null;
 let queue = [];
@@ -92,10 +93,11 @@ async function boot() {
       fetch("/data/buildings.json", { cache: "no-store" }),
       fetch("/data/recipes.json", { cache: "no-store" }),
       fetch("/data/sects.json", { cache: "no-store" }),
+      fetch("/data/events.json", { cache: "no-store" }),
     ]);
     const [
       goodsResponse, customersResponse, levelsResponse, peddlersResponse,
-      employeesResponse, buildingsResponse, recipesResponse, sectsResponse,
+      employeesResponse, buildingsResponse, recipesResponse, sectsResponse, eventsResponse,
     ] = responses;
     if (responses.some((item) => !item.ok)) {
       throw new Error(`数据表请求失败（${responses.map((item) => item.status).join(" / ")}）`);
@@ -108,6 +110,7 @@ async function boot() {
     buildings = await buildingsResponse.json();
     recipes = await recipesResponse.json();
     sects = await sectsResponse.json();
+    eventTemplates = await eventsResponse.json();
     goodsById = new Map(goodsList.map((goods) => [goods.id, goods]));
     renderRules();
     startNewGame();
@@ -452,6 +455,11 @@ function closeShop() {
     render();
     return;
   }
+  if ((state.events?.pending?.length ?? 0) > 0) {
+    hintText = "门外的事还没处理完，先解决再收店。";
+    render();
+    return;
+  }
   if (queue.length > 0) {
     const sure = window.confirm(`还有 ${queue.length} 位客人没接待，他们会离开去别家，确定收店吗？`);
     if (!sure) return;
@@ -461,8 +469,11 @@ function closeShop() {
   queue = Game.buildQueue(customers, state.day, state.seed, state.shopLevel, shopLevels, Game.clerkCount(state));
   state.queue = queue;
   state.peddler = Game.rollPeddler(state, peddlers, goodsList, shopLevels);
+  state.events.pending = Game.rollDailyEvents(state, eventTemplates, shopLevels, sects);
   dialogueText = reportText(report);
-  hintText = "日结完成，已自动存档（浏览器本地）。";
+  hintText = state.events.pending.length > 0
+    ? `门外来了 ${state.events.pending.length} 件事，先处理再开门。`
+    : "日结完成，已自动存档（浏览器本地）。";
   saveSilently();
   render();
 }
@@ -600,7 +611,9 @@ function renderEmployeeTab() {
       el("span", "emp-meta",
         `Lv.${unlock} 解锁 · 等级 ${template.level ?? 1} · 技能 ${template.skill ?? 1} · ` +
         `日薪 ${template.wage ?? 0}` +
-        (template.role === "clerk" ? ` · 每天代接 ${template.auto_serve_limit ?? 1}` : ` · 驻店生产`)),
+        (template.role === "clerk"
+          ? ` · 每天代接 ${template.auto_serve_limit ?? 1}`
+          : template.role === "guard" ? " · 护店" : " · 驻店生产")),
     );
     card.append(main);
 
@@ -995,6 +1008,7 @@ function shopStateText() {
   if (phase === "peddler") return "行商上门";
   if (phase === "counter") return "议价中";
   if (current) return "待客中";
+  if ((state.events?.pending?.length ?? 0) > 0) return "门外有事";
   if (Number(state.timeLeft ?? 0) <= 0 && queue.length > 0) return "时辰用尽";
   if (queue.length === 0) return "今日已毕";
   return "待开场";
@@ -1166,7 +1180,7 @@ function renderTop() {
     el("span", "stat gold", `${state.money} 灵石`),
     el("span", "stat", `修为 ${state.cultivation} / ${Game.nextRealmNeed(state)} · ${Game.realmName(state)}`),
     el("span", "stat", `声望 ${state.reputation}`),
-    el("span", "stat muted", `伙计 ${Game.clerkCount(state)}`),
+    el("span", "stat muted", `伙计 ${Game.clerkCount(state)} · 护卫 ${Game.guardCount(state)}`),
   );
 
   if (next) {
@@ -1189,6 +1203,39 @@ function renderTop() {
 
 function renderQueueList() {
   dom.queue.replaceChildren();
+  const pendingEvents = state.events?.pending ?? [];
+
+  for (const event of pendingEvents) {
+    const card = el("div", "queue-item event-card");
+    const body = el("div", "queue-body");
+    body.append(
+      el("span", "queue-name", event.title),
+      el("span", "queue-meta", event.desc),
+      el("span", "queue-meta queue-wait-low", `严重度 ${event.severity} · 防御 ${Game.defenseScore(state, sects)}`),
+    );
+    card.append(body);
+
+    const actions = el("div", "event-actions");
+    const payCost = Game.eventPayCost(state, event);
+    const pay = miniButton(`破财 ${payCost}`, "gold", () => resolveHarassment(event.uid, "pay"));
+    pay.disabled = state.money < payCost;
+    pay.title = pay.disabled ? "灵石不足" : "花钱消灾";
+    const stand = miniButton("据理力争", "", () => resolveHarassment(event.uid, "stand"));
+    const guard = miniButton("让护卫处理", "", () => resolveHarassment(event.uid, "guard"));
+    guard.disabled = Game.guardCount(state) <= 0;
+    guard.title = guard.disabled ? "没有护卫" : "护卫出手";
+    const sectButton = miniButton(
+      `请宗门出面（好感 ${Game.RULES.eventSectFavorCost}）`,
+      "jade",
+      () => resolveHarassment(event.uid, "sect"),
+    );
+    const sect = state.sect ?? {};
+    sectButton.disabled = Number(sect.favor ?? 0) < Game.RULES.eventSectFavorCost || Game.sectSupportLocked(state);
+    sectButton.title = sectButton.disabled ? "好感不足或宗门支持已停" : "请宗门出面";
+    actions.append(pay, stand, guard, sectButton);
+    card.append(actions);
+    dom.queue.append(card);
+  }
 
   if (state.peddler && !current) {
     const peddlerCard = el("div", "queue-item peddler");
@@ -1204,7 +1251,11 @@ function renderQueueList() {
   }
 
   if (queue.length === 0) {
-    if (!state.peddler) dom.queue.append(el("p", "stat muted", "门口没人了，结账收店吧。"));
+    if (pendingEvents.length > 0) {
+      dom.queue.append(el("p", "stat muted", "门外的事处理完，才有人敢进来。"));
+    } else if (!state.peddler) {
+      dom.queue.append(el("p", "stat muted", "门口没人了，结账收店吧。"));
+    }
     return;
   }
 
@@ -1225,6 +1276,36 @@ function renderQueueList() {
     item.append(body);
     dom.queue.append(item);
   });
+}
+
+function resolveHarassment(eventUid, choice) {
+  const result = Game.resolveEvent(state, eventUid, choice, sects, shopLevels);
+  if (!result.ok) {
+    hintText = `处理失败：${result.reason}`;
+    render();
+    return;
+  }
+
+  const event = result.event;
+  let message = "";
+  if (result.outcome === "paid") {
+    message = `破财 ${result.detail.moneyPaid} 灵石，${event.title}平息了。`;
+  } else if (result.outcome === "sect") {
+    message = `宗门出面，花了 ${result.detail.favorCost} 好感，事平了。`;
+  } else if (result.outcome === "stood" || result.outcome === "guarded") {
+    message = `对方退了（防御 ${result.detail.score} / 难度 ${result.detail.difficulty}）。`;
+  } else {
+    const parts = [];
+    if (result.detail.moneyLoss) parts.push(`损失 ${result.detail.moneyLoss} 灵石`);
+    if (result.detail.repLoss) parts.push(`声望 -${result.detail.repLoss}`);
+    if (result.detail.employeeLeft) parts.push(`${result.detail.employeeLeft} 被挖走了`);
+    message = `没扛住：${parts.join("，") || "吃了暗亏"}。`;
+  }
+
+  const left = state.events?.pending?.length ?? 0;
+  hintText = left > 0 ? `${message} 门外还剩 ${left} 件。` : message;
+  dialogueText = `【${event.title}】${message}`;
+  render();
 }
 
 function renderStage() {
@@ -1558,6 +1639,8 @@ function renderRules() {
     "每 30 天按本月营收缴宗门税；修为到筑基后期豁免，金丹初期起每次缴税刷新一件七折供货。",
     "欠税会掉好感与声望；连续两月欠税停止宗门支持，补缴后恢复。",
     "Lv.2 起可改投一次宗门，花费 500 灵石。",
+    "每天开门可能遇到 0~2 件骚扰事件；没处理完不能收店。",
+    "可破财消灾、据理力争、让护卫处理或请宗门出面；修为、护卫与宗门保护都会提高防御。",
     "每天开门自动补货：按昨日各品类销量 + 2 进货，每种货至少 1 件（可在「进货」页关闭）。",
     "灵石不够时按比例少进，优先保证便宜货。",
     "也可以自己决定进什么：右栏「进货」页逐件加减，「按昨日需求」与「全补满」是两种快捷填法。",
