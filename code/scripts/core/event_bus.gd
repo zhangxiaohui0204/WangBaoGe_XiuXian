@@ -12,6 +12,14 @@ signal deal_closed(goods_name: String, price: int, profit: int)
 signal day_ended(report: Dictionary)
 signal toast(message: String)
 
+signal time_changed(left: int, total: int)
+signal employee_changed(employees: Array)
+signal production_changed(building_id: String)
+signal sect_changed(sect: Dictionary)
+signal region_changed(region: Dictionary)
+signal events_changed(pending: Array)
+signal auction_changed(auction: Dictionary)
+
 
 func emit_toast(message: String) -> void:
     toast.emit(message)

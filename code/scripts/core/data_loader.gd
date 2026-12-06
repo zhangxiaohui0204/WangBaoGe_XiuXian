@@ -1,12 +1,34 @@
 extends Node
-## 数据表加载器：货品 / 顾客配置全部外置为 JSON，
-## 改数值不改代码（GDD §14.4 决策约束 2）。
+## 数据表加载器：所有玩法数值外置为 JSON，改数值不改代码。
+## 与 Web 版共用 code/data/*.json。
 
-const GOODS_PATH := "res://data/goods.json"
-const CUSTOMERS_PATH := "res://data/customers.json"
+const TABLE_PATHS := {
+    "goods": "res://data/goods.json",
+    "customers": "res://data/customers.json",
+    "shop_levels": "res://data/shop_levels.json",
+    "peddlers": "res://data/peddlers.json",
+    "employees": "res://data/employees.json",
+    "buildings": "res://data/buildings.json",
+    "recipes": "res://data/recipes.json",
+    "sects": "res://data/sects.json",
+    "events": "res://data/events.json",
+    "auctions": "res://data/auctions.json",
+    "commissions": "res://data/commissions.json",
+    "regions": "res://data/regions.json",
+}
 
 var goods: Dictionary = {}
 var customers: Array = []
+var shop_levels: Array = []
+var peddlers: Array = []
+var employees: Array = []
+var buildings: Array = []
+var recipes: Array = []
+var sects: Array = []
+var events: Array = []
+var auctions: Array = []
+var commissions: Array = []
+var regions: Array = []
 var loaded := false
 
 
@@ -15,8 +37,18 @@ func _ready() -> void:
 
 
 func reload() -> void:
-    goods = _read_dict(GOODS_PATH)
-    customers = _read_array(CUSTOMERS_PATH)
+    goods = _read_dict(TABLE_PATHS["goods"])
+    customers = _read_array(TABLE_PATHS["customers"])
+    shop_levels = _read_array(TABLE_PATHS["shop_levels"])
+    peddlers = _read_array(TABLE_PATHS["peddlers"])
+    employees = _read_array(TABLE_PATHS["employees"])
+    buildings = _read_array(TABLE_PATHS["buildings"])
+    recipes = _read_array(TABLE_PATHS["recipes"])
+    sects = _read_array(TABLE_PATHS["sects"])
+    events = _read_array(TABLE_PATHS["events"])
+    auctions = _read_array(TABLE_PATHS["auctions"])
+    commissions = _read_array(TABLE_PATHS["commissions"])
+    regions = _read_array(TABLE_PATHS["regions"])
     loaded = true
 
 
@@ -60,3 +92,34 @@ func get_goods(goods_id: String) -> Dictionary:
 
 func goods_ids() -> Array:
     return goods.keys()
+
+
+func get_shop_level(level: int) -> Dictionary:
+    return find_by_id(shop_levels, "level", level)
+
+
+func get_employee(employee_id: String) -> Dictionary:
+    return find_by_id(employees, "id", employee_id)
+
+
+func get_building(building_id: String) -> Dictionary:
+    return find_by_id(buildings, "id", building_id)
+
+
+func get_recipe(recipe_id: String) -> Dictionary:
+    return find_by_id(recipes, "id", recipe_id)
+
+
+func get_sect(sect_id: String) -> Dictionary:
+    return find_by_id(sects, "id", sect_id)
+
+
+func get_region(region_id: String) -> Dictionary:
+    return find_by_id(regions, "id", region_id)
+
+
+func find_by_id(list: Array, key: String, value) -> Dictionary:
+    for item in list:
+        if item is Dictionary and item.get(key) == value:
+            return item
+    return {}

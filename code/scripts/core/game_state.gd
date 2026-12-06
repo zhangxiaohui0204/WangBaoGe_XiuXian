@@ -1,138 +1,257 @@
 extends Node
-## 全局游戏状态：日期 / 灵石 / 修为 / 库存 / 统计。
-## 所有数值变更都走这里，便于存档与事件广播。
-
-const START_MONEY := 500
-const START_REPUTATION := 10
-const MEDITATE_GAIN := 12
-
-# 境界门槛为累计修为，约每境 ×1.5~2.5（M0 只到筑基）
-# need = 进入该境界所需的累计修为
-var REALMS: Array = [
-    {"name": "练气一层", "need": 0},
-    {"name": "练气二层", "need": 100},
-    {"name": "练气三层", "need": 240},
-    {"name": "练气四层", "need": 480},
-    {"name": "练气五层", "need": 860},
-    {"name": "练气六层", "need": 1400},
-    {"name": "练气七层", "need": 2100},
-    {"name": "练气八层", "need": 3000},
-    {"name": "练气九层", "need": 4200},
-    {"name": "筑基", "need": 6000},
-    {"name": "筑基中期", "need": 12000},
-]
+## 全局游戏状态：日历 / 灵石 / 修为 / 库存 / 雇员 / 宗门 / 生产 / 拍卖 / 地区。
+## 数值变更统一走这里；规则计算在 systems/，UI 只读状态与发指令。
 
 var day := 1
-var money := START_MONEY
-var reputation := START_REPUTATION
+var month := 1
+var shop_level := 1
+var money := 500
+var reputation := 10
 var cultivation := 0
 var realm_index := 0
+var seed_value := 0
+
 var inventory: Dictionary = {}
-var rng_seed := 0
 var today: Dictionary = {}
 var totals: Dictionary = {}
+var queue: Array = []
+var time_left := 0
+var employees: Array = []
+var production: Dictionary = {}
+var craft_seq := 0
+var sect: Dictionary = {}
+var events: Dictionary = {}
+var auction: Dictionary = {}
+var consignments: Array = []
+var commissions: Dictionary = {}
+var region: Dictionary = {}
+var auto_restock := true
+var suspect: Dictionary = {}
+var stolen_heat := 0
+var last_sales: Dictionary = {}
 
 
-func new_game() -> void:
+func _ready() -> void:
+    pass
+
+
+# ────────────────────────── 新档与默认结构 ──────────────────────────
+
+func _default_today() -> Dictionary:
+    return {
+        "revenue": 0, "cost": 0, "deals": 0, "walked": 0,
+        "left": 0, "autoServed": 0, "byCategory": {},
+    }
+
+
+func _default_totals() -> Dictionary:
+    return {
+        "revenue": 0, "cost": 0, "deals": 0, "days": 0, "restock": 0, "wages": 0,
+        "left": 0, "autoServed": 0, "crafted": 0, "tax": 0, "rent": 0,
+        "auctionSpend": 0, "consignment": 0, "commissionReward": 0,
+    }
+
+
+func _default_production() -> Dictionary:
+    return {
+        "alchemy": {"level": 0, "queue": [], "employeeId": ""},
+        "forge": {"level": 0, "queue": [], "employeeId": ""},
+    }
+
+
+func _default_sect() -> Dictionary:
+    return {
+        "id": "sect_taixu", "favor": 0, "debt": 0, "debtMonths": 0,
+        "nextTaxDay": 30, "monthRevenue": 0, "switched": false, "supportOffer": null,
+    }
+
+
+func _default_region() -> Dictionary:
+    return {
+        "current": "region_luoxia", "unlocked": ["region_luoxia"],
+        "rent": 0, "taxModifier": 1.0, "risk": 1.0,
+        "customerModifier": 1.0, "budgetModifier": 1.0,
+    }
+
+
+func _apply_defaults(new_seed: int) -> void:
     day = 1
-    money = START_MONEY
-    reputation = START_REPUTATION
+    month = 1
+    shop_level = int(Rules.RULES["startShopLevel"])
+    money = int(Rules.RULES["startMoney"])
+    reputation = int(Rules.RULES["startReputation"])
     cultivation = 0
     realm_index = 0
-    rng_seed = int(Time.get_unix_time_from_system())
+    seed_value = new_seed
     inventory = {}
+    today = _default_today()
+    totals = _default_totals()
+    queue = []
+    employees = []
+    production = _default_production()
+    craft_seq = 0
+    sect = _default_sect()
+    events = {"pending": [], "history": []}
+    auction = {"nextDay": 30, "lots": []}
+    consignments = []
+    commissions = {"nextDay": 30, "available": [], "active": []}
+    region = _default_region()
+    auto_restock = true
+    suspect = {}
+    stolen_heat = 0
+    last_sales = {}
+    time_left = time_slots_for()
+
+
+func new_game(new_seed: int = 0) -> void:
+    if new_seed == 0:
+        new_seed = int(Time.get_unix_time_from_system())
+    _apply_defaults(new_seed)
+    var cap := cap_for()
     for goods_id in Data.goods_ids():
-        var item: Dictionary = Data.get_goods(goods_id)
-        # M1 的等级/补货系统还没移植过来，这里只给一级货品发货
-        if int(item.get("unlock_level", 1)) > 1:
-            inventory[goods_id] = 0
-        else:
-            inventory[goods_id] = int(item.get("start_stock", 3))
-    _reset_today()
-    _reset_totals()
+        var item: Dictionary = Data.get_goods(String(goods_id))
+        inventory[String(goods_id)] = cap if Economy.is_unlocked(item, shop_level) else 0
+    time_left = time_slots_for()
 
 
-func _reset_today() -> void:
-    today = {"revenue": 0, "cost": 0, "deals": 0, "walked": 0}
+# ────────────────────────── 等级与时辰 ──────────────────────────
+
+func level_info() -> Dictionary:
+    return Economy.level_info(self, Data.shop_levels)
 
 
-func _reset_totals() -> void:
-    totals = {"revenue": 0, "cost": 0, "deals": 0, "days": 0}
+func next_level_info() -> Dictionary:
+    return Economy.next_level_info(self, Data.shop_levels)
 
+
+func cap_for() -> int:
+    return Economy.cap_for(self, Data.shop_levels)
+
+
+func clerk_count() -> int:
+    var count := 0
+    for item in employees:
+        if item is Dictionary and String(item.get("role", "")) == "clerk":
+            count += 1
+    return count
+
+
+func guard_count() -> int:
+    var count := 0
+    for item in employees:
+        if item is Dictionary and String(item.get("role", "")) == "guard":
+            count += 1
+    return count
+
+
+func employee_slots() -> int:
+    var info := level_info()
+    return max(1, int(info.get("employee_slots", 1)))
+
+
+func time_slots_for() -> int:
+    return max(1, int(Rules.RULES["baseTimeSlots"]) + clerk_count())
+
+
+func employee_wage_total() -> int:
+    var total := 0
+    for item in employees:
+        if item is Dictionary:
+            total += max(0, int(item.get("wage", 0)))
+    return total
+
+
+# ────────────────────────── 库存与数值 ──────────────────────────
 
 func stock_of(goods_id: String) -> int:
-    return int(inventory.get(goods_id, 0))
+    return max(0, int(inventory.get(goods_id, 0)))
 
 
 func take_stock(goods_id: String, count: int = 1) -> void:
-    var left := stock_of(goods_id) - count
-    inventory[goods_id] = left if left > 0 else 0
+    inventory[goods_id] = max(0, stock_of(goods_id) - count)
+
+
+func add_stock(goods_id: String, count: int) -> void:
+    inventory[goods_id] = max(0, stock_of(goods_id) + count)
 
 
 func add_money(delta: int) -> void:
-    money += delta
+    money = max(0, money + delta)
     EventBus.money_changed.emit(money, delta)
 
 
 func add_reputation(delta: int) -> void:
-    reputation += delta
-    if reputation > 100:
-        reputation = 100
-    if reputation < -100:
-        reputation = -100
+    reputation = clampi(reputation + delta, -100, 100)
     EventBus.reputation_changed.emit(reputation, delta)
 
 
 func add_cultivation(delta: int) -> void:
-    cultivation += delta
-    var advanced := false
-    # 先结算境界，再广播，保证 UI 读到的是最新境界名
-    while realm_index < REALMS.size() - 1 and cultivation >= next_realm_need():
-        realm_index += 1
-        advanced = true
+    cultivation = max(0, cultivation + delta)
     EventBus.cultivation_changed.emit(cultivation, realm_name())
-    if advanced:
-        EventBus.realm_advanced.emit(realm_name())
 
+
+# ────────────────────────── 境界与突破 ──────────────────────────
 
 func realm_name() -> String:
-    var index := realm_index
-    if index < 0:
-        index = 0
-    if index > REALMS.size() - 1:
-        index = REALMS.size() - 1
-    var realm = REALMS[index]
-    if realm is Dictionary:
-        return String(realm.get("name", "练气一层"))
-    return "练气一层"
+    return Rules.realm_name_at(realm_index)
 
 
 func next_realm_need() -> int:
-    var index := realm_index + 1
-    if index > REALMS.size() - 1:
-        index = REALMS.size() - 1
-    var realm = REALMS[index]
-    if realm is Dictionary:
-        return int(realm.get("need", 100))
-    return 100
+    return Rules.next_realm_need(realm_index)
 
+
+func next_realm_info() -> Dictionary:
+    return Rules.next_realm_info(realm_index)
+
+
+func can_breakthrough() -> Dictionary:
+    var next := Rules.next_realm_info(realm_index)
+    if next.is_empty():
+        return {"ok": false, "reason": "已至最高境界", "next": {}, "cost": 0}
+    var need := int(next.get("need", 0))
+    var cost := int(next.get("cost", 0))
+    if cultivation < need:
+        return {"ok": false, "reason": "修为不足，需 %d" % need, "next": next, "cost": cost}
+    if money < cost:
+        return {"ok": false, "reason": "灵石不足，需 %d" % cost, "next": next, "cost": cost}
+    return {"ok": true, "reason": "", "next": next, "cost": cost}
+
+
+func breakthrough() -> Dictionary:
+    var check := can_breakthrough()
+    if not bool(check.get("ok", false)):
+        return check
+    money = max(0, money - int(check.get("cost", 0)))
+    realm_index = Rules.clamp_realm_index(realm_index) + 1
+    EventBus.cultivation_changed.emit(cultivation, realm_name())
+    EventBus.realm_advanced.emit(realm_name())
+    return {"ok": true, "realm": Rules.REALMS[realm_index], "cost": int(check.get("cost", 0))}
+
+
+# ────────────────────────── 交易 ──────────────────────────
 
 func record_deal(goods_id: String, price: int) -> void:
     var item: Dictionary = Data.get_goods(goods_id)
     var cost := int(item.get("cost", 0))
     var profit := price - cost
+    var category := String(item.get("category", ""))
+
     today["revenue"] = int(today.get("revenue", 0)) + price
     today["cost"] = int(today.get("cost", 0)) + cost
     today["deals"] = int(today.get("deals", 0)) + 1
+    if not (today.get("byCategory") is Dictionary):
+        today["byCategory"] = {}
+    var by_category: Dictionary = today["byCategory"]
+    by_category[category] = int(by_category.get(category, 0)) + 1
+
     totals["revenue"] = int(totals.get("revenue", 0)) + price
     totals["cost"] = int(totals.get("cost", 0)) + cost
     totals["deals"] = int(totals.get("deals", 0)) + 1
+
     take_stock(goods_id, 1)
     add_money(price)
-    # 商道感悟：利润越高，修为涨得越多（以财证道）
-    var insight := int(round(float(profit) * 0.4))
-    if insight < 1:
-        insight = 1
+
+    var insight: int = max(1, int(round(float(profit) * float(Rules.RULES["insightRate"]))))
     add_cultivation(insight)
     EventBus.deal_closed.emit(String(item.get("name", goods_id)), price, profit)
 
@@ -142,9 +261,12 @@ func record_walkaway() -> void:
     add_reputation(-1)
 
 
+# ────────────────────────── 日结（G0：保留 M0 行为）──────────────────────────
+
 func end_day() -> Dictionary:
+    add_cultivation(int(Rules.RULES["meditateGain"]))
+
     var profit := int(today.get("revenue", 0)) - int(today.get("cost", 0))
-    add_cultivation(MEDITATE_GAIN)
     var report := {
         "day": day,
         "revenue": int(today.get("revenue", 0)),
@@ -152,46 +274,257 @@ func end_day() -> Dictionary:
         "profit": profit,
         "deals": int(today.get("deals", 0)),
         "walked": int(today.get("walked", 0)),
-        "meditate": MEDITATE_GAIN,
+        "meditate": int(Rules.RULES["meditateGain"]),
+        "level": shop_level,
     }
+
     totals["days"] = int(totals.get("days", 0)) + 1
     day += 1
-    _reset_today()
+    month = int(floor(float(day - 1) / 30.0)) + 1
+    today = _default_today()
+    queue = []
+    time_left = time_slots_for()
     EventBus.day_ended.emit(report)
     return report
 
 
+# ────────────────────────── 存档 ──────────────────────────
+
 func to_dict() -> Dictionary:
     return {
         "day": day,
+        "month": month,
+        "shop_level": shop_level,
         "money": money,
         "reputation": reputation,
         "cultivation": cultivation,
         "realm_index": realm_index,
+        "seed": seed_value,
         "inventory": inventory.duplicate(true),
-        "rng_seed": rng_seed,
         "today": today.duplicate(true),
         "totals": totals.duplicate(true),
+        "queue": queue.duplicate(true),
+        "time_left": time_left,
+        "employees": employees.duplicate(true),
+        "production": production.duplicate(true),
+        "craft_seq": craft_seq,
+        "sect": sect.duplicate(true),
+        "events": events.duplicate(true),
+        "auction": auction.duplicate(true),
+        "consignments": consignments.duplicate(true),
+        "commissions": commissions.duplicate(true),
+        "region": region.duplicate(true),
+        "auto_restock": auto_restock,
+        "suspect": suspect.duplicate(true),
+        "stolen_heat": stolen_heat,
+        "last_sales": last_sales.duplicate(true),
     }
 
 
-func from_dict(data: Dictionary) -> bool:
-    if data.is_empty():
+func from_payload(payload: Dictionary) -> bool:
+    if payload.is_empty():
         return false
-    day = int(data.get("day", 1))
-    money = int(data.get("money", START_MONEY))
-    reputation = int(data.get("reputation", START_REPUTATION))
-    cultivation = int(data.get("cultivation", 0))
-    realm_index = int(data.get("realm_index", 0))
-    rng_seed = int(data.get("rng_seed", 0))
-    var inv = data.get("inventory", {})
-    inventory = inv.duplicate(true) if inv is Dictionary else {}
-    var td = data.get("today", {})
-    today = td.duplicate(true) if td is Dictionary else {}
-    var tt = data.get("totals", {})
-    totals = tt.duplicate(true) if tt is Dictionary else {}
-    if today.is_empty():
-        _reset_today()
-    if totals.is_empty():
-        _reset_totals()
+    var version := _to_int(payload.get("version", 0), 0)
+    if version != 1 and version != int(SaveManager.SAVE_VERSION):
+        return false
+    var raw = payload.get("state", {})
+    if not (raw is Dictionary) or (raw as Dictionary).is_empty():
+        return false
+
+    var raw_dict: Dictionary = raw
+    var old_seed := _to_int(raw_dict.get("seed", raw_dict.get("rng_seed", 0)), 0)
+    _apply_defaults(old_seed)
+
+    day = max(1, _to_int(raw_dict.get("day", 1), 1))
+    month = int(floor(float(day - 1) / 30.0)) + 1
+    money = max(0, _to_int(raw_dict.get("money", int(Rules.RULES["startMoney"])), int(Rules.RULES["startMoney"])))
+    reputation = clampi(_to_int(raw_dict.get("reputation", int(Rules.RULES["startReputation"])), int(Rules.RULES["startReputation"])), -100, 100)
+    cultivation = max(0, _to_int(raw_dict.get("cultivation", 0), 0))
+    realm_index = Rules.clamp_realm_index(_to_int(raw_dict.get("realm_index", 0), 0))
+    auto_restock = bool(raw_dict.get("auto_restock", true))
+    stolen_heat = max(0, _to_int(raw_dict.get("stolen_heat", 0), 0))
+    craft_seq = max(0, _to_int(raw_dict.get("craft_seq", 0), 0))
+
+    if version >= 2:
+        shop_level = max(1, _to_int(raw_dict.get("shop_level", 1), 1))
+
+    var raw_inv = raw_dict.get("inventory", {})
+    inventory = {}
+    for goods_id in Data.goods_ids():
+        var key := String(goods_id)
+        var raw_value = 0
+        if raw_inv is Dictionary:
+            raw_value = (raw_inv as Dictionary).get(key, 0)
+        inventory[key] = max(0, _to_int(raw_value, 0))
+
+    today = _sanitize_today(raw_dict.get("today", {}))
+    totals = _sanitize_totals(raw_dict.get("totals", {}))
+    queue = _sanitize_array(raw_dict.get("queue", []))
+    employees = _sanitize_employees(raw_dict.get("employees", []))
+    production = _sanitize_production(raw_dict.get("production", {}))
+    sect = _merge_default(_default_sect(), raw_dict.get("sect", {}))
+    events = _sanitize_events(raw_dict.get("events", {}))
+    auction = _sanitize_auction(raw_dict.get("auction", {}))
+    consignments = _sanitize_array(raw_dict.get("consignments", []))
+    commissions = _sanitize_commissions(raw_dict.get("commissions", {}))
+    region = _sanitize_region(raw_dict.get("region", {}))
+    suspect = _sanitize_int_map(raw_dict.get("suspect", {}))
+    last_sales = _sanitize_int_map(raw_dict.get("last_sales", {}))
+
+    var slots := time_slots_for()
+    time_left = clampi(_to_int(raw_dict.get("time_left", slots), slots), 0, slots)
     return true
+
+
+func _sanitize_today(source) -> Dictionary:
+    var result := _default_today()
+    if not (source is Dictionary):
+        return result
+    for key in ["revenue", "cost", "deals", "walked", "left", "autoServed"]:
+        result[key] = max(0, _to_int((source as Dictionary).get(key, 0), 0))
+    var raw_cat = (source as Dictionary).get("byCategory", {})
+    var by_category := {}
+    if raw_cat is Dictionary:
+        for key in (raw_cat as Dictionary).keys():
+            by_category[String(key)] = max(0, _to_int((raw_cat as Dictionary)[key], 0))
+    result["byCategory"] = by_category
+    return result
+
+
+func _sanitize_totals(source) -> Dictionary:
+    var result := _default_totals()
+    if source is Dictionary:
+        for key in result.keys():
+            result[key] = max(0, _to_int((source as Dictionary).get(key, 0), 0))
+    return result
+
+
+func _sanitize_employees(source) -> Array:
+    var result: Array = []
+    if not (source is Array):
+        return result
+    for item in source:
+        if not (item is Dictionary):
+            continue
+        var employee := (item as Dictionary).duplicate(true)
+        if String(employee.get("id", "")) == "":
+            continue
+        employee["id"] = String(employee.get("id", ""))
+        employee["name"] = String(employee.get("name", "雇员"))
+        employee["role"] = String(employee.get("role", "clerk"))
+        employee["level"] = max(1, _to_int(employee.get("level", 1), 1))
+        employee["skill"] = max(1, _to_int(employee.get("skill", 1), 1))
+        employee["wage"] = max(0, _to_int(employee.get("wage", 0), 0))
+        employee["auto_serve_limit"] = max(0, _to_int(employee.get("auto_serve_limit", 1), 1))
+        employee["servedToday"] = max(0, _to_int(employee.get("servedToday", 0), 0))
+        employee["unpaidDays"] = max(0, _to_int(employee.get("unpaidDays", 0), 0))
+        result.append(employee)
+    return result
+
+
+func _sanitize_production(source) -> Dictionary:
+    var result := _default_production()
+    if not (source is Dictionary):
+        return result
+    for building_id in ["alchemy", "forge"]:
+        var raw_building = (source as Dictionary).get(building_id, {})
+        if raw_building is Dictionary:
+            var merged := _merge_default(result[building_id], raw_building)
+            merged["level"] = max(0, _to_int(merged.get("level", 0), 0))
+            merged["employeeId"] = String(merged.get("employeeId", ""))
+            merged["queue"] = _sanitize_array(merged.get("queue", []))
+            result[building_id] = merged
+    return result
+
+
+func _sanitize_events(source) -> Dictionary:
+    var result := {"pending": [], "history": []}
+    if source is Dictionary:
+        result["pending"] = _sanitize_array((source as Dictionary).get("pending", []))
+        result["history"] = _sanitize_array((source as Dictionary).get("history", []))
+    return result
+
+
+func _sanitize_auction(source) -> Dictionary:
+    var result := {"nextDay": 30, "lots": []}
+    if source is Dictionary:
+        result["nextDay"] = max(0, _to_int((source as Dictionary).get("nextDay", 30), 30))
+        result["lots"] = _sanitize_array((source as Dictionary).get("lots", []))
+    return result
+
+
+func _sanitize_commissions(source) -> Dictionary:
+    var result := {"nextDay": 30, "available": [], "active": []}
+    if source is Dictionary:
+        result["nextDay"] = max(0, _to_int((source as Dictionary).get("nextDay", 30), 30))
+        result["available"] = _sanitize_array((source as Dictionary).get("available", []))
+        result["active"] = _sanitize_array((source as Dictionary).get("active", []))
+    return result
+
+
+func _sanitize_region(source) -> Dictionary:
+    var result := _default_region()
+    if not (source is Dictionary):
+        return result
+    var region_dict: Dictionary = source
+    result["current"] = String(region_dict.get("current", "region_luoxia"))
+    var unlocked = region_dict.get("unlocked", ["region_luoxia"])
+    if unlocked is Array:
+        var cleaned: Array = []
+        for item in unlocked:
+            cleaned.append(String(item))
+        if cleaned.is_empty():
+            cleaned.append("region_luoxia")
+        result["unlocked"] = cleaned
+    result["rent"] = max(0, _to_int(region_dict.get("rent", 0), 0))
+    result["taxModifier"] = max(0.1, _to_float(region_dict.get("taxModifier", 1.0), 1.0))
+    result["risk"] = max(0.1, _to_float(region_dict.get("risk", 1.0), 1.0))
+    result["customerModifier"] = max(0.1, _to_float(region_dict.get("customerModifier", 1.0), 1.0))
+    result["budgetModifier"] = max(0.1, _to_float(region_dict.get("budgetModifier", 1.0), 1.0))
+    return result
+
+
+func _sanitize_int_map(source) -> Dictionary:
+    var result := {}
+    if source is Dictionary:
+        for key in (source as Dictionary).keys():
+            var value := _to_int((source as Dictionary)[key], 0)
+            if value > 0:
+                result[String(key)] = value
+    return result
+
+
+func _sanitize_array(source) -> Array:
+    if source is Array:
+        return (source as Array).duplicate(true)
+    return []
+
+
+func _merge_default(defaults: Dictionary, source) -> Dictionary:
+    var result := defaults.duplicate(true)
+    if source is Dictionary:
+        for key in (source as Dictionary).keys():
+            result[key] = (source as Dictionary)[key]
+    return result
+
+
+func _to_int(value, fallback: int) -> int:
+    if value is int:
+        return value
+    if value is float:
+        return int(value)
+    if value is bool:
+        return 1 if value else 0
+    if value is String and String(value).is_valid_int():
+        return int(value)
+    return fallback
+
+
+func _to_float(value, fallback: float) -> float:
+    if value is float:
+        return value
+    if value is int:
+        return float(value)
+    if value is String and String(value).is_valid_float():
+        return float(value)
+    return fallback

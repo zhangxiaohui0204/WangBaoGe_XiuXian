@@ -1,0 +1,62 @@
+class_name TopBar
+extends PanelContainer
+## 顶栏：日期 / 灵潮 / 灵石 / 修为 / 声望。只读 GameState，不参与规则计算。
+
+signal rules_pressed
+
+var lbl_day: Label
+var lbl_tide: Label
+var lbl_money: Label
+var lbl_cultivation: Label
+var lbl_reputation: Label
+var btn_rules: Button
+
+
+func _init() -> void:
+    add_theme_stylebox_override("panel", UITheme.panel_style(UITheme.C_PANEL, UITheme.C_LINE))
+    var row := HBoxContainer.new()
+    row.add_theme_constant_override("separation", 18)
+    add_child(row)
+
+    lbl_day = UITheme.label("第 1 天 · 待开场", 18, UITheme.C_TEXT)
+    lbl_tide = UITheme.label("灵气潮汐：平稳", 15, UITheme.C_JADE)
+    lbl_money = UITheme.label("灵石 500", 18, UITheme.C_GOLD)
+    lbl_cultivation = UITheme.label("修为 0 / 100 · 练气一层", 15, UITheme.C_TEXT)
+    lbl_reputation = UITheme.label("声望 10", 15, UITheme.C_TEXT)
+
+    row.add_child(lbl_day)
+    row.add_child(lbl_tide)
+    var spacer := Control.new()
+    spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    row.add_child(spacer)
+    row.add_child(lbl_money)
+    row.add_child(lbl_cultivation)
+    row.add_child(lbl_reputation)
+
+    btn_rules = UITheme.button("规则", UITheme.C_PANEL_2)
+    btn_rules.custom_minimum_size = Vector2(64, 40)
+    btn_rules.pressed.connect(func(): rules_pressed.emit())
+    row.add_child(btn_rules)
+
+
+func refresh(shop_state_text: String) -> void:
+    var info: Dictionary = GameState.level_info()
+    lbl_day.text = "第 %d 天 · 第 %d 月 · Lv.%d %s · %s" % [
+        GameState.day, GameState.month, GameState.shop_level,
+        String(info.get("name", "破铺")), shop_state_text,
+    ]
+    lbl_tide.text = "灵气潮汐：%s" % _tide_text(GameState.day)
+    lbl_money.text = "灵石 %d" % GameState.money
+    lbl_cultivation.text = "修为 %d / %d · %s" % [
+        GameState.cultivation, GameState.next_realm_need(), GameState.realm_name(),
+    ]
+    lbl_reputation.text = "声望 %d" % GameState.reputation
+
+
+func _tide_text(day: int) -> String:
+    var tide := Economy.tide_factor(day, GameState.seed_value)
+    if tide >= 1.06:
+        return "灵潮高涨（客人舍得花）"
+    if tide <= 0.94:
+        return "灵潮退落（客人捂口袋）"
+    return "平稳"

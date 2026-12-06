@@ -1,7 +1,7 @@
 # 万宝阁 · M4-8 验证版
 
 Web 版（`code/web/`）：多件交易 + 店铺等级 + 九类 45 件货品 + 修为分层客群 + 行商易物 + 时辰接待/雇员 + 炼丹阁/炼器阁 + 宗门税赋/豁免/支持 + 骚扰事件/修为威慑 + 拍卖/委托/寄卖 + 三地区经营 + 手动突破 + Q 版立绘动效。
-Godot 版（`code/scripts/`）：M0 灰盒，规则与 Web 版共用数据表，M1~M4 内容待移植。
+Godot 版（`code/scripts/`）：G0 基础已落地（全表加载 / 全量状态 / 存档 v2 / UI 拆分），M1~M4 规则移植进行中，方案见 `docs/GODOT_PORT_PLAN.md`。
 
 ## 运行
 
@@ -46,6 +46,12 @@ node code/tests/smoke_web.mjs     # 100 天经营模拟 + 预算/补货/升级/�
 node code/tests/sim_full.mjs      # 全系统 100 天模拟（雇员/炼制/税/事件/拍卖/委托/寄卖/迁店/突破）
 ```
 
+Godot headless 自检（需 Godot 4.4，示例用便携版）：
+
+```
+build\tools\godot\Godot_v4.4-stable_win64_console.exe --headless --path code res://tests/godot/test_scene.tscn
+```
+
 - 规则常数与 GDScript 版对齐，数据表共用 `code/data/*.json`（服务端把 `/data/` 映射过去，不复制）
 - 存档用浏览器 `localStorage`，**与 Godot 的 `user://` 存档不互通**
 - 定位是"可玩验证版"，正式版仍以 Godot 为准；方案见 `docs/WEB_BUILD_PLAN.md`、`docs/M1_PLAN.md`
@@ -58,8 +64,10 @@ node code/tests/sim_full.mjs      # 全系统 100 天模拟（雇员/炼制/税/
 | `web/art.mjs` | SVG 立绘：店主、顾客、店铺 5 级、货品图标 |
 | `web/ui.mjs` | 渲染与交互编排 |
 | `web/host/Program.cs` | 单文件 exe 外壳（内嵌资源 + 托盘） |
-| `scripts/core/` | Godot 单例：`EventBus` / `Data` / `SaveManager` / `GameState` |
+| `scripts/core/` | Godot 单例：`EventBus` / `Data` / `SaveManager` / `GameState` / `Rules` |
 | `scripts/systems/` | Godot 纯逻辑：`Economy` / `CustomerAI` / `Trade` |
+| `scripts/ui/` | Godot 面板组件：`main` 编排 + 顶栏 / 客流 / 柜台 / 货架 / 底栏 / 主题 |
+| `tests/godot/` | Godot headless 冒烟测试场景与用例 |
 | `data/*.json` | 货品 / 顾客 / 店铺等级 / 行商 / 雇员 / 建筑 / 配方 / 宗门 / 事件 / 拍品 / 委托 / 地区配置，改数值不用改代码 |
 
 ## 当前已实现（M4-8 · Web）
