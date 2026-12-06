@@ -7,13 +7,14 @@ var MOOD_TEXT := {
     "thinking": "（眯着眼盘算）",
     "angry": "（脸色发沉）",
     "confused": "（一脸茫然）",
+    "ashamed": "（讪讪地摸了摸钱袋）",
 }
 
 # —— 运行时流程状态 ——
 var goods_order: Array = []
 var queue: Array = []
 var current: Dictionary = {}
-var offered_id := ""
+var basket: Array = []
 var offered_price := 0
 var counter_price := 0
 var phase := "idle" # idle / serving / counter
@@ -66,6 +67,7 @@ func _build_ui() -> void:
     body.add_child(queue_panel)
 
     counter_panel = CounterPanel.new()
+    counter_panel.remove_basket.connect(_on_remove_basket)
     body.add_child(counter_panel)
 
     shelf_panel = ShelfPanel.new()
@@ -79,6 +81,7 @@ func _build_ui() -> void:
     bottom_bar.quote_pressed.connect(_on_quote)
     bottom_bar.accept_pressed.connect(_on_accept_counter)
     bottom_bar.leave_pressed.connect(_on_customer_leave)
+    bottom_bar.clear_basket.connect(_on_clear_basket)
     bottom_bar.close_pressed.connect(_on_close_shop)
     bottom_bar.save_pressed.connect(_on_save)
     bottom_bar.load_pressed.connect(_on_load)
@@ -107,7 +110,7 @@ func _start_new_game(load_save: bool) -> void:
             GameState.day, GameState.seed_value, GameState.shop_level, Data.shop_levels,
         )
     current = {}
-    offered_id = ""
+    basket = []
     offered_price = 0
     counter_price = 0
     phase = "idle"
@@ -126,7 +129,7 @@ func _on_next_customer() -> void:
         return
     current = next_one
     phase = "serving"
-    offered_id = ""
+    basket = []
     offered_price = 0
     counter_price = 0
 
@@ -136,7 +139,7 @@ func _on_next_customer() -> void:
         String(current.get("greet_line", "")),
         String(current.get("hint_line", "")),
     ]
-    _toast("挑一件货放上柜台，再开价。")
+    _toast("挑货加进篮子，再报整单价。")
     _refresh_all()
 
 
@@ -144,23 +147,59 @@ func _on_goods_pressed(goods_id: String) -> void:
     if current.is_empty():
         _toast("先招呼客人，再挑货。")
         return
-    if GameState.stock_of(goods_id) <= 0:
+    var stock := GameState.stock_of(goods_id)
+    if stock <= 0:
         _toast("这件货没库存了。")
         return
-    offered_id = goods_id
-    offered_price = Economy.market_price(goods_id, GameState.day, GameState.seed_value)
+    var item: Dictionary = Data.get_goods(goods_id)
+    if not Trade.wants(current, goods_id):
+        _toast("%s 不要这个品类。" % String(current.get("name", "客人")))
+        return
+
+    var limit := _basket_limit()
+    if basket.size() >= limit:
+        _toast("这单最多 %d 件，先报价或者拿掉一件。" % limit)
+        return
+    var in_basket := _basket_count(goods_id)
+    if in_basket >= stock:
+        _toast("库存不够了。")
+        return
+
+    basket.append({"id": goods_id})
+    offered_price = Trade.basket_total_at_market(basket, GameState.day, GameState.seed_value)
     counter_price = 0
     phase = "serving"
-    var item: Dictionary = Data.get_goods(goods_id)
     dialogue_text = "你把「%s」摆到柜台上。\n%s" % [
         String(item.get("name", goods_id)),
         String(item.get("desc", "")),
     ]
+    _toast("已选 %d 件，报个整单价。" % basket.size())
+    _refresh_all()
+
+
+func _on_remove_basket(index: int) -> void:
+    if index < 0 or index >= basket.size():
+        return
+    basket.remove_at(index)
+    offered_price = 0
+    if not basket.is_empty():
+        offered_price = Trade.basket_total_at_market(basket, GameState.day, GameState.seed_value)
+    counter_price = 0
+    phase = "serving" if not current.is_empty() else "idle"
+    _refresh_all()
+
+
+func _on_clear_basket() -> void:
+    basket = []
+    offered_price = 0
+    counter_price = 0
+    phase = "serving" if not current.is_empty() else "idle"
+    _toast("篮子清空了。")
     _refresh_all()
 
 
 func _on_price_step(ratio: float) -> void:
-    if offered_id == "":
+    if offered_price <= 0:
         return
     var value := int(round(float(offered_price) * (1.0 + ratio)))
     if value < 1:
@@ -168,46 +207,57 @@ func _on_price_step(ratio: float) -> void:
     offered_price = value
     counter_price = 0
     phase = "serving"
-    _refresh_buttons()
+    _refresh_all()
 
 
 func _on_market_price() -> void:
-    if offered_id == "":
+    if basket.is_empty():
         return
-    offered_price = Economy.market_price(offered_id, GameState.day, GameState.seed_value)
+    offered_price = Trade.basket_total_at_market(basket, GameState.day, GameState.seed_value)
     counter_price = 0
     phase = "serving"
-    _refresh_buttons()
+    _refresh_all()
 
 
 func _on_quote() -> void:
-    if current.is_empty() or offered_id == "":
+    if current.is_empty() or basket.is_empty():
         return
 
-    var result := Trade.evaluate(current, offered_id, offered_price, GameState.reputation)
-    var item: Dictionary = Data.get_goods(offered_id)
-    var goods_name := String(item.get("name", offered_id))
+    var result := Trade.evaluate_basket(current, basket, offered_price, GameState.reputation)
     var mood_text := String(MOOD_TEXT.get(String(result.get("mood", "")), ""))
     var outcome := String(result.get("result", "reject"))
 
     if outcome == "accept":
         var price := offered_price
-        _execute_deal(price)
-        dialogue_text = "「%s」%s\n「成交！%d 灵石，掌柜爽快。」" % [goods_name, mood_text, price]
-        _toast("成交：%s 卖出 %d 灵石" % [goods_name, price])
+        var names := _basket_name_list()
+        var count := basket.size()
+        _settle_basket(price)
+        dialogue_text = "%s\n「%s，%d 灵石，成交！」" % [mood_text, names, price]
+        _toast("成交：%d 件，共 %d 灵石。" % [count, price])
         return
 
     if outcome == "counter":
         counter_price = int(result.get("counter", offered_price))
         phase = "counter"
-        dialogue_text = "「%s」%s\n「%d 灵石？太贵。%d 灵石我立刻付。」" % [
-            goods_name, mood_text, offered_price, counter_price,
+        dialogue_text = "%s\n「%d 灵石？太贵。%d 灵石，这一篮我都要了。」" % [
+            mood_text, offered_price, counter_price,
         ]
-        _refresh_buttons()
+        _toast("他整单心理价约 %d 灵石。" % int(result.get("value", 0)))
+        _refresh_all()
+        return
+
+    if outcome == "cannot_afford":
+        dialogue_text = "%s\n「这一篮……我可买不起。」" % mood_text
+        _toast("买家底子不够，换便宜些的组合。")
+        basket = []
+        offered_price = 0
+        counter_price = 0
+        phase = "serving"
+        _refresh_all()
         return
 
     if outcome == "not_needed":
-        dialogue_text = "「%s？我要的不是这个。」%s" % [goods_name, mood_text]
+        dialogue_text = "「这些我要不着。」%s" % mood_text
     else:
         dialogue_text = "「%d 灵石？你抢钱啊。」%s" % [offered_price, mood_text]
     _consume_patience()
@@ -226,7 +276,7 @@ func _consume_patience() -> void:
         EventBus.customer_left.emit(who, "angry")
         dialogue_text = "%s 摇摇头走了。\n（耐心耗尽，声望 -1）" % who
         current = {}
-        offered_id = ""
+        basket = []
         offered_price = 0
         counter_price = 0
         phase = "idle"
@@ -236,20 +286,21 @@ func _consume_patience() -> void:
 
 
 func _on_accept_counter() -> void:
-    if phase != "counter" or current.is_empty():
+    if phase != "counter" or current.is_empty() or basket.is_empty():
         return
     var price := counter_price
-    _execute_deal(price)
-    dialogue_text = "你点了头。\n「%d 灵石，成交。」客人收了货，满意地出门。" % price
-    _toast("成交：%d 灵石（让价）" % price)
+    var count := basket.size()
+    _settle_basket(price)
+    dialogue_text = "你点了头。\n「%d 灵石，成交。」客人把 %d 件货一件件收进袖里。" % [price, count]
+    _toast("成交（让价）：%d 件，共 %d 灵石。" % [count, price])
 
 
-func _execute_deal(price: int) -> void:
+func _settle_basket(price: int) -> void:
     var who := String(current.get("name", "客人"))
-    GameState.record_deal(offered_id, price)
+    GameState.record_basket_deal(basket, price)
     EventBus.customer_left.emit(who, "happy")
     current = {}
-    offered_id = ""
+    basket = []
     offered_price = 0
     counter_price = 0
     phase = "idle"
@@ -264,7 +315,7 @@ func _on_customer_leave() -> void:
     EventBus.customer_left.emit(who, "neutral")
     dialogue_text = "%s 空着手走了。\n（声望 -1）" % who
     current = {}
-    offered_id = ""
+    basket = []
     offered_price = 0
     counter_price = 0
     phase = "idle"
@@ -307,7 +358,7 @@ func _on_load() -> void:
 
 
 func _on_rules() -> void:
-    _toast("流程：下一位客人 → 挑货上柜 → 报价 / 接受还价 → 成交；结账收店自动补货并存档。升级需灵石与修为。")
+    _toast("流程：下一位客人 → 选多件货进篮子 → 报整单价 / 接受还价 → 成交；结账收店自动补货并存档。升级需灵石与修为。")
 
 
 func _on_upgrade_shop() -> void:
@@ -334,21 +385,53 @@ func _rebuild_goods_order() -> void:
     shelf_panel.setup(goods_order)
 
 
+# ────────────────────────── 篮子辅助 ──────────────────────────
+
+func _basket_limit() -> int:
+    if current.is_empty():
+        return 1
+    return max(1, int(current.get("want_count", 1)))
+
+
+func _basket_count(goods_id: String) -> int:
+    var count := 0
+    for item in basket:
+        if String(item.get("id", "")) == goods_id:
+            count += 1
+    return count
+
+
+func _basket_ids() -> Array:
+    var ids: Array = []
+    for item in basket:
+        ids.append(String(item.get("id", "")))
+    return ids
+
+
+func _basket_name_list() -> String:
+    var names: Array = []
+    for item in basket:
+        var goods: Dictionary = Data.get_goods(String(item.get("id", "")))
+        names.append(String(goods.get("name", item.get("id", ""))))
+    return "、".join(names)
+
+
 # ────────────────────────── 刷新 ──────────────────────────
 
 func _refresh_all() -> void:
     top_bar.refresh(_shop_state_text())
     queue_panel.refresh(queue)
     counter_panel.refresh_customer(current)
+    counter_panel.refresh_basket(basket, _basket_limit())
     counter_panel.set_dialogue(dialogue_text)
     counter_panel.set_hint(hint_text)
-    shelf_panel.refresh(offered_id)
+    shelf_panel.refresh(_basket_ids())
     _refresh_buttons()
 
 
 func _refresh_buttons() -> void:
     var has_customer := not current.is_empty()
-    var has_offer := offered_id != ""
+    var has_offer := not basket.is_empty()
     var can_close := not has_customer and queue.is_empty()
     bottom_bar.set_state(
         has_customer, has_offer, phase, not queue.is_empty(), can_close, SaveManager.has_save(),
@@ -385,9 +468,3 @@ func _toast(text: String) -> void:
     hint_text = "· " + text
     if counter_panel != null:
         counter_panel.set_hint(hint_text)
-
-
-func _set_dialogue(text: String) -> void:
-    dialogue_text = text
-    if counter_panel != null:
-        counter_panel.set_dialogue(dialogue_text)

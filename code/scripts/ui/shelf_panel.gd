@@ -7,6 +7,7 @@ signal goods_pressed(goods_id: String)
 var _list: VBoxContainer
 var _buttons: Dictionary = {}
 var _order: Array = []
+var lbl_status: Label
 
 
 func _init() -> void:
@@ -31,6 +32,11 @@ func _init() -> void:
     _list.add_theme_constant_override("separation", 6)
     scroll.add_child(_list)
 
+    col.add_child(UITheme.separator())
+    lbl_status = UITheme.label("", 13, UITheme.C_MUTED)
+    lbl_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    col.add_child(lbl_status)
+
 
 func setup(order: Array) -> void:
     for child in _list.get_children():
@@ -46,7 +52,7 @@ func setup(order: Array) -> void:
         _buttons[String(goods_id)] = btn
 
 
-func refresh(offered_id: String) -> void:
+func refresh(basket_ids: Array) -> void:
     for goods_id in _order:
         var key := String(goods_id)
         if not _buttons.has(key):
@@ -54,12 +60,20 @@ func refresh(offered_id: String) -> void:
         var btn: Button = _buttons[key]
         var item: Dictionary = Data.get_goods(key)
         var stock := GameState.stock_of(key)
-        var marker := "▶ " if key == offered_id else "   "
+        var picked := 0
+        for basket_id in basket_ids:
+            if String(basket_id) == key:
+                picked += 1
+        var marker := "▶ " if picked > 0 else "   "
+        var picked_text: String = "  篮 %d" % picked if picked > 0 else ""
         var market := Economy.market_price(key, GameState.day, GameState.seed_value)
-        btn.text = "%s%s  ×%d   市价 %d" % [
-            marker, String(item.get("name", key)), stock, market,
+        btn.text = "%s%s  ×%d   市价 %d%s" % [
+            marker, String(item.get("name", key)), stock, market, picked_text,
         ]
         btn.disabled = stock <= 0
+
+    var shortages := Economy.shortage_ids(GameState, Data.goods.values(), Data.shop_levels)
+    lbl_status.text = "缺货 %d 件 · 自动补货：昨日销量 + 2" % shortages.size()
 
 
 func _on_goods_button(goods_id: String) -> void:

@@ -20,6 +20,9 @@ func _ready() -> void:
     _test_upgrade()
     _test_queue_levels()
     _test_restock_quote()
+    _test_basket_trade()
+    _test_basket_settle()
+    _test_ui_basket()
 
     if failures == 0:
         print("GODOT TESTS PASS (%d checks)" % passed)
@@ -221,3 +224,70 @@ func _test_restock_quote() -> void:
     _check(int(quote.get("cost", -1)) <= 50, "预算不足时报价不应超过现金")
     _check(int(quote.get("fullCost", 0)) > 0, "全补满应有成本")
     _check(not bool(quote.get("affordable", true)), "50 灵石不应能全补满")
+
+
+func _test_basket_trade() -> void:
+    GameState.new_game(70001)
+    var customer := _find_customer("cust_scattered_01").duplicate(true)
+    customer["budget"] = 500
+    customer["patience_left"] = 3
+    customer["annoyed"] = 0
+    var items: Array = [{"id": "pill_huiling_1"}, {"id": "talisman_ningshen_1"}]
+    var value := Trade.basket_value(customer, items, 10)
+    _check(value > 0.0, "整单心理价应大于 0")
+    _check(Trade.basket_total_at_market(items, 3, 70001) > 0, "整单市价应大于 0")
+
+    var accept := Trade.evaluate_basket(customer, items, 1, 10)
+    _check(String(accept.get("result", "")) == "accept", "1 灵石应整单接受")
+
+    var reject := Trade.evaluate_basket(customer, items, int(value * 2.0) + 100, 10)
+    _check(String(reject.get("result", "")) == "reject", "远超心理价应拒绝")
+
+    var poor := customer.duplicate(true)
+    poor["budget"] = 1
+    var cannot := Trade.evaluate_basket(poor, items, 1, 10)
+    _check(String(cannot.get("result", "")) == "cannot_afford", "预算低于成本应买不起")
+
+    var wrong: Array = [{"id": "weapon_qingfeng_1"}]
+    var not_needed := Trade.evaluate_basket(customer, wrong, 1, 10)
+    _check(String(not_needed.get("result", "")) == "not_needed", "不要的品类应拒绝")
+
+
+func _test_basket_settle() -> void:
+    GameState.new_game(70002)
+    var money_before := GameState.money
+    var stock_pill := GameState.stock_of("pill_huiling_1")
+    var stock_talisman := GameState.stock_of("talisman_ningshen_1")
+    var items: Array = [{"id": "pill_huiling_1"}, {"id": "talisman_ningshen_1"}]
+    GameState.record_basket_deal(items, 100)
+    _check(GameState.money == money_before + 100, "整单成交后灵石应增加总价")
+    _check(GameState.stock_of("pill_huiling_1") == stock_pill - 1, "整单成交应扣丹药库存")
+    _check(GameState.stock_of("talisman_ningshen_1") == stock_talisman - 1, "整单成交应扣符箓库存")
+    _check(int(GameState.today.get("revenue", 0)) == 100, "整单营业额应等于总价")
+    _check(int(GameState.today.get("deals", 0)) == 2, "整单应按件数记 2 单")
+
+
+func _test_ui_basket() -> void:
+    var scene = load("res://scenes/main.tscn")
+    var main = scene.instantiate()
+    add_child(main)
+    main._on_next_customer()
+    _check(not (main.current as Dictionary).is_empty(), "点下一位客人后应有当前客人")
+
+    var guest: Dictionary = main.current
+    var wanted_id := ""
+    for goods_id in Data.goods_ids():
+        var key := String(goods_id)
+        if Trade.wants(guest, key) and GameState.stock_of(key) > 0:
+            wanted_id = key
+            break
+    _check(wanted_id != "", "应能找到客人想要且有库存的货")
+    if wanted_id != "":
+        main._on_goods_pressed(wanted_id)
+        _check(main.basket.size() == 1, "点货品应把 1 件加入篮子")
+        main._on_remove_basket(0)
+        _check(main.basket.is_empty(), "篮子里的货应能移除")
+
+    main._on_customer_leave()
+    _check(main.current.is_empty(), "送客后柜台应清空")
+    main.queue_free()

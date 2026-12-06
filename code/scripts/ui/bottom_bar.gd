@@ -8,6 +8,7 @@ signal market_pressed
 signal quote_pressed
 signal accept_pressed
 signal leave_pressed
+signal clear_basket
 signal close_pressed
 signal save_pressed
 signal load_pressed
@@ -19,6 +20,7 @@ var btn_market: Button
 var btn_quote: Button
 var btn_accept: Button
 var btn_leave: Button
+var btn_clear: Button
 var btn_close: Button
 var btn_save: Button
 var btn_load: Button
@@ -64,6 +66,10 @@ func _init() -> void:
     btn_leave.pressed.connect(func(): leave_pressed.emit())
     row.add_child(btn_leave)
 
+    btn_clear = UITheme.button("清空篮子", UITheme.C_PANEL_2)
+    btn_clear.pressed.connect(func(): clear_basket.emit())
+    row.add_child(btn_clear)
+
     var spacer := Control.new()
     spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     row.add_child(spacer)
@@ -89,6 +95,7 @@ func set_state(has_customer: bool, has_offer: bool, phase: String, can_next: boo
     btn_market.disabled = not has_offer
     btn_quote.disabled = not has_offer
     btn_accept.disabled = phase != "counter"
+    btn_clear.disabled = not has_offer
     btn_close.disabled = not can_close
     btn_load.disabled = not has_save
 

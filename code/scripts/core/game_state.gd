@@ -256,6 +256,30 @@ func record_deal(goods_id: String, price: int) -> void:
     EventBus.deal_closed.emit(String(item.get("name", goods_id)), price, profit)
 
 
+## 整单成交：按基础价权重把总价摊到每件货，再逐件记成交
+func record_basket_deal(items: Array, total_price: int) -> Array:
+    var base_sum := 0
+    for item in items:
+        if item is Dictionary:
+            var goods: Dictionary = Data.get_goods(String(item.get("id", "")))
+            base_sum += max(1, int(goods.get("base_price", 1)))
+    var total: int = max(0, total_price)
+    var allocated := 0
+    var results: Array = []
+    for index in items.size():
+        var item: Dictionary = items[index]
+        var goods_id := String(item.get("id", ""))
+        var goods: Dictionary = Data.get_goods(goods_id)
+        var weight: int = max(1, int(goods.get("base_price", 1)))
+        var share := total - allocated
+        if index < items.size() - 1:
+            share = int(round(float(total) * float(weight) / float(base_sum)))
+        allocated += share
+        record_deal(goods_id, share)
+        results.append({"id": goods_id, "price": share})
+    return results
+
+
 func record_walkaway() -> void:
     today["walked"] = int(today.get("walked", 0)) + 1
     add_reputation(-1)

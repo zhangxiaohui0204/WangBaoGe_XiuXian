@@ -34,10 +34,18 @@ static func value_to(customer: Dictionary, goods_id: String, reputation: int) ->
     var raw := base * mult * (1.0 + urgency * 0.25) * (1.0 + rep_bonus) * annoyed_factor
 
     # 心理价不超过顾客预算（与 Web 版一致）
-    var budget := float(customer.get("budget", 0))
+    var budget := _num(customer.get("budget", 0), 0.0)
     if budget > 0.0 and raw > budget:
         raw = budget
     return raw
+
+
+static func _num(value, fallback: float) -> float:
+    if value is float:
+        return value
+    if value is int:
+        return float(value)
+    return fallback
 
 
 static func wants(customer: Dictionary, goods_id: String) -> bool:
@@ -58,6 +66,69 @@ static func evaluate(customer: Dictionary, goods_id: String, price: int, reputat
     if base_value < 1.0:
         base_value = 1.0
     var ratio := float(price) / base_value
+    var patience_left := int(customer.get("patience_left", 1))
+
+    if ratio <= ACCEPT_BAND:
+        return {"result": "accept", "counter": 0, "mood": "happy", "value": value}
+
+    if ratio <= COUNTER_BAND and patience_left > 1:
+        var counter := int(round(value * COUNTER_DISCOUNT))
+        if counter < 1:
+            counter = 1
+        return {"result": "counter", "counter": counter, "mood": "thinking", "value": value}
+
+    return {"result": "reject", "counter": 0, "mood": "angry", "value": value}
+
+
+# ────────────────────────── 多件篮子 ──────────────────────────
+
+static func basket_value(customer: Dictionary, items: Array, reputation: int) -> float:
+    var total := 0.0
+    for item in items:
+        if not (item is Dictionary):
+            continue
+        var goods: Dictionary = Data.get_goods(String(item.get("id", "")))
+        if goods.is_empty():
+            continue
+        total += value_to(customer, String(item.get("id", "")), reputation)
+    var budget := _num(customer.get("budget", 0), 0.0)
+    if budget > 0.0 and total > budget:
+        total = budget
+    return total
+
+
+static func basket_total_at_market(items: Array, day: int, seed_value: int) -> int:
+    var total := 0
+    for item in items:
+        if not (item is Dictionary):
+            continue
+        total += Economy.market_price(String(item.get("id", "")), day, seed_value)
+    return total
+
+
+static func evaluate_basket(customer: Dictionary, items: Array, total_price: int, reputation: int) -> Dictionary:
+    if items.is_empty():
+        return {"result": "empty", "counter": 0, "mood": "confused", "value": 0.0}
+
+    for item in items:
+        if not (item is Dictionary):
+            return {"result": "not_needed", "counter": 0, "mood": "confused", "value": 0.0}
+        if not wants(customer, String(item.get("id", ""))):
+            return {"result": "not_needed", "counter": 0, "mood": "confused", "value": 0.0}
+
+    var budget := int(_num(customer.get("budget", 0), 0.0))
+    var cost_sum := 0
+    for item in items:
+        var goods: Dictionary = Data.get_goods(String(item.get("id", "")))
+        cost_sum += int(goods.get("cost", 0))
+    if budget > 0 and cost_sum > budget:
+        return {"result": "cannot_afford", "counter": 0, "mood": "ashamed", "value": 0.0}
+
+    var value := basket_value(customer, items, reputation)
+    var base_value := value
+    if base_value < 1.0:
+        base_value = 1.0
+    var ratio := float(max(0, total_price)) / base_value
     var patience_left := int(customer.get("patience_left", 1))
 
     if ratio <= ACCEPT_BAND:
