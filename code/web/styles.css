@@ -560,6 +560,18 @@ body {
 .emp-name { color: var(--text); font-weight: 600; }
 .emp-meta { color: var(--muted); font-size: 11.5px; }
 
+.craft-assign { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.recipe-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 7px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel-2);
+}
+
 /* ───────── 窄屏 ───────── */
 
 @media (max-width: 1180px) {

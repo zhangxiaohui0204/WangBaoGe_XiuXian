@@ -133,5 +133,95 @@
         "id": "beast_qilin_1", "name": "麒麟幼崽", "category": "beast", "rarity": "epic",
         "base_price": 8800, "cost": 5500, "unlock_level": 5,
         "desc": "会认主的活货。养大了是护山神兽，养不好是祸。"
+    },
+    "pill_zhuyan_1": {
+        "id": "pill_zhuyan_1", "name": "驻颜丹", "category": "pill", "rarity": "fine",
+        "base_price": 140, "cost": 88, "unlock_level": 2,
+        "desc": "服之容颜不衰，女修与老修士都肯掏钱。"
+    },
+    "pill_pozhang_1": {
+        "id": "pill_pozhang_1", "name": "破障丹", "category": "pill", "rarity": "rare",
+        "base_price": 480, "cost": 300, "unlock_level": 3,
+        "desc": "冲小境界时压住心魔，丹师自己也会留两颗。"
+    },
+    "talisman_chuanxun_1": {
+        "id": "talisman_chuanxun_1", "name": "传讯符", "category": "talisman", "rarity": "common",
+        "base_price": 110, "cost": 68, "unlock_level": 2,
+        "desc": "烧一张可传一句话，跑商的人按叠买。"
+    },
+    "talisman_bishui_1": {
+        "id": "talisman_bishui_1", "name": "避水符", "category": "talisman", "rarity": "fine",
+        "base_price": 300, "cost": 190, "unlock_level": 3,
+        "desc": "入水不湿，下秘境探古井的散修常备。"
+    },
+    "weapon_jingtie_1": {
+        "id": "weapon_jingtie_1", "name": "精铁短刀", "category": "weapon", "rarity": "fine",
+        "base_price": 220, "cost": 140, "unlock_level": 2,
+        "desc": "不入品，胜在趁手。凡人护卫也买得起。"
+    },
+    "weapon_pojia_1": {
+        "id": "weapon_pojia_1", "name": "破甲枪", "category": "weapon", "rarity": "rare",
+        "base_price": 520, "cost": 330, "unlock_level": 3,
+        "desc": "枪头带破甲纹，专克厚甲傀儡。"
+    },
+    "artifact_zhaogu_1": {
+        "id": "artifact_zhaogu_1", "name": "照骨镜", "category": "artifact", "rarity": "rare",
+        "base_price": 520, "cost": 330, "unlock_level": 3,
+        "desc": "照人见骨，坊市断案与鉴宝都用得上。"
+    },
+    "artifact_juling_1": {
+        "id": "artifact_juling_1", "name": "聚灵阵盘", "category": "artifact", "rarity": "rare",
+        "base_price": 1400, "cost": 900, "unlock_level": 4,
+        "desc": "铺在屋里聚灵气，闭关与养货都靠它。"
+    },
+    "manual_lianti_1": {
+        "id": "manual_lianti_1", "name": "《炼体拳谱》", "category": "manual", "rarity": "fine",
+        "base_price": 380, "cost": 240, "unlock_level": 2, "secondary_use": "study",
+        "desc": "没有灵根也能练的粗浅拳法，体修入门货。"
+    },
+    "manual_danjing_1": {
+        "id": "manual_danjing_1", "name": "《丹经初解》", "category": "manual", "rarity": "rare",
+        "base_price": 700, "cost": 450, "unlock_level": 3, "secondary_use": "study",
+        "desc": "丹道入门笔记，夹着几张失败的丹方。"
+    },
+    "puppet_caiyao_1": {
+        "id": "puppet_caiyao_1", "name": "采药傀儡", "category": "puppet", "rarity": "fine",
+        "base_price": 380, "cost": 240, "unlock_level": 2, "secondary_use": "guard",
+        "desc": "会认药草的木头人，采药人省一半脚力。"
+    },
+    "puppet_tiewei_1": {
+        "id": "puppet_tiewei_1", "name": "铁卫傀儡", "category": "puppet", "rarity": "epic",
+        "base_price": 2400, "cost": 1500, "unlock_level": 4, "secondary_use": "guard",
+        "desc": "披甲执盾的看门货，能挡筑基修士三招。"
+    },
+    "herb_qingxin_1": {
+        "id": "herb_qingxin_1", "name": "清心草", "category": "herb", "rarity": "common",
+        "base_price": 20, "cost": 10, "unlock_level": 2, "secondary_use": "alchemy",
+        "desc": "最寻常的丹草，胜在随处可采，丹房常备。"
+    },
+    "herb_lingzhi_1": {
+        "id": "herb_lingzhi_1", "name": "灵芝", "category": "herb", "rarity": "common",
+        "base_price": 48, "cost": 26, "unlock_level": 2, "secondary_use": "alchemy",
+        "desc": "药性温和，炼低阶丹时用来压火气。"
+    },
+    "material_tongjing_1": {
+        "id": "material_tongjing_1", "name": "铜精", "category": "material", "rarity": "common",
+        "base_price": 40, "cost": 22, "unlock_level": 2, "secondary_use": "forge",
+        "desc": "从铜矿里炼出的精料，入门器胚的主材。"
+    },
+    "material_lingquan_1": {
+        "id": "material_lingquan_1", "name": "灵泉", "category": "material", "rarity": "common",
+        "base_price": 18, "cost": 9, "unlock_level": 2, "secondary_use": "craft",
+        "desc": "一壶可调三炉药，也能淬火，丹器两用。"
+    },
+    "beast_xunbao_1": {
+        "id": "beast_xunbao_1", "name": "寻宝鼠", "category": "beast", "rarity": "rare",
+        "base_price": 600, "cost": 380, "unlock_level": 2,
+        "desc": "鼻子灵，嗅得到埋在地下的灵石碎屑。"
+    },
+    "beast_qingyu_1": {
+        "id": "beast_qingyu_1", "name": "青羽灵雀", "category": "beast", "rarity": "rare",
+        "base_price": 1200, "cost": 760, "unlock_level": 3,
+        "desc": "可传信可探路，训熟了是半个伙计。"
     }
 }

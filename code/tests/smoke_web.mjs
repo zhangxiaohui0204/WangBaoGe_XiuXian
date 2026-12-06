@@ -5,7 +5,7 @@
  *
  * 覆盖：数据完整性、客流确定性、价格边界、预算生效、议价四分支、
  *      按昨日销量补货、店铺升级、货品解锁、时辰/排队/雇员、100 天经营、
- *      存档 v4 与 v1~v3 旧档迁移。
+ *      存档 v5 与 v1~v4 旧档迁移。
  */
 
 import { readFileSync } from "node:fs";
@@ -21,6 +21,8 @@ const goodsJson = JSON.parse(readFileSync(path.join(DATA_ROOT, "goods.json"), "u
 const customers = JSON.parse(readFileSync(path.join(DATA_ROOT, "customers.json"), "utf8"));
 const shopLevels = JSON.parse(readFileSync(path.join(DATA_ROOT, "shop_levels.json"), "utf8"));
 const employeeTemplates = JSON.parse(readFileSync(path.join(DATA_ROOT, "employees.json"), "utf8"));
+const buildings = JSON.parse(readFileSync(path.join(DATA_ROOT, "buildings.json"), "utf8"));
+const recipes = JSON.parse(readFileSync(path.join(DATA_ROOT, "recipes.json"), "utf8"));
 const goodsList = Object.values(goodsJson);
 const goodsById = new Map(goodsList.map((goods) => [goods.id, goods]));
 
@@ -30,9 +32,42 @@ function check(condition, message) {
 }
 
 // 1. 数据完整性
-check(goodsList.length === 27, `货品应为 27 种，实际 ${goodsList.length}`);
+check(goodsList.length === 45, `货品应为 45 种，实际 ${goodsList.length}`);
+check(new Set(goodsList.map((goods) => goods.id)).size === goodsList.length, "货品 id 不应重复");
 check(customers.length === 7, `顾客身份应为 7 类，实际 ${customers.length}`);
 check(shopLevels.length === 5, `店铺等级应为 5 级，实际 ${shopLevels.length}`);
+check(employeeTemplates.length === 8, `雇员模板应为 8 名，实际 ${employeeTemplates.length}`);
+check(buildings.length === 2, `建筑应为 2 座，实际 ${buildings.length}`);
+check(recipes.length === 6, `配方应为 6 个，实际 ${recipes.length}`);
+
+const expectedCategories = {
+  pill: 7, talisman: 5, weapon: 6, artifact: 4, manual: 5, puppet: 5, herb: 5, material: 5, beast: 3,
+};
+for (const [category, count] of Object.entries(expectedCategories)) {
+  const actual = goodsList.filter((goods) => goods.category === category).length;
+  check(actual === count, `${category} 应有 ${count} 件，实际 ${actual}`);
+}
+check(employeeTemplates.some((item) => item.role === "alchemist"), "缺少炼丹师模板");
+check(employeeTemplates.some((item) => item.role === "forge"), "缺少炼器师模板");
+
+for (const recipe of recipes) {
+  check(Boolean(Game.buildingDef(buildings, recipe.building)), `${recipe.id} 建筑不存在`);
+  check(Boolean(goodsById.get(recipe.output)), `${recipe.id} 产出货品不存在`);
+  for (const goodsId of Object.keys(recipe.inputs ?? {})) {
+    check(Boolean(goodsById.get(goodsId)), `${recipe.id} 材料 ${goodsId} 不存在`);
+  }
+  check(recipe.success > 0 && recipe.success <= 1, `${recipe.id} 成功率越界`);
+  check(recipe.days > 0 && recipe.wage >= 0, `${recipe.id} 天数/工资异常`);
+
+  const outputGoods = goodsById.get(recipe.output);
+  const inputCost = Object.entries(recipe.inputs ?? {}).reduce(
+    (sum, [goodsId, count]) => sum + Number(goodsById.get(goodsId)?.cost ?? 0) * Number(count),
+    0,
+  );
+  const expectedRevenue = Number(outputGoods?.base_price ?? 0) * Number(recipe.output_count ?? 1) * Number(recipe.success);
+  const margin = expectedRevenue - inputCost - Number(recipe.wage ?? 0);
+  check(margin > 0, `${recipe.id} 期望毛利应为正，实际 ${margin.toFixed(1)}`);
+}
 
 for (const goods of goodsList) {
   check(goods.unlock_level >= 1 && goods.unlock_level <= 5, `${goods.id} 解锁等级越界`);
@@ -143,7 +178,11 @@ const upgrade = Game.upgradeShop(climber, goodsList, shopLevels);
 check(upgrade.ok, `条件满足时应升级成功：${upgrade.reason ?? ""}`);
 check(climber.shopLevel === 2, "升级后应为 2 级");
 check(climber.money < 50000, "升级应扣灵石");
-check(Game.unlockedGoods(climber, goodsList).length === 10, `2 级铺子应解锁 10 种货，实际 ${Game.unlockedGoods(climber, goodsList).length}`);
+const l2Expected = goodsList.filter((goods) => Number(goods.unlock_level ?? 1) <= 2).length;
+check(
+  Game.unlockedGoods(climber, goodsList).length === l2Expected,
+  `2 级铺子应解锁 ${l2Expected} 种货，实际 ${Game.unlockedGoods(climber, goodsList).length}`,
+);
 
 const lowCult = Game.newGame(goodsList, shopLevels, 45);
 lowCult.money = 50000;
@@ -155,7 +194,7 @@ maxed.shopLevel = 5;
 maxed.money = 1e9;
 maxed.cultivation = 1e6;
 check(!Game.upgradeShop(maxed, goodsList, shopLevels).ok, "满级后不应再升级");
-check(Game.unlockedGoods(maxed, goodsList).length === 27, "5 级铺子应解锁全部货品");
+check(Game.unlockedGoods(maxed, goodsList).length === goodsList.length, "5 级铺子应解锁全部货品");
 
 // 7.5 按比例补货（修复"新货抢不到钱"）
 const thin = Game.newGame(goodsList, shopLevels, 46);
@@ -389,6 +428,129 @@ for (let day = 0; day < 3; day += 1) quitReport = Game.endDay(brokeStaff, goodsL
 check(brokeStaff.employees.length === 0, "连续 3 天欠薪应离职");
 check(quitReport.quit.length === 1, "日结应报告离职");
 
+// 7.13 炼丹阁 / 炼器阁
+const craftState = Game.newGame(goodsList, shopLevels, 80);
+craftState.shopLevel = 4;
+craftState.money = 50000;
+const alchemyBuild = Game.buildCrafting(craftState, "alchemy", buildings);
+check(alchemyBuild.ok && craftState.production.alchemy.level === 1, "应能建炼丹阁 Lv.1");
+const forgeBuild = Game.buildCrafting(craftState, "forge", buildings);
+check(forgeBuild.ok && craftState.production.forge.level === 1, "应能建炼器阁 Lv.1");
+check(Game.buildingSlots(craftState, "alchemy", buildings) === 1, "Lv.1 应有 1 个生产槽");
+const alchemyUp2 = Game.buildCrafting(craftState, "alchemy", buildings);
+check(alchemyUp2.ok && craftState.production.alchemy.level === 2, "炼丹阁应能升到 Lv.2");
+check(Game.buildingSlots(craftState, "alchemy", buildings) === 2, "Lv.2 应有 2 个生产槽");
+
+const huilingRecipe = recipes.find((item) => item.id === "recipe_huiling_1");
+const missing = Game.canStartRecipe(craftState, huilingRecipe, goodsList, buildings);
+check(!missing.ok, "材料不足不应能开工");
+
+craftState.inventory.herb_qingxin_1 = 10;
+craftState.inventory.material_lingquan_1 = 5;
+const moneyBeforeCraft = craftState.money;
+const craftStart = Game.startRecipe(craftState, huilingRecipe, goodsList, buildings);
+check(craftStart.ok, `回灵丹应能开工：${craftStart.reason ?? ""}`);
+check(craftState.inventory.herb_qingxin_1 === 7, "应扣 3 株清心草");
+check(craftState.inventory.material_lingquan_1 === 4, "应扣 1 壶灵泉");
+check(craftState.money === moneyBeforeCraft - huilingRecipe.wage, "应扣开工工资");
+check(craftState.production.alchemy.queue.length === 1, "应占 1 个生产槽");
+
+check(Game.startRecipe(craftState, huilingRecipe, goodsList, buildings).ok, "第二个槽应能开工");
+check(!Game.startRecipe(craftState, huilingRecipe, goodsList, buildings).ok, "槽满后不应能继续开工");
+
+const testRecipeOk = {
+  id: "test_craft_ok", name: "测试丹", building: "alchemy", level: 1,
+  inputs: { herb_qingxin_1: 1 }, output: "pill_huiling_1",
+  output_count: 1, success: 1, days: 1, wage: 0,
+};
+const testRecipeFail = { ...testRecipeOk, id: "test_craft_fail", success: 0 };
+
+const successState = Game.newGame(goodsList, shopLevels, 81);
+successState.shopLevel = 4;
+successState.money = 5000;
+Game.buildCrafting(successState, "alchemy", buildings);
+successState.inventory.herb_qingxin_1 = 5;
+Game.startRecipe(successState, testRecipeOk, goodsList, buildings);
+const okBefore = Game.stockOf(successState, "pill_huiling_1");
+const okDone = Game.advanceProduction(successState, goodsList, shopLevels, [...recipes, testRecipeOk], buildings);
+check(okDone.length === 1 && okDone[0].ok && okDone[0].count === 1, "必成功配方应出炉 1 件");
+check(Game.stockOf(successState, "pill_huiling_1") === okBefore + 1, "产出应入库");
+
+const failState = Game.newGame(goodsList, shopLevels, 82);
+failState.shopLevel = 4;
+failState.money = 5000;
+Game.buildCrafting(failState, "alchemy", buildings);
+failState.inventory.herb_qingxin_1 = 5;
+Game.startRecipe(failState, testRecipeFail, goodsList, buildings);
+const failBefore = Game.stockOf(failState, "pill_huiling_1");
+const failDone = Game.advanceProduction(failState, goodsList, shopLevels, [...recipes, testRecipeFail], buildings);
+check(failDone.length === 1 && failDone[0].ok === false, "必失败配方应失败");
+check(Game.stockOf(failState, "pill_huiling_1") === failBefore, "失败不应产出");
+
+const endCraftState = Game.newGame(goodsList, shopLevels, 85);
+endCraftState.shopLevel = 4;
+endCraftState.money = 5000;
+Game.buildCrafting(endCraftState, "alchemy", buildings);
+endCraftState.inventory.herb_qingxin_1 = 5;
+Game.startRecipe(endCraftState, testRecipeOk, goodsList, buildings);
+const craftReport = Game.endDay(endCraftState, goodsList, shopLevels, [...recipes, testRecipeOk], buildings);
+check(craftReport.crafted.length === 1 && craftReport.crafted[0].ok, "日结应推进生产并报告出炉");
+
+const overState = Game.newGame(goodsList, shopLevels, 86);
+overState.shopLevel = 4;
+overState.money = 5000;
+Game.buildCrafting(overState, "alchemy", buildings);
+overState.inventory.herb_qingxin_1 = 5;
+overState.inventory.pill_huiling_1 = Game.capFor(overState, shopLevels);
+Game.startRecipe(overState, testRecipeOk, goodsList, buildings);
+const overDone = Game.advanceProduction(overState, goodsList, shopLevels, [...recipes, testRecipeOk], buildings);
+check(overDone.length === 1 && overDone[0].count === 0 && overDone[0].overflow === 1, "仓满时应报告溢出");
+
+const alchemistTemplate = employeeTemplates.find((item) => item.role === "alchemist");
+const assignState = Game.newGame(goodsList, shopLevels, 83);
+assignState.shopLevel = 4;
+assignState.money = 5000;
+Game.buildCrafting(assignState, "alchemy", buildings);
+Game.buildCrafting(assignState, "forge", buildings);
+const hireAlchemist = Game.hireEmployee(assignState, alchemistTemplate, shopLevels);
+check(hireAlchemist.ok, "应能雇炼丹师");
+const assignOk = Game.assignEmployee(assignState, hireAlchemist.employee.id, "alchemy", buildings);
+check(assignOk.ok && assignState.production.alchemy.employeeId === hireAlchemist.employee.id, "炼丹师应能驻店");
+const assignWrong = Game.assignEmployee(assignState, hireAlchemist.employee.id, "forge", buildings);
+check(!assignWrong.ok, "炼丹师不应能驻炼器阁");
+check(
+  Game.craftSuccessChance(huilingRecipe, hireAlchemist.employee) > huilingRecipe.success,
+  "驻店应提高成功率",
+);
+Game.unassignEmployee(assignState, "alchemy");
+check(assignState.production.alchemy.employeeId === null, "应能撤下驻店雇员");
+
+const craftSave = Game.newGame(goodsList, shopLevels, 84);
+craftSave.shopLevel = 4;
+craftSave.money = 5000;
+Game.buildCrafting(craftSave, "alchemy", buildings);
+craftSave.inventory.herb_qingxin_1 = 5;
+craftSave.inventory.material_lingquan_1 = 5;
+Game.startRecipe(craftSave, huilingRecipe, goodsList, buildings);
+const restoredCraft = Game.deserialize(JSON.parse(JSON.stringify(Game.serialize(craftSave))), goodsList, shopLevels);
+check(restoredCraft !== null, "v5 生产存档往返失败");
+if (restoredCraft) {
+  check(restoredCraft.production.alchemy.level === 1, "v5 存档应保留建筑等级");
+  check(restoredCraft.production.alchemy.queue.length === 1, "v5 存档应保留生产队列");
+  check(restoredCraft.production.alchemy.queue[0]?.recipeId === huilingRecipe.id, "v5 存档应保留配方");
+}
+
+const v4 = Game.deserialize(
+  { version: 4, state: { day: 10, money: 500, shopLevel: 2, inventory: { pill_huiling_1: 2 } } },
+  goodsList,
+  shopLevels,
+);
+check(v4 !== null, "v4 存档应能迁移到 v5");
+if (v4) {
+  check(v4.production.alchemy.level === 0 && v4.production.forge.level === 0, "v4 存档默认没有建筑");
+  check(v4.production.alchemy.queue.length === 0, "v4 存档默认没有生产队列");
+}
+
 // 8. 一百天经营（含升级、时辰与等待）
 function tryHireClerks(sim) {
   const slots = Game.employeeSlots(sim, shopLevels);
@@ -605,11 +767,11 @@ const restoredStaff = Game.deserialize(
   goodsList,
   shopLevels,
 );
-check(restoredStaff !== null, "v4 雇员存档往返失败");
+check(restoredStaff !== null, "v5 雇员存档往返失败");
 if (restoredStaff) {
-  check(restoredStaff.employees.length === 1, "v4 存档应保留雇员");
-  check(restoredStaff.timeLeft === 3, "v4 存档应保留时辰");
-  check(restoredStaff.queue[0]?.waitLeft === 2, "v4 存档应保留等待数");
+  check(restoredStaff.employees.length === 1, "v5 存档应保留雇员");
+  check(restoredStaff.timeLeft === 3, "v5 存档应保留时辰");
+  check(restoredStaff.queue[0]?.waitLeft === 2, "v5 存档应保留等待数");
 }
 
 const v3 = Game.deserialize(

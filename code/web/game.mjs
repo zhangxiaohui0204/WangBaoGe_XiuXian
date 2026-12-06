@@ -6,9 +6,10 @@
  * M3 新增：手动进货、等级权重客群与预算缩放、功法/傀儡/仙草/材料四类、
  *           行商（兜售 / 以物易物 / 赝品 / 赃物）、按品类销售统计、存档 v3。
  * M4-0/1 新增：境界扩到元婴、时辰与排队等待、雇员（伙计）招聘/工资/代接、存档 v4。
+ * M4-2/3 新增：货品扩到 45、炼丹阁/炼器阁、配方生产队列、炼丹师/炼器师、存档 v5。
  */
 
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 
 export const RULES = Object.freeze({
   startMoney: 500,
@@ -130,7 +131,7 @@ export function emptyToday() {
 }
 
 export function emptyTotals() {
-  return { revenue: 0, cost: 0, deals: 0, days: 0, restock: 0, wages: 0, left: 0, autoServed: 0 };
+  return { revenue: 0, cost: 0, deals: 0, days: 0, restock: 0, wages: 0, left: 0, autoServed: 0, crafted: 0 };
 }
 
 export function levelInfo(state, shopLevels) {
@@ -178,6 +179,11 @@ export function newGame(goodsList, shopLevels, seedValue = Date.now()) {
     queue: [],
     timeLeft: RULES.baseTimeSlots,
     employees: [],
+    production: {
+      alchemy: { level: 0, queue: [], employeeId: null },
+      forge: { level: 0, queue: [], employeeId: null },
+    },
+    craftSeq: 0,
     autoRestock: true,
     suspect: {},
     stolenHeat: 0,
@@ -237,10 +243,11 @@ export function hireEmployee(state, template, shopLevels) {
   if (state.money < cost) return { ok: false, reason: `灵石不足，需 ${cost}` };
 
   state.money -= cost;
+  const role = ["clerk", "guard", "alchemist", "forge"].includes(template.role) ? template.role : "clerk";
   const employee = {
     id: String(template.id),
     name: String(template.name ?? "伙计"),
-    role: template.role === "guard" ? "guard" : "clerk",
+    role,
     level: Math.max(1, Math.floor(Number(template.level ?? 1))),
     skill: Math.max(1, Math.floor(Number(template.skill ?? 1))),
     wage: Math.max(0, Math.floor(Number(template.wage ?? 0))),
@@ -266,6 +273,7 @@ export function fireEmployee(state, employeeId) {
 
   state.money -= severance;
   state.employees = employees.filter((item) => item.id !== employeeId);
+  detachEmployee(state, employeeId);
   return { ok: true, name: employee.name, severance };
 }
 
@@ -360,6 +368,214 @@ export function advanceTime(state, queue, goodsList) {
   state.timeLeft = Math.max(0, left - 1);
   const result = tickQueue(state, queue, goodsList);
   return { ok: true, ...result };
+}
+
+// ────────────────────────── 炼丹 / 炼器 ──────────────────────────
+
+function ensureProduction(state) {
+  if (!state.production || typeof state.production !== "object") state.production = {};
+  for (const id of ["alchemy", "forge"]) {
+    const prod = state.production[id];
+    if (!prod || typeof prod !== "object") {
+      state.production[id] = { level: 0, queue: [], employeeId: null };
+    } else {
+      prod.level = Math.max(0, Math.floor(Number(prod.level ?? 0)));
+      prod.queue = Array.isArray(prod.queue) ? prod.queue : [];
+      prod.employeeId = prod.employeeId ?? null;
+    }
+  }
+  state.craftSeq = Math.max(0, Math.floor(Number(state.craftSeq ?? 0)));
+  return state.production;
+}
+
+function detachEmployee(state, employeeId) {
+  if (!state.production || typeof state.production !== "object") return;
+  for (const id of Object.keys(state.production)) {
+    if (state.production[id]?.employeeId === employeeId) state.production[id].employeeId = null;
+  }
+}
+
+export function buildingDef(buildings, buildingId) {
+  return (Array.isArray(buildings) ? buildings : []).find((item) => item.id === buildingId) ?? null;
+}
+
+export function buildingLevelInfo(state, buildingId, buildings) {
+  const def = buildingDef(buildings, buildingId);
+  const level = Number(state.production?.[buildingId]?.level ?? 0);
+  return (def?.levels ?? []).find((item) => Number(item.level) === level) ?? null;
+}
+
+export function buildingSlots(state, buildingId, buildings) {
+  return Math.max(0, Number(buildingLevelInfo(state, buildingId, buildings)?.slots ?? 0));
+}
+
+export function nextBuildingLevel(state, buildingId, buildings) {
+  const def = buildingDef(buildings, buildingId);
+  const current = Number(state.production?.[buildingId]?.level ?? 0);
+  return (def?.levels ?? []).find((item) => Number(item.level) === current + 1) ?? null;
+}
+
+/** 建造/升级炼丹阁或炼器阁 */
+export function buildCrafting(state, buildingId, buildings) {
+  const prod = ensureProduction(state);
+  const def = buildingDef(buildings, buildingId);
+  if (!def) return { ok: false, reason: "没有这个建筑" };
+
+  const next = nextBuildingLevel(state, buildingId, buildings);
+  if (!next) return { ok: false, reason: "已经是最高等级" };
+  if (Number(state.shopLevel) < Number(next.shop_level ?? 1)) {
+    return { ok: false, reason: `需铺子 Lv.${next.shop_level}` };
+  }
+  const cost = Math.max(0, Number(next.cost ?? 0));
+  if (state.money < cost) return { ok: false, reason: `灵石不足，需 ${cost}` };
+
+  state.money -= cost;
+  prod[buildingId].level = Number(next.level);
+  return { ok: true, level: next, cost };
+}
+
+export function craftEmployee(state, buildingId) {
+  const employeeId = state.production?.[buildingId]?.employeeId;
+  return (Array.isArray(state.employees) ? state.employees : []).find((item) => item.id === employeeId) ?? null;
+}
+
+/** 把炼丹师/炼器师分配到对应建筑 */
+export function assignEmployee(state, employeeId, buildingId, buildings) {
+  const prod = ensureProduction(state);
+  const employee = (Array.isArray(state.employees) ? state.employees : []).find((item) => item.id === employeeId);
+  if (!employee) return { ok: false, reason: "没有这名雇员" };
+  const def = buildingDef(buildings, buildingId);
+  if (!def) return { ok: false, reason: "没有这个建筑" };
+  if (Number(prod[buildingId]?.level ?? 0) <= 0) return { ok: false, reason: "先建造建筑" };
+  if (employee.role !== def.role) return { ok: false, reason: "岗位不符" };
+
+  detachEmployee(state, employeeId);
+  prod[buildingId].employeeId = employeeId;
+  return { ok: true, employee, buildingId };
+}
+
+export function unassignEmployee(state, buildingId) {
+  const prod = ensureProduction(state);
+  if (!prod[buildingId]) return { ok: false, reason: "没有这个建筑" };
+  prod[buildingId].employeeId = null;
+  return { ok: true, buildingId };
+}
+
+export function craftSlotsUsed(state, buildingId) {
+  return Array.isArray(state.production?.[buildingId]?.queue) ? state.production[buildingId].queue.length : 0;
+}
+
+export function craftSuccessChance(recipe, employee) {
+  return clamp(Number(recipe?.success ?? 0) + Number(employee?.skill ?? 0) * 0.03, 0, 1);
+}
+
+/** 开工前检查：建筑等级、槽位、材料、工资、产出货品 */
+export function canStartRecipe(state, recipe, goodsList, buildings) {
+  if (!recipe || !recipe.building) return { ok: false, reason: "配方无效" };
+  const prod = state.production?.[recipe.building];
+  if (!prod || Number(prod.level ?? 0) < Number(recipe.level ?? 1)) {
+    return { ok: false, reason: `需${buildingDef(buildings, recipe.building)?.name ?? "建筑"} Lv.${recipe.level}` };
+  }
+  if (craftSlotsUsed(state, recipe.building) >= buildingSlots(state, recipe.building, buildings)) {
+    return { ok: false, reason: "生产槽已满" };
+  }
+  if (!goodsList.find((goods) => goods.id === recipe.output)) return { ok: false, reason: "产出货品不存在" };
+  for (const [goodsId, count] of Object.entries(recipe.inputs ?? {})) {
+    if (stockOf(state, goodsId) < Math.max(0, Number(count ?? 0))) {
+      const goods = goodsList.find((item) => item.id === goodsId);
+      return { ok: false, reason: `材料不足：${goods?.name ?? goodsId}` };
+    }
+  }
+  const wage = Math.max(0, Number(recipe.wage ?? 0));
+  if (state.money < wage) return { ok: false, reason: `灵石不足，需 ${wage}` };
+  return { ok: true };
+}
+
+export function startRecipe(state, recipe, goodsList, buildings) {
+  const check = canStartRecipe(state, recipe, goodsList, buildings);
+  if (!check.ok) return check;
+
+  const prod = ensureProduction(state);
+  const buildingId = recipe.building;
+  for (const [goodsId, count] of Object.entries(recipe.inputs ?? {})) {
+    state.inventory[goodsId] = Math.max(0, stockOf(state, goodsId) - Math.max(0, Number(count ?? 0)));
+  }
+  const wage = Math.max(0, Number(recipe.wage ?? 0));
+  state.money -= wage;
+
+  state.craftSeq = Number(state.craftSeq ?? 0) + 1;
+  const job = {
+    uid: `${buildingId}-${state.craftSeq}`,
+    recipeId: recipe.id,
+    daysLeft: Math.max(1, Math.floor(Number(recipe.days ?? 1))),
+    employeeId: prod[buildingId].employeeId ?? null,
+  };
+  prod[buildingId].queue.push(job);
+  return { ok: true, job, wage, buildingId };
+}
+
+/** 日结推进生产：按配方成功率出炉，失败损失材料；产出受库存上限约束 */
+export function advanceProduction(state, goodsList, shopLevels, recipes, buildings) {
+  const results = [];
+  const prod = ensureProduction(state);
+
+  for (const buildingId of ["alchemy", "forge"]) {
+    const building = prod[buildingId];
+    if (!building || Number(building.level ?? 0) <= 0) continue;
+    const def = buildingDef(buildings, buildingId);
+    const remaining = [];
+
+    for (const job of building.queue) {
+      job.daysLeft = Math.max(0, Number(job.daysLeft ?? 0) - 1);
+      if (job.daysLeft > 0) {
+        remaining.push(job);
+        continue;
+      }
+
+      const recipe = (Array.isArray(recipes) ? recipes : []).find((item) => item.id === job.recipeId);
+      if (!recipe) {
+        results.push({ ok: false, building: def?.name ?? buildingId, name: "未知配方", reason: "配方丢失" });
+        continue;
+      }
+
+      const employee = (Array.isArray(state.employees) ? state.employees : []).find(
+        (item) => item.id === job.employeeId,
+      );
+      const chance = craftSuccessChance(recipe, employee);
+      const rng = createRng(`craft|${buildingId}|${job.uid}|${state.day}|${state.seed}`);
+
+      if (rng() < chance) {
+        const bonus = rng() < Number(employee?.skill ?? 0) * 0.05 ? 1 : 0;
+        const want = Math.max(1, Math.floor(Number(recipe.output_count ?? 1))) + bonus;
+        const cap = capFor(state, shopLevels);
+        const before = Math.min(cap, stockOf(state, recipe.output));
+        const after = Math.min(cap, before + want);
+        const gained = Math.max(0, after - before);
+        state.inventory[recipe.output] = after;
+        state.totals.crafted = Number(state.totals.crafted ?? 0) + gained;
+        const outputGoods = goodsList.find((goods) => goods.id === recipe.output);
+        results.push({
+          ok: true,
+          building: def?.name ?? buildingId,
+          name: recipe.name ?? outputGoods?.name ?? recipe.id,
+          output: outputGoods?.name ?? recipe.output,
+          count: gained,
+          overflow: Math.max(0, want - gained),
+        });
+      } else {
+        results.push({
+          ok: false,
+          building: def?.name ?? buildingId,
+          name: recipe.name ?? recipe.id,
+          reason: "炸炉/炼废，材料没了",
+        });
+      }
+    }
+
+    building.queue = remaining;
+  }
+
+  return results;
 }
 
 // ────────────────────────── 补货 ──────────────────────────
@@ -786,11 +1002,14 @@ export function exposureCheck(state, goods) {
   return { exposed: false, left: count };
 }
 
-export function endDay(state, goodsList, shopLevels) {
+export function endDay(state, goodsList, shopLevels, recipes = [], buildings = []) {
   addCultivation(state, RULES.meditateGain);
 
   // 收店前处理等候队列：伙计代接低阶客，剩下的直接离开（不扣声望）
   closeQueue(state, Array.isArray(state.queue) ? state.queue : [], goodsList);
+
+  // 炼丹阁/炼器阁日结推进
+  const crafted = advanceProduction(state, goodsList, shopLevels, recipes, buildings);
 
   const profit = state.today.revenue - state.today.cost;
   const report = {
@@ -802,6 +1021,7 @@ export function endDay(state, goodsList, shopLevels) {
     walked: state.today.walked,
     leftUnserved: Number(state.today.left ?? 0),
     autoServed: Number(state.today.autoServed ?? 0),
+    crafted,
     wages: 0,
     wageShortfall: 0,
     quit: [],
@@ -850,6 +1070,7 @@ export function endDay(state, goodsList, shopLevels) {
   );
   if (quitters.length > 0) {
     state.employees = state.employees.filter((employee) => !quitters.includes(employee));
+    for (const employee of quitters) detachEmployee(state, employee.id);
     report.quit = quitters.map((employee) => employee.name ?? "雇员");
   }
 
@@ -1060,7 +1281,7 @@ export function deserialize(payload, goodsList, shopLevels) {
   if (!payload || typeof payload !== "object") return null;
 
   const version = Number(payload.version);
-  if (![1, 2, 3, SAVE_VERSION].includes(version)) return null;
+  if (![1, 2, 3, 4, SAVE_VERSION].includes(version)) return null;
 
   const raw = payload.state;
   if (!raw || typeof raw !== "object") return null;
@@ -1125,11 +1346,14 @@ export function deserialize(payload, goodsList, shopLevels) {
       wages: toNumber(totals.wages, 0),
       left: Math.max(0, Math.floor(toNumber(totals.left, 0))),
       autoServed: Math.max(0, Math.floor(toNumber(totals.autoServed, 0))),
+      crafted: Math.max(0, Math.floor(toNumber(totals.crafted, 0))),
     },
     seed: toNumber(raw.seed, Date.now()),
     queue: sanitizeQueue(raw.queue),
     timeLeft,
     employees,
+    production: sanitizeProduction(raw.production),
+    craftSeq: Math.max(0, Math.floor(toNumber(raw.craftSeq, 0))),
     autoRestock: raw.autoRestock !== false,
     suspect,
     stolenHeat: Math.max(0, Math.floor(toNumber(raw.stolenHeat, 0))),
@@ -1192,7 +1416,7 @@ function sanitizeEmployees(rawEmployees, shopLevel, shopLevels) {
     .map((item) => ({
       id: String(item.id ?? "").slice(0, 64),
       name: String(item.name ?? "雇员").slice(0, 32),
-      role: item.role === "guard" ? "guard" : "clerk",
+      role: ["clerk", "guard", "alchemist", "forge"].includes(item.role) ? item.role : "clerk",
       level: clamp(Math.floor(toNumber(item.level, 1)), 1, 9),
       skill: clamp(Math.floor(toNumber(item.skill, 1)), 1, 9),
       wage: Math.max(0, Math.floor(toNumber(item.wage, 0))),
@@ -1201,4 +1425,32 @@ function sanitizeEmployees(rawEmployees, shopLevel, shopLevels) {
       unpaidDays: Math.max(0, Math.floor(toNumber(item.unpaidDays, 0))),
     }))
     .filter((item) => item.id);
+}
+
+function sanitizeProduction(rawProduction) {
+  const result = {
+    alchemy: { level: 0, queue: [], employeeId: null },
+    forge: { level: 0, queue: [], employeeId: null },
+  };
+  if (!rawProduction || typeof rawProduction !== "object") return result;
+
+  for (const buildingId of ["alchemy", "forge"]) {
+    const raw = rawProduction[buildingId];
+    if (!raw || typeof raw !== "object") continue;
+    const queue = (Array.isArray(raw.queue) ? raw.queue : [])
+      .filter((job) => job !== null && typeof job === "object" && job.recipeId)
+      .slice(0, 12)
+      .map((job) => ({
+        uid: String(job.uid ?? "").slice(0, 64),
+        recipeId: String(job.recipeId).slice(0, 64),
+        daysLeft: Math.max(0, Math.floor(toNumber(job.daysLeft, 0))),
+        employeeId: job.employeeId ? String(job.employeeId).slice(0, 64) : null,
+      }));
+    result[buildingId] = {
+      level: clamp(Math.floor(toNumber(raw.level, 0)), 0, 5),
+      queue,
+      employeeId: raw.employeeId ? String(raw.employeeId).slice(0, 64) : null,
+    };
+  }
+  return result;
 }

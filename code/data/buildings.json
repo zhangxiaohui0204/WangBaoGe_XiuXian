@@ -1,0 +1,22 @@
+[
+    {
+        "id": "alchemy",
+        "name": "炼丹阁",
+        "role": "alchemist",
+        "levels": [
+            { "level": 1, "cost": 800, "shop_level": 2, "slots": 1 },
+            { "level": 2, "cost": 3000, "shop_level": 3, "slots": 2 },
+            { "level": 3, "cost": 10000, "shop_level": 4, "slots": 3 }
+        ]
+    },
+    {
+        "id": "forge",
+        "name": "炼器阁",
+        "role": "forge",
+        "levels": [
+            { "level": 1, "cost": 800, "shop_level": 2, "slots": 1 },
+            { "level": 2, "cost": 3000, "shop_level": 3, "slots": 2 },
+            { "level": 3, "cost": 10000, "shop_level": 4, "slots": 3 }
+        ]
+    }
+]

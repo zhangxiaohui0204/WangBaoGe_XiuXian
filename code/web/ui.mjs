@@ -51,6 +51,8 @@ let customers = [];
 let shopLevels = [];
 let peddlers = [];
 let employeeTemplates = [];
+let buildings = [];
+let recipes = [];
 
 let state = null;
 let queue = [];
@@ -86,8 +88,13 @@ async function boot() {
       fetch("/data/shop_levels.json", { cache: "no-store" }),
       fetch("/data/peddlers.json", { cache: "no-store" }),
       fetch("/data/employees.json", { cache: "no-store" }),
+      fetch("/data/buildings.json", { cache: "no-store" }),
+      fetch("/data/recipes.json", { cache: "no-store" }),
     ]);
-    const [goodsResponse, customersResponse, levelsResponse, peddlersResponse, employeesResponse] = responses;
+    const [
+      goodsResponse, customersResponse, levelsResponse, peddlersResponse,
+      employeesResponse, buildingsResponse, recipesResponse,
+    ] = responses;
     if (responses.some((item) => !item.ok)) {
       throw new Error(`数据表请求失败（${responses.map((item) => item.status).join(" / ")}）`);
     }
@@ -96,6 +103,8 @@ async function boot() {
     shopLevels = await levelsResponse.json();
     peddlers = await peddlersResponse.json();
     employeeTemplates = await employeesResponse.json();
+    buildings = await buildingsResponse.json();
+    recipes = await recipesResponse.json();
     goodsById = new Map(goodsList.map((goods) => [goods.id, goods]));
     renderRules();
     startNewGame();
@@ -445,7 +454,7 @@ function closeShop() {
     if (!sure) return;
   }
   state.queue = queue;
-  const report = Game.endDay(state, goodsList, shopLevels);
+  const report = Game.endDay(state, goodsList, shopLevels, recipes, buildings);
   queue = Game.buildQueue(customers, state.day, state.seed, state.shopLevel, shopLevels, Game.clerkCount(state));
   state.queue = queue;
   state.peddler = Game.rollPeddler(state, peddlers, goodsList, shopLevels);
@@ -477,8 +486,6 @@ const PANEL_LABEL = {
 
 const PANEL_PHASE = {
   sect: "M4-4",
-  alchemy: "M4-3",
-  forge: "M4-3",
   auction: "M4-6",
   map: "M5",
 };
@@ -510,6 +517,11 @@ function renderShopPanel() {
   }
   dom.shopPanel.append(tabs);
 
+  if (panelTab === "alchemy" || panelTab === "forge") {
+    renderBuildingTab(panelTab);
+    return;
+  }
+
   if (panelTab !== "employees") {
     dom.shopPanel.append(
       el("p", "stat muted", `${PANEL_LABEL[panelTab]}将在 ${PANEL_PHASE[panelTab] ?? "后续阶段"} 开放，当前只做入口占位。`),
@@ -521,7 +533,10 @@ function renderShopPanel() {
 }
 
 function roleLabel(role) {
-  return role === "guard" ? "护卫" : "伙计";
+  if (role === "guard") return "护卫";
+  if (role === "alchemist") return "炼丹师";
+  if (role === "forge") return "炼器师";
+  return "伙计";
 }
 
 function renderEmployeeTab() {
@@ -548,7 +563,9 @@ function renderEmployeeTab() {
       el("span", "emp-name", `${employee.name ?? "雇员"} · ${roleLabel(employee.role)}`),
       el("span", "emp-meta",
         `等级 ${employee.level ?? 1} · 技能 ${employee.skill ?? 1} · 日薪 ${employee.wage ?? 0} · ` +
-        `今日代接 ${employee.servedToday ?? 0}/${employee.auto_serve_limit ?? 0}`),
+        (employee.role === "clerk"
+          ? `今日代接 ${employee.servedToday ?? 0}/${employee.auto_serve_limit ?? 0}`
+          : `驻店${roleLabel(employee.role)}`)),
     );
     card.append(main);
     const fire = miniButton(`解雇（补偿 ${employee.wage ?? 0}）`, "", () => doFireEmployee(employee.id));
@@ -575,7 +592,8 @@ function renderEmployeeTab() {
       el("span", "emp-name", `${template.name ?? "雇员"} · ${roleLabel(template.role)}`),
       el("span", "emp-meta",
         `Lv.${unlock} 解锁 · 等级 ${template.level ?? 1} · 技能 ${template.skill ?? 1} · ` +
-        `日薪 ${template.wage ?? 0} · 每天代接 ${template.auto_serve_limit ?? 1}`),
+        `日薪 ${template.wage ?? 0}` +
+        (template.role === "clerk" ? ` · 每天代接 ${template.auto_serve_limit ?? 1}` : ` · 驻店生产`)),
     );
     card.append(main);
 
@@ -603,6 +621,125 @@ function doFireEmployee(employeeId) {
   hintText = result.ok
     ? `${result.name} 结清 ${result.severance} 灵石走了，明天起少一个时辰。`
     : `解雇失败：${result.reason}`;
+  render();
+}
+
+// ────────────────────────── 炼丹 / 炼器面板 ──────────────────────────
+
+function renderBuildingTab(buildingId) {
+  const def = Game.buildingDef(buildings, buildingId);
+  const prod = state.production?.[buildingId] ?? { level: 0, queue: [], employeeId: null };
+  const name = def?.name ?? buildingId;
+
+  dom.shopPanel.append(el("h4", "panel-subtitle", `${name} · Lv.${prod.level ?? 0}`));
+
+  const next = Game.nextBuildingLevel(state, buildingId, buildings);
+  if (next) {
+    const levelOk = Number(state.shopLevel) >= Number(next.shop_level ?? 1);
+    const moneyOk = state.money >= Number(next.cost ?? 0);
+    const button = miniButton(
+      `${prod.level > 0 ? "升级" : "建造"}到 Lv.${next.level}（${next.cost}）`,
+      levelOk && moneyOk ? "gold" : "",
+      () => doBuildBuilding(buildingId),
+    );
+    button.disabled = !levelOk || !moneyOk;
+    button.title = !levelOk ? `需铺子 Lv.${next.shop_level}` : !moneyOk ? "灵石不足" : "建造/升级";
+    dom.shopPanel.append(button);
+  } else if (prod.level > 0) {
+    dom.shopPanel.append(el("span", "stat muted", "已是最高等级"));
+  }
+
+  const assigned = Game.craftEmployee(state, buildingId);
+  const assignBox = el("div", "craft-assign");
+  assignBox.append(el("span", "stat", `驻店${roleLabel(def?.role)}：${assigned?.name ?? "无"}`));
+  if (assigned) assignBox.append(miniButton("撤下", "", () => doUnassign(buildingId)));
+  dom.shopPanel.append(assignBox);
+
+  const specialists = (state.employees ?? []).filter((employee) => employee.role === def?.role);
+  for (const employee of specialists) {
+    if (employee.id === assigned?.id) continue;
+    assignBox.append(miniButton(`安排 ${employee.name}`, "", () => doAssign(employee.id, buildingId)));
+  }
+  if (specialists.length === 0) {
+    dom.shopPanel.append(el("p", "stat muted", `还没有${roleLabel(def?.role)}，先到「雇员」页招聘。`));
+  }
+
+  if (prod.level > 0) {
+    dom.shopPanel.append(el("h4", "panel-subtitle",
+      `生产槽 ${prod.queue.length}/${Game.buildingSlots(state, buildingId, buildings)}`));
+    if (prod.queue.length === 0) {
+      dom.shopPanel.append(el("p", "stat muted", "生产槽空着。"));
+    }
+    for (const job of prod.queue) {
+      const recipe = recipes.find((item) => item.id === job.recipeId);
+      const employee = (state.employees ?? []).find((item) => item.id === job.employeeId);
+      const row = el("div", "emp-card");
+      row.append(
+        el("span", "emp-name", recipe?.name ?? job.recipeId),
+        el("span", "emp-meta", `还需 ${job.daysLeft} 次日结 · ${employee?.name ?? "无人监工"}`),
+      );
+      dom.shopPanel.append(row);
+    }
+  }
+
+  dom.shopPanel.append(el("h4", "panel-subtitle", "配方"));
+  for (const recipe of recipes.filter((item) => item.building === buildingId)) {
+    const levelOk = Number(prod.level ?? 0) >= Number(recipe.level ?? 1);
+    const inputText = Object.entries(recipe.inputs ?? {})
+      .map(([goodsId, count]) => `${goodsById.get(goodsId)?.name ?? goodsId}×${count}`)
+      .join(" + ");
+    const output = goodsById.get(recipe.output);
+    const chance = Math.round(Game.craftSuccessChance(recipe, assigned) * 100);
+    const check = Game.canStartRecipe(state, recipe, goodsList, buildings);
+
+    const card = el("div", "recipe-card");
+    const main = el("div", "emp-main");
+    main.append(
+      el("span", "emp-name", `${recipe.name} ×${recipe.output_count}`),
+      el("span", "emp-meta", `需 Lv.${recipe.level} · ${inputText} → ${output?.name ?? recipe.output}`),
+      el("span", "emp-meta", `成功率 ${chance}% · ${recipe.days} 天 · 工资 ${recipe.wage}`),
+    );
+    card.append(main);
+
+    const start = miniButton("开工", "jade", () => doStartRecipe(recipe.id));
+    start.disabled = !levelOk || !check.ok;
+    start.title = !levelOk ? `需建筑 Lv.${recipe.level}` : check.reason ?? "开工";
+    card.append(start);
+    dom.shopPanel.append(card);
+  }
+}
+
+function doBuildBuilding(buildingId) {
+  const result = Game.buildCrafting(state, buildingId, buildings);
+  const name = Game.buildingDef(buildings, buildingId)?.name ?? buildingId;
+  hintText = result.ok
+    ? `${name} 升到 Lv.${result.level.level}，花费 ${result.cost} 灵石。`
+    : `建造失败：${result.reason}`;
+  render();
+}
+
+function doAssign(employeeId, buildingId) {
+  const result = Game.assignEmployee(state, employeeId, buildingId, buildings);
+  hintText = result.ok
+    ? `${result.employee.name} 已驻店。`
+    : `分配失败：${result.reason}`;
+  render();
+}
+
+function doUnassign(buildingId) {
+  const result = Game.unassignEmployee(state, buildingId);
+  hintText = result.ok ? "已撤下驻店雇员。" : `撤下失败：${result.reason}`;
+  render();
+}
+
+function doStartRecipe(recipeId) {
+  const recipe = recipes.find((item) => item.id === recipeId);
+  if (!recipe) return;
+  const result = Game.startRecipe(state, recipe, goodsList, buildings);
+  hintText = result.ok
+    ? `${recipe.name} 开工，扣工资 ${result.wage} 灵石；`
+      + (result.job.daysLeft <= 1 ? "本次日结出炉。" : `${result.job.daysLeft} 次日结后出炉。`)
+    : `开工失败：${result.reason}`;
   render();
 }
 
@@ -761,6 +898,13 @@ function reportText(report) {
   if (report.wages > 0) lines.push(`雇员工资 ${report.wages} 灵石`);
   if (report.wageShortfall > 0) lines.push(`工资缺口 ${report.wageShortfall} 灵石（连续 3 天会离职）`);
   if (Array.isArray(report.quit) && report.quit.length > 0) lines.push(`${report.quit.join("、")} 离职了`);
+  for (const item of Array.isArray(report.crafted) ? report.crafted : []) {
+    lines.push(
+      item.ok
+        ? `${item.building}：${item.name} ×${item.count} 出炉${item.overflow > 0 ? `（仓满溢出 ${item.overflow}）` : ""}`
+        : `${item.building}：${item.name} 失败，${item.reason}`,
+    );
+  }
   if (report.restock > 0) lines.push(`明日备货支出 ${report.restock} 灵石`);
   if (report.stolenPenalty > 0) lines.push(`赃物被查，罚没 ${report.stolenPenalty} 灵石（声望 -8）`);
   lines.push("", `天亮了，第 ${state.day} 天开门，当前 Lv.${state.shopLevel}。`);
@@ -1280,6 +1424,8 @@ function renderRules() {
     "等待中的客人每过 1 个时辰耐心 -1，归零会离开去别家（不扣声望）。",
     "Lv.2 起可在「店铺 → 雇员」雇伙计：每天 +1 个时辰，收店时还能代接低阶客。",
     "雇员日薪在日结扣除；连续 3 天付不起工资，雇员会离职。",
+    "Lv.2 起可在「店铺 → 炼丹阁/炼器阁」建造；开工扣材料与工资，日结出炉，失败损失材料。",
+    "炼丹师/炼器师驻店可提高成功率，并有机会多产一件。",
     "每天开门自动补货：按昨日各品类销量 + 2 进货，每种货至少 1 件（可在「进货」页关闭）。",
     "灵石不够时按比例少进，优先保证便宜货。",
     "也可以自己决定进什么：右栏「进货」页逐件加减，「按昨日需求」与「全补满」是两种快捷填法。",

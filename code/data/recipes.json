@@ -1,0 +1,74 @@
+[
+    {
+        "id": "recipe_huiling_1",
+        "name": "回灵丹",
+        "building": "alchemy",
+        "level": 1,
+        "inputs": { "herb_qingxin_1": 3, "material_lingquan_1": 1 },
+        "output": "pill_huiling_1",
+        "output_count": 3,
+        "success": 0.85,
+        "days": 1,
+        "wage": 5
+    },
+    {
+        "id": "recipe_juqi_1",
+        "name": "聚气散",
+        "building": "alchemy",
+        "level": 2,
+        "inputs": { "herb_lingzhi_1": 2, "herb_qingxin_1": 2 },
+        "output": "pill_juqi_1",
+        "output_count": 2,
+        "success": 0.82,
+        "days": 1,
+        "wage": 10
+    },
+    {
+        "id": "recipe_yusui_1",
+        "name": "玉髓丹",
+        "building": "alchemy",
+        "level": 3,
+        "inputs": { "herb_zizhi_1": 1, "herb_lingzhi_1": 2 },
+        "output": "pill_yusui_1",
+        "output_count": 2,
+        "success": 0.75,
+        "days": 2,
+        "wage": 20
+    },
+    {
+        "id": "recipe_qingfeng_1",
+        "name": "青锋剑胚",
+        "building": "forge",
+        "level": 1,
+        "inputs": { "material_tongjing_1": 3, "material_xuantie_1": 1 },
+        "output": "weapon_qingfeng_1",
+        "output_count": 2,
+        "success": 0.8,
+        "days": 2,
+        "wage": 10
+    },
+    {
+        "id": "recipe_chitong_1",
+        "name": "赤铜小钟",
+        "building": "forge",
+        "level": 2,
+        "inputs": { "material_tongjing_1": 4, "material_lingquan_1": 1 },
+        "output": "artifact_chitong_1",
+        "output_count": 1,
+        "success": 0.8,
+        "days": 2,
+        "wage": 15
+    },
+    {
+        "id": "recipe_cangfeng_1",
+        "name": "藏锋剑",
+        "building": "forge",
+        "level": 3,
+        "inputs": { "material_xuantie_1": 4, "material_hanjing_1": 2 },
+        "output": "weapon_cangfeng_1",
+        "output_count": 2,
+        "success": 0.7,
+        "days": 3,
+        "wage": 40
+    }
+]

@@ -46,5 +46,53 @@
         "unlock_shop_level": 5,
         "auto_serve_limit": 2,
         "traits": ["眼尖"]
+    },
+    {
+        "id": "emp_alchemist_01",
+        "name": "丹徒·小禾",
+        "role": "alchemist",
+        "level": 1,
+        "skill": 2,
+        "wage": 60,
+        "hire_cost": 200,
+        "unlock_shop_level": 3,
+        "auto_serve_limit": 0,
+        "traits": ["手稳"]
+    },
+    {
+        "id": "emp_alchemist_02",
+        "name": "丹师·白芷",
+        "role": "alchemist",
+        "level": 2,
+        "skill": 3,
+        "wage": 120,
+        "hire_cost": 500,
+        "unlock_shop_level": 4,
+        "auto_serve_limit": 0,
+        "traits": ["识药"]
+    },
+    {
+        "id": "emp_forge_01",
+        "name": "铁匠·石六",
+        "role": "forge",
+        "level": 1,
+        "skill": 2,
+        "wage": 60,
+        "hire_cost": 200,
+        "unlock_shop_level": 3,
+        "auto_serve_limit": 0,
+        "traits": ["力气大"]
+    },
+    {
+        "id": "emp_forge_02",
+        "name": "器师·鲁三",
+        "role": "forge",
+        "level": 2,
+        "skill": 3,
+        "wage": 120,
+        "hire_cost": 500,
+        "unlock_shop_level": 4,
+        "auto_serve_limit": 0,
+        "traits": ["眼光毒"]
     }
 ]
