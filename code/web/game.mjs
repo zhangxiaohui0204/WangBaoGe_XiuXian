@@ -10,9 +10,10 @@
  * M4-4 新增：宗门归属、月度税赋、修为豁免、宗门供货支持、存档 v6。
  * M4-5 新增：每日骚扰事件、修为/护卫/宗门防御、事件结算与历史、存档 v7。
  * M4-6 新增：月度拍卖、宗门委托、寄卖托管、存档 v8。
+ * M4-7 新增：三地区经营、迁店、地区税金/租金/风险/客流修正、存档 v9。
  */
 
-export const SAVE_VERSION = 8;
+export const SAVE_VERSION = 9;
 
 export const RULES = Object.freeze({
   startMoney: 500,
@@ -164,7 +165,7 @@ export function emptyToday() {
 export function emptyTotals() {
   return {
     revenue: 0, cost: 0, deals: 0, days: 0, restock: 0, wages: 0,
-    left: 0, autoServed: 0, crafted: 0, tax: 0,
+    left: 0, autoServed: 0, crafted: 0, tax: 0, rent: 0,
     auctionSpend: 0, consignment: 0, commissionReward: 0,
   };
 }
@@ -233,6 +234,15 @@ export function newGame(goodsList, shopLevels, seedValue = Date.now()) {
     auction: { nextDay: 30, lots: [] },
     consignments: [],
     commissions: { nextDay: 30, available: [], active: [] },
+    region: {
+      current: "region_luoxia",
+      unlocked: ["region_luoxia"],
+      rent: 0,
+      taxModifier: 1,
+      risk: 1,
+      customerModifier: 1,
+      budgetModifier: 1,
+    },
     autoRestock: true,
     suspect: {},
     stolenHeat: 0,
@@ -254,6 +264,73 @@ export function unlockedGoods(state, goodsList) {
 
 export function lockedGoods(state, goodsList) {
   return goodsList.filter((goods) => !isUnlocked(goods, state.shopLevel));
+}
+
+// ────────────────────────── 地区 ──────────────────────────
+
+function ensureRegion(state) {
+  if (!state.region || typeof state.region !== "object") state.region = {};
+  state.region.current = String(state.region.current ?? "region_luoxia");
+  state.region.unlocked = Array.isArray(state.region.unlocked) ? state.region.unlocked : [state.region.current];
+  state.region.rent = Math.max(0, Number(state.region.rent ?? 0));
+  state.region.taxModifier = Math.max(0.1, Number(state.region.taxModifier ?? 1));
+  state.region.risk = Math.max(0.1, Number(state.region.risk ?? 1));
+  state.region.customerModifier = Math.max(0.1, Number(state.region.customerModifier ?? 1));
+  state.region.budgetModifier = Math.max(0.1, Number(state.region.budgetModifier ?? 1));
+  return state.region;
+}
+
+export function regionInfo(state, regions) {
+  const region = ensureRegion(state);
+  return (Array.isArray(regions) ? regions : []).find((item) => item.id === region.current) ?? {
+    id: "region_luoxia",
+    name: "落霞坊市",
+    unlock_shop_level: 1,
+    unlock_realm_index: 0,
+    travel_cost: 0,
+    rent: 0,
+    tax_modifier: 1,
+    risk: 1,
+    customer_modifier: 1,
+    budget_modifier: 1,
+  };
+}
+
+export function regionLockReason(state, region) {
+  if (Number(state.shopLevel) < Number(region.unlock_shop_level ?? 1)) {
+    return `需铺子 Lv.${region.unlock_shop_level}`;
+  }
+  if (Number(state.realmIndex ?? 0) < Number(region.unlock_realm_index ?? 0)) {
+    return `需修为 ${REALMS[Math.min(REALMS.length - 1, Number(region.unlock_realm_index ?? 0))]?.name ?? ""}`;
+  }
+  return "";
+}
+
+/** 迁店：扣灵石、当日歇业；库存与雇员随店迁移 */
+export function travelToRegion(state, regionId, regions, shopLevels) {
+  const region = ensureRegion(state);
+  const target = (Array.isArray(regions) ? regions : []).find((item) => item.id === regionId);
+  if (!target) return { ok: false, reason: "没有这个地区" };
+  if (target.id === region.current) return { ok: false, reason: "已经在本地区" };
+  const locked = regionLockReason(state, target);
+  if (locked) return { ok: false, reason: locked };
+  if (Array.isArray(state.queue) && state.queue.length > 0) return { ok: false, reason: "先接待完门口的客人" };
+  if ((state.events?.pending?.length ?? 0) > 0) return { ok: false, reason: "先处理门外的事" };
+
+  const cost = Math.max(0, Number(target.travel_cost ?? 0));
+  if (state.money < cost) return { ok: false, reason: `灵石不足，需 ${cost}` };
+
+  state.money -= cost;
+  region.current = target.id;
+  if (!region.unlocked.includes(target.id)) region.unlocked.push(target.id);
+  region.rent = Math.max(0, Number(target.rent ?? 0));
+  region.taxModifier = Math.max(0.1, Number(target.tax_modifier ?? 1));
+  region.risk = Math.max(0.1, Number(target.risk ?? 1));
+  region.customerModifier = Math.max(0.1, Number(target.customer_modifier ?? 1));
+  region.budgetModifier = Math.max(0.1, Number(target.budget_modifier ?? 1));
+  state.timeLeft = 0;
+  state.queue = [];
+  return { ok: true, region: target, cost };
 }
 
 // ────────────────────────── 时辰与雇员 ──────────────────────────
@@ -733,8 +810,9 @@ function settleSectTax(state, goodsList, sects) {
     sect.favor = clamp(sect.favor + 5, 0, 100);
     result.taxExempt = true;
   } else {
-    const base = Math.max(0, Number(info.base_tax ?? 0)) + Number(state.shopLevel ?? 1) * 100;
-    const tax = Math.max(base, Math.floor(sect.monthRevenue * Number(info.tax_rate ?? 0)));
+    const taxModifier = Math.max(0.1, Number(state.region?.taxModifier ?? 1));
+    const base = (Math.max(0, Number(info.base_tax ?? 0)) + Number(state.shopLevel ?? 1) * 100) * taxModifier;
+    const tax = Math.max(base, Math.floor(sect.monthRevenue * Number(info.tax_rate ?? 0) * taxModifier));
     const totalDue = tax + Number(sect.debt ?? 0);
     const paid = Math.min(state.money, totalDue);
     state.money -= paid;
@@ -835,6 +913,13 @@ export function eventChanceFactor(state) {
   return clamp(raw, 1 - RULES.eventMaxReduction, 1);
 }
 
+export function dailyEventChance(state) {
+  const level = Number(state.shopLevel ?? 1);
+  const base = RULES.eventBaseChance + level * RULES.eventChancePerLevel;
+  const risk = Math.max(0.1, Number(state.region?.risk ?? 1));
+  return clamp(base * eventChanceFactor(state) * risk, 0, 0.9);
+}
+
 export function defenseScore(state, sects) {
   const info = sectInfo(state, sects);
   const protect = sectSupportLocked(state) ? 0 : Math.round(Number(info.protect ?? 0) * 100);
@@ -868,8 +953,7 @@ export function rollDailyEvents(state, eventTemplates, shopLevels, sects) {
   if (box.pending.length > 0) return box.pending;
 
   const level = Number(state.shopLevel ?? 1);
-  const baseChance = RULES.eventBaseChance + level * RULES.eventChancePerLevel;
-  const chance = clamp(baseChance * eventChanceFactor(state), 0, 0.85);
+  const chance = dailyEventChance(state);
   const rng = createRng(`events|${state.day}|${state.seed}`);
   if (rng() >= chance) return [];
 
@@ -1478,15 +1562,16 @@ export function crowdMix(customers, shopLevel) {
   return mix;
 }
 
-export function buildQueue(customers, day, seedValue, shopLevel, shopLevels, waitBonus = 0) {
+export function buildQueue(customers, day, seedValue, shopLevel, shopLevels, waitBonus = 0, regionMods = null) {
   const queue = [];
   const pool = (Array.isArray(customers) ? customers : []).filter((item) => weightAt(item, shopLevel) > 0);
   if (pool.length === 0) return queue;
 
   const rng = createRng(`queue|${day}|${seedValue}`);
   const info = levelInfo({ shopLevel }, shopLevels);
-  const count = Math.max(1, Math.floor(Number(info.customers_per_day ?? 3) + (rng() < 0.35 ? 1 : 0)));
-  const budgetScale = Number(info.budget_scale ?? 1);
+  const baseCount = Math.max(1, Math.floor(Number(info.customers_per_day ?? 3) + (rng() < 0.35 ? 1 : 0)));
+  const count = Math.max(1, Math.floor(baseCount * Math.max(0.1, Number(regionMods?.customerModifier ?? 1))));
+  const budgetScale = Number(info.budget_scale ?? 1) * Math.max(0.1, Number(regionMods?.budgetModifier ?? 1));
 
   const totalWeight = pool.reduce((sum, item) => sum + weightAt(item, shopLevel), 0);
 
@@ -1704,6 +1789,11 @@ export function endDay(state, goodsList, shopLevels, recipes = [], buildings = [
   const consignmentResults = processConsignments(state, goodsList, shopLevels);
   const commissionResults = processCommissions(state, sects);
 
+  const rent = Math.max(0, Number(state.region?.rent ?? 0));
+  const paidRent = Math.min(state.money, rent);
+  state.money -= paidRent;
+  state.totals.rent = Number(state.totals.rent ?? 0) + paidRent;
+
   const profit = state.today.revenue - state.today.cost;
   const report = {
     day: state.day,
@@ -1717,6 +1807,7 @@ export function endDay(state, goodsList, shopLevels, recipes = [], buildings = [
     crafted,
     consignments: consignmentResults,
     commissions: commissionResults,
+    rent: paidRent,
     wages: 0,
     wageShortfall: 0,
     quit: [],
@@ -1988,7 +2079,7 @@ export function deserialize(payload, goodsList, shopLevels) {
   if (!payload || typeof payload !== "object") return null;
 
   const version = Number(payload.version);
-  if (![1, 2, 3, 4, 5, 6, 7, SAVE_VERSION].includes(version)) return null;
+  if (![1, 2, 3, 4, 5, 6, 7, 8, SAVE_VERSION].includes(version)) return null;
 
   const raw = payload.state;
   if (!raw || typeof raw !== "object") return null;
@@ -2055,6 +2146,7 @@ export function deserialize(payload, goodsList, shopLevels) {
       autoServed: Math.max(0, Math.floor(toNumber(totals.autoServed, 0))),
       crafted: Math.max(0, Math.floor(toNumber(totals.crafted, 0))),
       tax: Math.max(0, Math.floor(toNumber(totals.tax, 0))),
+      rent: Math.max(0, Math.floor(toNumber(totals.rent, 0))),
       auctionSpend: Math.max(0, Math.floor(toNumber(totals.auctionSpend, 0))),
       consignment: Math.max(0, Math.floor(toNumber(totals.consignment, 0))),
       commissionReward: Math.max(0, Math.floor(toNumber(totals.commissionReward, 0))),
@@ -2070,6 +2162,7 @@ export function deserialize(payload, goodsList, shopLevels) {
     auction: sanitizeAuction(raw.auction),
     consignments: sanitizeConsignments(raw.consignments),
     commissions: sanitizeCommissions(raw.commissions),
+    region: sanitizeRegion(raw.region),
     autoRestock: raw.autoRestock !== false,
     suspect,
     stolenHeat: Math.max(0, Math.floor(toNumber(raw.stolenHeat, 0))),
@@ -2141,6 +2234,33 @@ function sanitizeEmployees(rawEmployees, shopLevel, shopLevels) {
       unpaidDays: Math.max(0, Math.floor(toNumber(item.unpaidDays, 0))),
     }))
     .filter((item) => item.id);
+}
+
+function sanitizeRegion(rawRegion) {
+  const base = {
+    current: "region_luoxia",
+    unlocked: ["region_luoxia"],
+    rent: 0,
+    taxModifier: 1,
+    risk: 1,
+    customerModifier: 1,
+    budgetModifier: 1,
+  };
+  if (!rawRegion || typeof rawRegion !== "object") return base;
+  const current = String(rawRegion.current ?? "region_luoxia").slice(0, 64);
+  const unlocked = (Array.isArray(rawRegion.unlocked) ? rawRegion.unlocked : [])
+    .filter((item) => typeof item === "string")
+    .slice(0, 8);
+  if (!unlocked.includes(current)) unlocked.push(current);
+  return {
+    current,
+    unlocked,
+    rent: Math.max(0, Math.floor(toNumber(rawRegion.rent, 0))),
+    taxModifier: Math.max(0.1, toNumber(rawRegion.taxModifier, 1)),
+    risk: Math.max(0.1, toNumber(rawRegion.risk, 1)),
+    customerModifier: Math.max(0.1, toNumber(rawRegion.customerModifier, 1)),
+    budgetModifier: Math.max(0.1, toNumber(rawRegion.budgetModifier, 1)),
+  };
 }
 
 function sanitizeNeed(raw) {

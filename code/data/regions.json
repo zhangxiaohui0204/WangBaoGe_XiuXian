@@ -1,0 +1,41 @@
+[
+    {
+        "id": "region_luoxia",
+        "name": "落霞坊市",
+        "unlock_shop_level": 1,
+        "unlock_realm_index": 0,
+        "travel_cost": 0,
+        "rent": 0,
+        "tax_modifier": 1.0,
+        "risk": 1.0,
+        "customer_modifier": 1.0,
+        "budget_modifier": 1.0,
+        "desc": "起点，三教九流混杂，税赋与风险都中规中矩。"
+    },
+    {
+        "id": "region_yunhai",
+        "name": "云海渡",
+        "unlock_shop_level": 3,
+        "unlock_realm_index": 9,
+        "travel_cost": 800,
+        "rent": 30,
+        "tax_modifier": 1.15,
+        "risk": 1.1,
+        "customer_modifier": 1.2,
+        "budget_modifier": 1.25,
+        "desc": "高阶交易城，客单价高、拍卖会常开，租金与税也更高。"
+    },
+    {
+        "id": "region_chisha",
+        "name": "赤砂城",
+        "unlock_shop_level": 4,
+        "unlock_realm_index": 12,
+        "travel_cost": 1500,
+        "rent": 80,
+        "tax_modifier": 0.9,
+        "risk": 1.35,
+        "customer_modifier": 1.1,
+        "budget_modifier": 1.2,
+        "desc": "妖市与黑市，税低、客杂，闹事与勒索也更多。"
+    }
+]

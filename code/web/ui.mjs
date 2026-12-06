@@ -57,6 +57,7 @@ let sects = [];
 let eventTemplates = [];
 let auctionPool = [];
 let commissionTemplates = [];
+let regions = [];
 
 let state = null;
 let queue = [];
@@ -98,11 +99,12 @@ async function boot() {
       fetch("/data/events.json", { cache: "no-store" }),
       fetch("/data/auctions.json", { cache: "no-store" }),
       fetch("/data/commissions.json", { cache: "no-store" }),
+      fetch("/data/regions.json", { cache: "no-store" }),
     ]);
     const [
       goodsResponse, customersResponse, levelsResponse, peddlersResponse,
       employeesResponse, buildingsResponse, recipesResponse, sectsResponse,
-      eventsResponse, auctionsResponse, commissionsResponse,
+      eventsResponse, auctionsResponse, commissionsResponse, regionsResponse,
     ] = responses;
     if (responses.some((item) => !item.ok)) {
       throw new Error(`数据表请求失败（${responses.map((item) => item.status).join(" / ")}）`);
@@ -118,6 +120,7 @@ async function boot() {
     eventTemplates = await eventsResponse.json();
     auctionPool = await auctionsResponse.json();
     commissionTemplates = await commissionsResponse.json();
+    regions = await regionsResponse.json();
     goodsById = new Map(goodsList.map((goods) => [goods.id, goods]));
     renderRules();
     startNewGame();
@@ -129,7 +132,7 @@ async function boot() {
 
 function startNewGame() {
   state = Game.newGame(goodsList, shopLevels);
-  queue = Game.buildQueue(customers, state.day, state.seed, state.shopLevel, shopLevels, Game.clerkCount(state));
+  queue = Game.buildQueue(customers, state.day, state.seed, state.shopLevel, shopLevels, Game.clerkCount(state), state.region);
   state.queue = queue;
   state.peddler = Game.rollPeddler(state, peddlers, goodsList, shopLevels);
   resetCounter();
@@ -473,7 +476,7 @@ function closeShop() {
   }
   state.queue = queue;
   const report = Game.endDay(state, goodsList, shopLevels, recipes, buildings, sects);
-  queue = Game.buildQueue(customers, state.day, state.seed, state.shopLevel, shopLevels, Game.clerkCount(state));
+  queue = Game.buildQueue(customers, state.day, state.seed, state.shopLevel, shopLevels, Game.clerkCount(state), state.region);
   state.queue = queue;
   state.peddler = Game.rollPeddler(state, peddlers, goodsList, shopLevels);
   state.events.pending = Game.rollDailyEvents(state, eventTemplates, shopLevels, sects);
@@ -507,9 +510,7 @@ const PANEL_LABEL = {
   map: "地图",
 };
 
-const PANEL_PHASE = {
-  map: "M5",
-};
+const PANEL_PHASE = {};
 
 function toggleShopPanel() {
   dom.shopPanel.classList.toggle("hidden");
@@ -550,6 +551,11 @@ function renderShopPanel() {
 
   if (panelTab === "auction") {
     renderAuctionTab();
+    return;
+  }
+
+  if (panelTab === "map") {
+    renderMapTab();
     return;
   }
 
@@ -1058,6 +1064,74 @@ function doWithdrawConsignment(uid) {
   render();
 }
 
+// ────────────────────────── 地图 / 迁店 ──────────────────────────
+
+function renderMapTab() {
+  const currentRegion = Game.regionInfo(state, regions);
+  const regionState = state.region ?? {};
+
+  dom.shopPanel.append(el("h4", "panel-subtitle", `当前：${currentRegion.name}`));
+  dom.shopPanel.append(el("p", "stat muted", currentRegion.desc ?? ""));
+  const summary = el("div", "emp-summary");
+  summary.append(
+    el("span", "stat", `日租 ${regionState.rent ?? 0}`),
+    el("span", "stat muted", `税 ×${regionState.taxModifier ?? 1}`),
+    el("span", "stat muted", `风险 ×${regionState.risk ?? 1}`),
+    el("span", "stat muted", `客流 ×${regionState.customerModifier ?? 1}`),
+    el("span", "stat muted", `预算 ×${regionState.budgetModifier ?? 1}`),
+  );
+  dom.shopPanel.append(summary);
+
+  dom.shopPanel.append(el("h4", "panel-subtitle", "可去地区"));
+  const busy = Boolean(current) || queue.length > 0 || (state.events?.pending?.length ?? 0) > 0;
+  for (const region of regions) {
+    const card = el("div", "recipe-card");
+    const main = el("div", "emp-main");
+    const lock = Game.regionLockReason(state, region);
+    main.append(
+      el("span", "emp-name", `${region.name}${region.id === regionState.current ? "（当前）" : ""}`),
+      el("span", "emp-meta", region.desc ?? ""),
+      el("span", "emp-meta",
+        `租 ${region.rent} · 税×${region.tax_modifier} · 风险×${region.risk} · ` +
+        `客流×${region.customer_modifier} · 预算×${region.budget_modifier}`),
+    );
+    if (lock) main.append(el("span", "emp-meta queue-wait-low", lock));
+    card.append(main);
+
+    const isCurrent = region.id === regionState.current;
+    const button = miniButton(isCurrent ? "当前经营地" : `迁店 ${region.travel_cost}`, "gold", () => doTravel(region.id));
+    button.disabled = isCurrent || Boolean(lock) || state.money < Number(region.travel_cost ?? 0) || busy;
+    button.title = isCurrent ? "已经在本地区" : lock ? lock : state.money < Number(region.travel_cost ?? 0) ? "灵石不足" : busy ? "先接待完客人/处理事件" : "迁店";
+    card.append(button);
+    dom.shopPanel.append(card);
+  }
+}
+
+function doTravel(regionId) {
+  if (current || queue.length > 0) {
+    hintText = "先把门口的客人接待完，再谈迁店。";
+    render();
+    return;
+  }
+  if ((state.events?.pending?.length ?? 0) > 0) {
+    hintText = "先处理门外的事，再谈迁店。";
+    render();
+    return;
+  }
+  const result = Game.travelToRegion(state, regionId, regions, shopLevels);
+  if (!result.ok) {
+    hintText = `迁店失败：${result.reason}`;
+    render();
+    return;
+  }
+  queue = [];
+  state.queue = [];
+  state.peddler = null;
+  resetCounter();
+  hintText = `搬到 ${result.region.name}，花 ${result.cost} 灵石；今天歇业，结账收店后明日在新区开门。`;
+  render();
+}
+
 // ────────────────────────── 进货面板 ──────────────────────────
 
 function switchTab(next) {
@@ -1176,7 +1250,7 @@ function loadGame() {
   state = loaded;
   queue = loaded.queue.length > 0
     ? loaded.queue
-    : Game.buildQueue(customers, state.day, state.seed, state.shopLevel, shopLevels, Game.clerkCount(state));
+    : Game.buildQueue(customers, state.day, state.seed, state.shopLevel, shopLevels, Game.clerkCount(state), state.region);
   state.queue = queue;
   state.peddler = Game.rollPeddler(state, peddlers, goodsList, shopLevels);
   Game.refreshAuctions(state, auctionPool, goodsList, shopLevels);
@@ -1213,6 +1287,7 @@ function reportText(report) {
   ];
   if (report.autoServed > 0) lines.push(`伙计代接 ${report.autoServed} 单`);
   if (report.leftUnserved > 0) lines.push(`${report.leftUnserved} 位客人没等到接待，去了别家`);
+  if (report.rent > 0) lines.push(`铺面租金 ${report.rent} 灵石`);
   if (report.wages > 0) lines.push(`雇员工资 ${report.wages} 灵石`);
   if (report.wageShortfall > 0) lines.push(`工资缺口 ${report.wageShortfall} 灵石（连续 3 天会离职）`);
   if (Array.isArray(report.quit) && report.quit.length > 0) lines.push(`${report.quit.join("、")} 离职了`);
@@ -1363,7 +1438,7 @@ function renderTop() {
     el("span", "stat", `第 ${state.day} 天 · 第 ${state.month ?? 1} 月 · ${shopStateText()}`),
     el("span", "stat jade", `时辰 ${state.timeLeft ?? 0}/${Game.timeSlotsFor(state, shopLevels)}`),
     el("span", "stat muted",
-      `${Game.sectInfo(state, sects).name} · 税 ${Game.sectTaxPreview(state, sects).daysLeft} 天`),
+      `${Game.regionInfo(state, regions).name} · ${Game.sectInfo(state, sects).name} · 税 ${Game.sectTaxPreview(state, sects).daysLeft} 天`),
     el("span", "stat muted", `灵潮 ${tideText()}`),
     el("span", "stat muted", `客群 练气${mix.qi}% 筑基${mix.foundation}% 金丹${mix.golden}%`),
   );
@@ -1837,6 +1912,8 @@ function renderRules() {
     "Lv.4 解锁拍卖；每月一次，出价成交含 10% 买家佣金。",
     "宗门委托每月刷新，按期交付得灵石与好感，逾期扣好感/声望。",
     "寄卖最多 3 件，7 天未售退回，成交抽佣 15%。",
+    "店铺管理 → 地图可迁店：云海渡需 Lv.3/筑基，赤砂城需 Lv.4/金丹。",
+    "迁店扣灵石并歇业一天；不同地区影响日租、税、风险、客流与预算。",
     "每天开门自动补货：按昨日各品类销量 + 2 进货，每种货至少 1 件（可在「进货」页关闭）。",
     "灵石不够时按比例少进，优先保证便宜货。",
     "也可以自己决定进什么：右栏「进货」页逐件加减，「按昨日需求」与「全补满」是两种快捷填法。",

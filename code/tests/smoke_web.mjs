@@ -5,7 +5,7 @@
  *
  * 覆盖：数据完整性、客流确定性、价格边界、预算生效、议价四分支、
  *      按昨日销量补货、店铺升级、货品解锁、时辰/排队/雇员、100 天经营、
- *      骚扰事件/修为威慑、拍卖/委托/寄卖、存档 v8 与 v1~v7 旧档迁移。
+ *      骚扰事件/修为威慑、拍卖/委托/寄卖、地区迁店、存档 v9 与 v1~v8 旧档迁移。
  */
 
 import { readFileSync } from "node:fs";
@@ -27,6 +27,7 @@ const sects = JSON.parse(readFileSync(path.join(DATA_ROOT, "sects.json"), "utf8"
 const eventTemplates = JSON.parse(readFileSync(path.join(DATA_ROOT, "events.json"), "utf8"));
 const auctionPool = JSON.parse(readFileSync(path.join(DATA_ROOT, "auctions.json"), "utf8"));
 const commissionTemplates = JSON.parse(readFileSync(path.join(DATA_ROOT, "commissions.json"), "utf8"));
+const regions = JSON.parse(readFileSync(path.join(DATA_ROOT, "regions.json"), "utf8"));
 const goodsList = Object.values(goodsJson);
 const goodsById = new Map(goodsList.map((goods) => [goods.id, goods]));
 
@@ -81,6 +82,11 @@ for (const template of commissionTemplates) {
   for (const goodsId of Object.keys(template.need ?? {})) {
     check(Boolean(goodsById.get(goodsId)), `${template.id} 委托货物 ${goodsId} 不存在`);
   }
+}
+check(regions.length === 3, `地区应为 3 个，实际 ${regions.length}`);
+for (const region of regions) {
+  check(region.unlock_shop_level >= 1 && region.unlock_realm_index >= 0, `${region.id} 解锁条件异常`);
+  check(region.rent >= 0 && region.tax_modifier > 0 && region.risk > 0, `${region.id} 地区修正异常`);
 }
 
 for (const recipe of recipes) {
@@ -983,6 +989,97 @@ check(v7 !== null, "v7 存档应能迁移到 v8");
 if (v7) {
   check(v7.auction.lots.length === 0 && v7.consignments.length === 0, "v7 存档默认没有市场内容");
   check(v7.commissions.available.length === 0, "v7 存档默认没有委托");
+}
+
+// 7.17 地区与迁店
+const regionState = Game.newGame(goodsList, shopLevels, 120);
+check(regionState.region.current === "region_luoxia", "开局应在落霞坊市");
+check(Game.regionInfo(regionState, regions).name === "落霞坊市", "地区信息应正确");
+check(Game.regionLockReason(regionState, regions[1]) !== "", "Lv.1 应锁云海渡");
+regionState.shopLevel = 3;
+regionState.realmIndex = 9;
+check(Game.regionLockReason(regionState, regions[1]) === "", "Lv.3/筑基应解锁云海渡");
+regionState.shopLevel = 4;
+regionState.realmIndex = 12;
+check(Game.regionLockReason(regionState, regions[2]) === "", "Lv.4/金丹应解锁赤砂城");
+
+const travelState = Game.newGame(goodsList, shopLevels, 121);
+travelState.shopLevel = 4;
+travelState.realmIndex = 12;
+travelState.money = 5000;
+const travel = Game.travelToRegion(travelState, "region_yunhai", regions, shopLevels);
+check(travel.ok && travelState.region.current === "region_yunhai", "应能迁到云海渡");
+check(travelState.money === 5000 - regions[1].travel_cost, "迁店应扣路费");
+check(travelState.timeLeft === 0, "迁店当天应歇业");
+check(travelState.region.unlocked.includes("region_yunhai"), "迁过的地区应记录为已解锁");
+check(Game.travelToRegion(travelState, "region_yunhai", regions, shopLevels).ok === false, "同地区不应再迁");
+const lowTravel = Game.newGame(goodsList, shopLevels, 122);
+lowTravel.money = 5000;
+check(!Game.travelToRegion(lowTravel, "region_yunhai", regions, shopLevels).ok, "等级不足不应能迁店");
+
+const baseQueue = Game.buildQueue(customers, 3, 321, 3, shopLevels);
+const regionQueue = Game.buildQueue(customers, 3, 321, 3, shopLevels, 0, {
+  customerModifier: 1,
+  budgetModifier: 1.25,
+});
+const baseBudgetSum = baseQueue.reduce((sum, guest) => sum + guest.budget, 0);
+const regionBudgetSum = regionQueue.reduce((sum, guest) => sum + guest.budget, 0);
+check(regionBudgetSum > baseBudgetSum, "地区预算修正应提高客群预算");
+
+const riskState = Game.newGame(goodsList, shopLevels, 123);
+riskState.shopLevel = 5;
+riskState.region.risk = 1;
+const lowRiskChance = Game.dailyEventChance(riskState);
+riskState.region.risk = 2;
+check(Game.dailyEventChance(riskState) > lowRiskChance, "高风地区应提高事件触发率");
+
+const taxWithRegion = (modifier) => {
+  const state = Game.newGame(goodsList, shopLevels, 124);
+  state.shopLevel = 1;
+  state.day = 30;
+  state.sect.nextTaxDay = 30;
+  state.money = 100000;
+  state.today.revenue = 10000;
+  state.region.taxModifier = modifier;
+  state.autoRestock = false;
+  return Game.endDay(state, goodsList, shopLevels, [], [], sects).tax;
+};
+check(taxWithRegion(2) === taxWithRegion(1) * 2, "地区税率修正应成比例影响税赋");
+
+const rentState = Game.newGame(goodsList, shopLevels, 125);
+rentState.region.rent = 30;
+rentState.money = 100;
+rentState.sect.nextTaxDay = 999;
+rentState.autoRestock = false;
+const rentReport = Game.endDay(rentState, goodsList, shopLevels);
+check(rentReport.rent === 30 && rentState.money === 70, "日租应在日结扣除");
+
+const regionSave = Game.newGame(goodsList, shopLevels, 126);
+regionSave.region = {
+  current: "region_yunhai",
+  unlocked: ["region_luoxia", "region_yunhai"],
+  rent: 30,
+  taxModifier: 1.15,
+  risk: 1.1,
+  customerModifier: 1.2,
+  budgetModifier: 1.25,
+};
+const restoredRegion = Game.deserialize(JSON.parse(JSON.stringify(Game.serialize(regionSave))), goodsList, shopLevels);
+check(restoredRegion !== null, "v9 地区存档往返失败");
+if (restoredRegion) {
+  check(restoredRegion.region.current === "region_yunhai", "v9 存档应保留地区");
+  check(restoredRegion.region.rent === 30, "v9 存档应保留日租");
+}
+
+const v8 = Game.deserialize(
+  { version: 8, state: { day: 10, money: 500, shopLevel: 2, inventory: { pill_huiling_1: 2 } } },
+  goodsList,
+  shopLevels,
+);
+check(v8 !== null, "v8 存档应能迁移到 v9");
+if (v8) {
+  check(v8.region.current === "region_luoxia", "v8 存档默认落霞坊市");
+  check(v8.region.rent === 0, "v8 存档默认无租金");
 }
 
 // 8. 一百天经营（含升级、时辰与等待）
