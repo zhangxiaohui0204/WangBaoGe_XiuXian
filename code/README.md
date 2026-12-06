@@ -1,7 +1,7 @@
 # 万宝阁 · M4-8 验证版
 
 Web 版（`code/web/`）：多件交易 + 店铺等级 + 九类 45 件货品 + 修为分层客群 + 行商易物 + 时辰接待/雇员 + 炼丹阁/炼器阁 + 宗门税赋/豁免/支持 + 骚扰事件/修为威慑 + 拍卖/委托/寄卖 + 三地区经营 + 手动突破 + Q 版立绘动效。
-Godot 版（`code/scripts/`）：G0 基础已落地（全表加载 / 全量状态 / 存档 v2 / UI 拆分），M1~M4 规则移植进行中，方案见 `docs/GODOT_PORT_PLAN.md`。
+Godot 版（`code/scripts/`）：G0 基础 + G1（预算 / 自动补货 / 店铺升级 / 货品阶梯）已落地，M2~M4 规则移植进行中，方案见 `docs/GODOT_PORT_PLAN.md`。
 
 ## 运行
 
@@ -50,6 +50,7 @@ Godot headless 自检（需 Godot 4.4，示例用便携版）：
 
 ```
 build\tools\godot\Godot_v4.4-stable_win64_console.exe --headless --path code res://tests/godot/test_scene.tscn
+build\tools\godot\Godot_v4.4-stable_win64_console.exe --headless --path code res://tests/godot/sim_100.tscn
 ```
 
 - 规则常数与 GDScript 版对齐，数据表共用 `code/data/*.json`（服务端把 `/data/` 映射过去，不复制）

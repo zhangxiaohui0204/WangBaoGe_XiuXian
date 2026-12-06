@@ -16,6 +16,10 @@ func _ready() -> void:
     _test_save_roundtrip()
     _test_v1_migration()
     _test_market_deterministic()
+    _test_auto_restock()
+    _test_upgrade()
+    _test_queue_levels()
+    _test_restock_quote()
 
     if failures == 0:
         print("GODOT TESTS PASS (%d checks)" % passed)
@@ -152,3 +156,68 @@ func _test_market_deterministic() -> void:
     var second := Economy.market_price("pill_huiling_1", 10, 777)
     _check(first == second, "同一天同种子的市价应一致")
     _check(first >= 1, "市价应至少为 1")
+
+
+func _test_auto_restock() -> void:
+    GameState.new_game(60001)
+    GameState.money = 10000
+    GameState.inventory["pill_huiling_1"] = 0
+    GameState.today["byCategory"] = {"pill": 2}
+    var report := GameState.end_day()
+    var spent := int(report.get("restock", 0))
+    _check(spent > 0, "日结应按昨日销量自动补货")
+    _check(GameState.stock_of("pill_huiling_1") > 0, "补货后丹药应有库存")
+    _check(GameState.money < 10000, "补货应扣灵石")
+    _check(int(GameState.last_sales.get("pill", 0)) == 2, "昨日销量应记录丹药 2 件")
+
+
+func _test_upgrade() -> void:
+    GameState.new_game(61001)
+    GameState.money = 5000
+    GameState.cultivation = 200
+    var result := Economy.upgrade_shop(GameState, Data.goods.values(), Data.shop_levels)
+    _check(bool(result.get("ok", false)), "灵石与修为足够时应能升级")
+    _check(GameState.shop_level == 2, "升级后铺子应为 Lv.2")
+    _check(GameState.cap_for() == 5, "Lv.2 库存上限应为 5")
+    _check(GameState.money <= 4200, "升级应扣 800 灵石")
+
+
+func _find_customer(customer_id: String) -> Dictionary:
+    for customer in Data.customers:
+        if customer is Dictionary and String(customer.get("id", "")) == customer_id:
+            return customer
+    return {}
+
+
+func _test_queue_levels() -> void:
+    var golden := _find_customer("cust_golden_01")
+    _check(not golden.is_empty(), "应能找到金丹顾客模板")
+    _check(CustomerAI.weight_at(golden, 1) == 0.0, "Lv.1 不应出现金丹客")
+    _check(CustomerAI.weight_at(golden, 5) > 0.0, "Lv.5 应出现金丹客")
+
+    var queue_lv1 := CustomerAI.build_queue(3, 90001, 1, Data.shop_levels)
+    _check(queue_lv1.size() >= 3, "Lv.1 每天至少 3 位客人，实际 %d" % queue_lv1.size())
+    var only_qi := true
+    for guest in queue_lv1:
+        if guest is Dictionary and String((guest as Dictionary).get("realm_tier", "qi")) != "qi":
+            only_qi = false
+    _check(only_qi, "Lv.1 客流应只有练气客")
+
+    var queue_lv5 := CustomerAI.build_queue(3, 90001, 5, Data.shop_levels)
+    _check(queue_lv5.size() >= 8, "Lv.5 每天至少 8 位客人，实际 %d" % queue_lv5.size())
+    var mix := CustomerAI.crowd_mix(Data.customers, 5)
+    var mix_total := int(mix.get("qi", 0)) + int(mix.get("foundation", 0)) + int(mix.get("golden", 0)) + int(mix.get("nascent", 0))
+    _check(mix_total >= 99 and mix_total <= 101, "客群占比应约等于 100，实际 %d" % mix_total)
+
+
+func _test_restock_quote() -> void:
+    GameState.new_game(62001)
+    GameState.money = 50
+    for goods_id in Data.goods_ids():
+        var key := String(goods_id)
+        if Economy.is_unlocked(Data.get_goods(key), 1):
+            GameState.inventory[key] = 0
+    var quote := Economy.restock_quote(GameState, Data.goods.values(), Data.shop_levels)
+    _check(int(quote.get("cost", -1)) <= 50, "预算不足时报价不应超过现金")
+    _check(int(quote.get("fullCost", 0)) > 0, "全补满应有成本")
+    _check(not bool(quote.get("affordable", true)), "50 灵石不应能全补满")

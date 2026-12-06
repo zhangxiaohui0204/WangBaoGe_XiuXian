@@ -278,12 +278,20 @@ func end_day() -> Dictionary:
         "level": shop_level,
     }
 
+    last_sales = {}
+    if today.get("byCategory") is Dictionary:
+        last_sales = (today["byCategory"] as Dictionary).duplicate()
+
     totals["days"] = int(totals.get("days", 0)) + 1
     day += 1
     month = int(floor(float(day - 1) / 30.0)) + 1
     today = _default_today()
     queue = []
     time_left = time_slots_for()
+
+    if auto_restock:
+        report["restock"] = Economy.restock(self, Data.goods.values(), Data.shop_levels)
+
     EventBus.day_ended.emit(report)
     return report
 

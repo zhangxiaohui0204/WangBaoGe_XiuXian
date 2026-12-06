@@ -54,6 +54,7 @@ func _build_ui() -> void:
 
     top_bar = TopBar.new()
     top_bar.rules_pressed.connect(_on_rules)
+    top_bar.upgrade_pressed.connect(_on_upgrade_shop)
     root.add_child(top_bar)
 
     var body := HBoxContainer.new()
@@ -97,18 +98,14 @@ func _start_new_game(load_save: bool) -> void:
         GameState.new_game()
         dialogue_text = "九洲坊市，落霞街尾。\n万宝阁的门板吱呀一声推开，祖传天机算盘挂在柜台上。\n\n点下方「下一位客人」开张。"
 
-    goods_order = []
-    for goods_id in Data.goods_ids():
-        var key := String(goods_id)
-        var item: Dictionary = Data.get_goods(key)
-        if Economy.is_unlocked(item, GameState.shop_level):
-            goods_order.append(key)
-    shelf_panel.setup(goods_order)
+    _rebuild_goods_order()
 
     if load_save and not GameState.queue.is_empty():
         queue = GameState.queue.duplicate(true)
     else:
-        queue = CustomerAI.build_queue(GameState.day, GameState.seed_value)
+        queue = CustomerAI.build_queue(
+            GameState.day, GameState.seed_value, GameState.shop_level, Data.shop_levels,
+        )
     current = {}
     offered_id = ""
     offered_price = 0
@@ -284,7 +281,10 @@ func _on_close_shop() -> void:
 
     var report := GameState.end_day()
     SaveManager.save_game(GameState.to_dict())
-    queue = CustomerAI.build_queue(GameState.day, GameState.seed_value)
+    _rebuild_goods_order()
+    queue = CustomerAI.build_queue(
+        GameState.day, GameState.seed_value, GameState.shop_level, Data.shop_levels,
+    )
     dialogue_text = _report_text(report)
     _toast("日结完成，已自动存档。")
     _refresh_all()
@@ -307,7 +307,31 @@ func _on_load() -> void:
 
 
 func _on_rules() -> void:
-    _toast("流程：下一位客人 → 挑货上柜 → 报价 / 接受还价 → 成交；结账收店自动存档。")
+    _toast("流程：下一位客人 → 挑货上柜 → 报价 / 接受还价 → 成交；结账收店自动补货并存档。升级需灵石与修为。")
+
+
+func _on_upgrade_shop() -> void:
+    var result := Economy.upgrade_shop(GameState, Data.goods.values(), Data.shop_levels)
+    if bool(result.get("ok", false)):
+        var level_info: Dictionary = result.get("level", {})
+        _rebuild_goods_order()
+        dialogue_text = "铺子升到 Lv.%d %s。\n自动补货花了 %d 灵石。" % [
+            GameState.shop_level, String(level_info.get("name", "")), int(result.get("spent", 0)),
+        ]
+        _toast("升级成功：Lv.%d" % GameState.shop_level)
+    else:
+        _toast("升级失败：" + String(result.get("reason", "")))
+    _refresh_all()
+
+
+func _rebuild_goods_order() -> void:
+    goods_order = []
+    for goods_id in Data.goods_ids():
+        var key := String(goods_id)
+        var item: Dictionary = Data.get_goods(key)
+        if Economy.is_unlocked(item, GameState.shop_level):
+            goods_order.append(key)
+    shelf_panel.setup(goods_order)
 
 
 # ────────────────────────── 刷新 ──────────────────────────
@@ -343,15 +367,17 @@ func _shop_state_text() -> String:
 
 
 func _report_text(report: Dictionary) -> String:
-    return "【第 %d 天 日结】\n营业额 %d  ·  成本 %d  ·  净利 %d\n成交 %d 单  ·  走掉 %d 人\n打坐悟道 +%d 修为\n\n天亮了，第 %d 天开门。" % [
+    return "【第 %d 天 日结】\n营业额 %d  ·  成本 %d  ·  净利 %d  ·  补货 %d\n成交 %d 单  ·  走掉 %d 人\n打坐悟道 +%d 修为\n\n天亮了，第 %d 天开门，铺子 Lv.%d。" % [
         int(report.get("day", 0)),
         int(report.get("revenue", 0)),
         int(report.get("cost", 0)),
         int(report.get("profit", 0)),
+        int(report.get("restock", 0)),
         int(report.get("deals", 0)),
         int(report.get("walked", 0)),
         int(report.get("meditate", 0)),
         GameState.day,
+        GameState.shop_level,
     ]
 
 

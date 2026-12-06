@@ -3,6 +3,7 @@ extends PanelContainer
 ## 顶栏：日期 / 灵潮 / 灵石 / 修为 / 声望。只读 GameState，不参与规则计算。
 
 signal rules_pressed
+signal upgrade_pressed
 
 var lbl_day: Label
 var lbl_tide: Label
@@ -10,12 +11,13 @@ var lbl_money: Label
 var lbl_cultivation: Label
 var lbl_reputation: Label
 var btn_rules: Button
+var btn_upgrade: Button
 
 
 func _init() -> void:
     add_theme_stylebox_override("panel", UITheme.panel_style(UITheme.C_PANEL, UITheme.C_LINE))
     var row := HBoxContainer.new()
-    row.add_theme_constant_override("separation", 18)
+    row.add_theme_constant_override("separation", 12)
     add_child(row)
 
     lbl_day = UITheme.label("第 1 天 · 待开场", 18, UITheme.C_TEXT)
@@ -32,6 +34,10 @@ func _init() -> void:
     row.add_child(lbl_money)
     row.add_child(lbl_cultivation)
     row.add_child(lbl_reputation)
+
+    btn_upgrade = UITheme.button("升级铺子", UITheme.C_PANEL_2)
+    btn_upgrade.pressed.connect(func(): upgrade_pressed.emit())
+    row.add_child(btn_upgrade)
 
     btn_rules = UITheme.button("规则", UITheme.C_PANEL_2)
     btn_rules.custom_minimum_size = Vector2(64, 40)
@@ -51,6 +57,23 @@ func refresh(shop_state_text: String) -> void:
         GameState.cultivation, GameState.next_realm_need(), GameState.realm_name(),
     ]
     lbl_reputation.text = "声望 %d" % GameState.reputation
+    _refresh_upgrade()
+
+
+func _refresh_upgrade() -> void:
+    var next := GameState.next_level_info()
+    if next.is_empty():
+        btn_upgrade.text = "已是最高等级"
+        btn_upgrade.disabled = true
+        return
+    var ready: bool = int(GameState.cultivation) >= int(next.get("cultivation", 0)) and int(GameState.money) >= int(next.get("cost", 0))
+    if ready:
+        btn_upgrade.text = "升级到 Lv.%d（%d）" % [int(next.get("level", 0)), int(next.get("cost", 0))]
+    else:
+        btn_upgrade.text = "升级需 %d 灵石 / 修为 %d" % [
+            int(next.get("cost", 0)), int(next.get("cultivation", 0)),
+        ]
+    btn_upgrade.disabled = not ready
 
 
 func _tide_text(day: int) -> String:
