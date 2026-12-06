@@ -4,7 +4,7 @@
  *   node code/tests/smoke_web.mjs
  *
  * 覆盖：数据完整性、客流确定性、价格边界、预算生效、议价四分支、
- *      每日补货、店铺升级、货品解锁、100 天经营、存档 v2 与 v1 迁移。
+ *      按昨日销量补货、店铺升级、货品解锁、100 天经营、存档 v3 与旧档迁移。
  */
 
 import { readFileSync } from "node:fs";
@@ -105,8 +105,25 @@ fresh.money = 100000;
 fresh.inventory.pill_huiling_1 = 0;
 const spent = Game.restock(fresh, goodsList, shopLevels);
 check(spent > 0, "补货应花钱");
-check(Game.stockOf(fresh, "pill_huiling_1") === Game.capFor(fresh, shopLevels), "补货应补到上限");
+check(Game.stockOf(fresh, "pill_huiling_1") === 2, "无昨日销量时自动补货应补到 2 件");
+check(Game.stockOf(fresh, "pill_huiling_1") < Game.capFor(fresh, shopLevels), "自动补货不应直接补到上限");
 check(Game.stockOf(fresh, "pill_taiyi_1") === 0, "锁定货品不应被补货");
+
+// 自动补货按品类昨日销量 + 2，摊到该品类已解锁货品
+const demand = Game.newGame(goodsList, shopLevels, 55);
+demand.shopLevel = 5;
+demand.money = 1e9;
+for (const goods of goodsList) demand.inventory[goods.id] = 0;
+demand.lastSales = { pill: 10 };
+const demandPlan = Game.planAutoRestock(demand, goodsList, shopLevels);
+let pillTarget = 0;
+for (const [goodsId, count] of Object.entries(demandPlan.plan)) {
+  if (goodsById.get(goodsId).category === "pill") pillTarget += count;
+}
+check(pillTarget === 12, `昨日卖 10 件丹药时目标应为 12 件，实际 ${pillTarget}`);
+const demandSpent = Game.restock(demand, goodsList, shopLevels);
+check(demandSpent === demandPlan.spent, `按昨日需求的计划花费应与实际一致（${demandPlan.spent} / ${demandSpent}）`);
+check(demand.money >= 0, "按昨日需求补货后灵石不得为负");
 
 const broke = Game.newGame(goodsList, shopLevels, 43);
 broke.money = 0;
@@ -357,11 +374,21 @@ check(state.shopLevel >= 2, `100 天后铺子应至少升到 2 级，实际 ${st
 check(state.today.revenue === 0 && state.today.deals === 0, "日结后今日统计未清零");
 
 const capNow = Game.capFor(state, shopLevels);
+let totalStock = 0;
 for (const goods of goodsList) {
   const stock = Game.stockOf(state, goods.id);
   check(stock >= 0, `${goods.id} 库存为负`);
   check(stock <= capNow, `${goods.id} 库存超过上限：${stock} > ${capNow}`);
+  totalStock += stock;
 }
+
+// 自动补货按昨日销量走之后，库存不应长期贴着上限，备货支出也不应远高于售出成本
+const stockCeiling = capNow * Game.unlockedGoods(state, goodsList).length;
+check(totalStock <= stockCeiling * 0.6, `库存积压过多：${totalStock} / 上限 ${stockCeiling}`);
+check(
+  state.totals.restock <= state.totals.cost * 1.2,
+  `备货支出应贴近售出成本：备货 ${state.totals.restock} / 成本 ${state.totals.cost}`,
+);
 
 // 8.5 策略对比：按市价报价 vs 每件加价 5%
 function simulateStrategy(days, markup) {
@@ -475,6 +502,9 @@ console.log(
 );
 console.log(`样例市价：${sample.name} 第 1 天 = ${Game.marketPrice(sample, 1, 777)} 灵石`);
 console.log(`库存上限变化：${Array.from(new Set(capHistory)).join(" -> ")}`);
+console.log(
+  `库存压力：${totalStock} / 上限 ${stockCeiling} · 备货/成本 ${(state.totals.restock / state.totals.cost).toFixed(2)}`,
+);
 console.log(`升级节奏：${levelLog.length > 0 ? levelLog.join(" · ") : "100 天内未升级"}`);
 
 if (failures.length > 0) {

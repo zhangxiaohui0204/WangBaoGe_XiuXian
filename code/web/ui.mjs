@@ -455,9 +455,16 @@ function changePlan(goodsId, delta) {
 }
 
 function fillPlan() {
-  // 复用逻辑层的补货计划，保证「全补满」与「自动补货」行为一致
+  // 全补满：补到当前等级库存上限，成本最高
   restockPlan = Game.planRestock(state, goodsList, shopLevels).plan;
-  hintText = "已按现有灵石填满计划，确认前还能改。";
+  hintText = "已按库存上限填满计划，确认前还能改。";
+  render();
+}
+
+function fillPlanByDemand() {
+  // 与每日自动补货同一套规则：昨日各品类销量 + 2，每种至少 1 件
+  restockPlan = Game.planAutoRestock(state, goodsList, shopLevels).plan;
+  hintText = "已按昨日各品类销量 + 2 填好计划，确认前还能改。";
   render();
 }
 
@@ -1011,11 +1018,12 @@ function renderRestock() {
   dom.restockFoot.replaceChildren();
   dom.restockFoot.append(el("span", "stat", `计划 ${planCost} / 现有 ${state.money}`));
 
+  const demandButton = miniButton("按昨日需求", "", fillPlanByDemand);
   const allButton = miniButton("全补满", "", fillPlan);
   const clearButton = miniButton("清空", "", () => { restockPlan = {}; render(); });
   const confirmButton = mkButton("确认进货", "gold", confirmRestock);
   confirmButton.disabled = planCost <= 0 || planCost > state.money;
-  dom.restockFoot.append(allButton, clearButton, confirmButton);
+  dom.restockFoot.append(demandButton, allButton, clearButton, confirmButton);
 }
 
 function renderActions() {
@@ -1085,9 +1093,9 @@ function renderRules() {
 
   const list = el("ol");
   [
-    "每天开门自动补货，补到当前等级的库存上限（可在「进货」页关闭）。",
-    "灵石不够时按比例少进，每种货都能补一点。",
-    "也可以自己决定进什么：右栏「进货」页逐件加减，确认后扣款。",
+    "每天开门自动补货：按昨日各品类销量 + 2 进货，每种货至少 1 件（可在「进货」页关闭）。",
+    "灵石不够时按比例少进，优先保证便宜货。",
+    "也可以自己决定进什么：右栏「进货」页逐件加减，「按昨日需求」与「全补满」是两种快捷填法。",
     "库存上限随店铺等级提高：3 / 5 / 8 / 12 / 16。",
     "一次可以卖多件：点货品加进篮子，最后报整单价。",
     "行商不定期上门，带的是来路不明的货——鉴真能辨赝品，辨不出赃物。",

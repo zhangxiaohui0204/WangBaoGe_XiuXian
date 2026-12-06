@@ -222,22 +222,23 @@ export function restockQuote(state, goodsList, shopLevels) {
 }
 
 /**
- * 统一补货计划：按比例分配，余钱从便宜的往上各补一件。
- * 自动补货与「全补满」按钮共用这一份，避免两套算法行为不一致。
+ * 在预算内把「缺口」落成计划：按比例分配，余钱从便宜的往上各补一件。
+ * 全补满与按昨日需求共用这一份分配逻辑，避免两套算法行为不一致。
  */
-export function planRestock(state, goodsList, shopLevels) {
-  const { needs, fullCost } = restockNeeds(state, goodsList, shopLevels);
+function allocatePlan(needs, money) {
   const plan = {};
+  let fullCost = 0;
+  for (const need of needs) fullCost += need.gap * need.cost;
 
   if (needs.length === 0) return { plan, spent: 0, fullCost: 0 };
 
-  if (state.money >= fullCost) {
+  if (money >= fullCost) {
     for (const need of needs) plan[need.id] = need.gap;
     return { plan, spent: fullCost, fullCost };
   }
 
-  const ratio = fullCost > 0 ? state.money / fullCost : 0;
-  let leftover = state.money;
+  const ratio = fullCost > 0 ? money / fullCost : 0;
+  let leftover = money;
 
   for (const need of needs) {
     const buy = Math.min(need.gap, Math.floor(need.gap * ratio));
@@ -261,7 +262,54 @@ export function planRestock(state, goodsList, shopLevels) {
     }
   }
 
-  return { plan, spent: state.money - leftover, fullCost };
+  return { plan, spent: money - leftover, fullCost };
+}
+
+/** 全补满：补到当前等级的库存上限。 */
+export function planRestock(state, goodsList, shopLevels) {
+  const { needs } = restockNeeds(state, goodsList, shopLevels);
+  return allocatePlan(needs, state.money);
+}
+
+/**
+ * 按昨日销量补货：每个品类目标 = 昨日该品类成交件数 + 2，再摊到该品类已解锁货品。
+ * 每种货至少 1 件，避免新品永远没有机会试销；预算不足时沿用同一套比例分配。
+ */
+export function planAutoRestock(state, goodsList, shopLevels) {
+  const cap = capFor(state, shopLevels);
+  const lastSales = state.lastSales ?? {};
+  const groups = new Map();
+
+  for (const goods of goodsList) {
+    if (!isUnlocked(goods, state.shopLevel)) continue;
+    const category = goods.category ?? "other";
+    if (!groups.has(category)) groups.set(category, []);
+    groups.get(category).push(goods);
+  }
+
+  const needs = [];
+  for (const [category, items] of groups) {
+    const sold = Math.max(0, Math.floor(Number(lastSales[category] ?? 0)));
+    const targetTotal = Math.min(items.length * cap, Math.max(items.length, sold + 2));
+    const base = Math.floor(targetTotal / items.length);
+    const extra = targetTotal % items.length;
+    // 余数给便宜货，和预算不足时的分配顺序保持一致
+    const ordered = items.slice().sort((a, b) => {
+      const diff = Number(a.cost ?? 0) - Number(b.cost ?? 0);
+      return diff !== 0 ? diff : String(a.id).localeCompare(String(b.id));
+    });
+
+    ordered.forEach((goods, index) => {
+      const target = Math.min(cap, base + (index < extra ? 1 : 0));
+      const have = Math.min(stockOf(state, goods.id), cap);
+      const gap = target - have;
+      if (gap > 0) {
+        needs.push({ id: goods.id, gap, cost: Math.max(0, Number(goods.cost ?? 0)) });
+      }
+    });
+  }
+
+  return allocatePlan(needs, state.money);
 }
 
 export function restock(state, goodsList, shopLevels) {
@@ -270,7 +318,7 @@ export function restock(state, goodsList, shopLevels) {
     if (stockOf(state, goods.id) > cap) state.inventory[goods.id] = cap;
   }
 
-  const { plan } = planRestock(state, goodsList, shopLevels);
+  const { plan } = planAutoRestock(state, goodsList, shopLevels);
   let spent = 0;
 
   for (const [goodsId, count] of Object.entries(plan)) {
