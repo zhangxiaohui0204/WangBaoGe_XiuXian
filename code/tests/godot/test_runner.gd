@@ -22,7 +22,11 @@ func _ready() -> void:
     _test_restock_quote()
     _test_basket_trade()
     _test_basket_settle()
+    _test_manual_restock()
+    _test_peddler_trade()
+    _test_exposure()
     _test_ui_basket()
+    _test_ui_peddler()
 
     if failures == 0:
         print("GODOT TESTS PASS (%d checks)" % passed)
@@ -267,6 +271,86 @@ func _test_basket_settle() -> void:
     _check(int(GameState.today.get("deals", 0)) == 2, "整单应按件数记 2 单")
 
 
+func _test_manual_restock() -> void:
+    GameState.new_game(80001)
+    GameState.money = 10000
+    GameState.inventory["pill_huiling_1"] = 0
+    var plan := {"pill_huiling_1": 2}
+    var spent := Economy.restock_manual(GameState, plan, Data.goods.values(), Data.shop_levels)
+    _check(GameState.stock_of("pill_huiling_1") == 2, "手动进货后库存应为 2")
+    _check(spent == 2 * int(Data.get_goods("pill_huiling_1").get("cost", 0)), "进货花费应按单价计算")
+    _check(GameState.money == 10000 - spent, "进货应扣灵石")
+
+    GameState.inventory["pill_huiling_1"] = GameState.cap_for() - 1
+    var capped := Economy.restock_manual(
+        GameState, {"pill_huiling_1": 99}, Data.goods.values(), Data.shop_levels,
+    )
+    _check(GameState.stock_of("pill_huiling_1") == GameState.cap_for(), "手动进货不应超过库存上限")
+    _check(capped > 0, "补最后 1 件也应花钱")
+
+
+func _test_peddler_trade() -> void:
+    GameState.new_game(81001)
+    GameState.money = 1000
+    GameState.inventory["pill_huiling_1"] = 0
+    var peddler := {
+        "name": "测试行商",
+        "uid": "1-peddler",
+        "barter": true,
+        "items": [
+            {"goodsId": "pill_huiling_1", "price": 10, "authenticity": "fake", "haggleTried": false},
+        ],
+    }
+    var bought := Peddler.buy(GameState, peddler, 0)
+    _check(bool(bought.get("ok", false)), "行商买货应成功")
+    _check(GameState.money == 990, "买货应扣 10 灵石")
+    _check(GameState.stock_of("pill_huiling_1") == 1, "买到的货应进库存")
+    _check(int(GameState.suspect.get("pill_huiling_1", 0)) == 1, "买到赝品应记一次嫌疑")
+    _check((peddler.get("items", []) as Array).is_empty(), "买走后行商货应减少")
+
+    GameState.new_game(81002)
+    var haggle_peddler := {
+        "name": "测试行商",
+        "uid": "2-peddler",
+        "items": [
+            {"goodsId": "pill_huiling_1", "price": 100, "authenticity": "genuine", "haggleTried": false},
+        ],
+    }
+    var haggle_result := Peddler.haggle(GameState, haggle_peddler, 0)
+    _check(bool(haggle_result.get("ok", false)) or bool(haggle_result.get("refused", false)), "砍价应给出成功或拒绝")
+    var second := Peddler.haggle(GameState, haggle_peddler, 0)
+    _check(not bool(second.get("ok", false)), "同一件货只能砍一次")
+
+    GameState.new_game(81003)
+    GameState.inventory["pill_huiling_1"] = 2
+    var barter_peddler := {
+        "name": "测试行商",
+        "uid": "3-peddler",
+        "items": [
+            {"goodsId": "talisman_ningshen_1", "price": 1, "authenticity": "genuine", "haggleTried": false},
+        ],
+    }
+    var barter := Peddler.apply_barter(
+        GameState, barter_peddler, 0, "pill_huiling_1", Data.goods.values(),
+    )
+    _check(bool(barter.get("ok", false)), "以物易物应成功")
+    _check(GameState.stock_of("pill_huiling_1") == 1, "换货应扣自己一件")
+    _check(GameState.stock_of("talisman_ningshen_1") == 4, "换货应得对方一件")
+
+
+func _test_exposure() -> void:
+    GameState.new_game(82001)
+    GameState.suspect["pill_huiling_1"] = 1
+    var exposed := false
+    for i in 50:
+        var result := GameState.exposure_check("pill_huiling_1")
+        if bool(result.get("exposed", false)):
+            exposed = true
+            break
+    _check(exposed, "赝品多次报价应至少被识破一次")
+    _check(GameState.reputation < 10, "识破赝品应扣声望")
+
+
 func _test_ui_basket() -> void:
     var scene = load("res://scenes/main.tscn")
     var main = scene.instantiate()
@@ -290,4 +374,26 @@ func _test_ui_basket() -> void:
 
     main._on_customer_leave()
     _check(main.current.is_empty(), "送客后柜台应清空")
+    main.queue_free()
+
+
+func _test_ui_peddler() -> void:
+    var scene = load("res://scenes/main.tscn")
+    var main = scene.instantiate()
+    add_child(main)
+    GameState.money = 1000
+    GameState.inventory["pill_huiling_1"] = 0
+    main.peddler = {
+        "name": "测试行商",
+        "uid": "ui-peddler",
+        "barter": true,
+        "items": [
+            {"goodsId": "pill_huiling_1", "price": 1, "authenticity": "genuine", "haggleTried": false},
+        ],
+    }
+    main._on_call_peddler()
+    _check(String(main.phase) == "peddler", "接待行商后应进入行商阶段")
+    main._on_peddler_buy(0)
+    _check(GameState.stock_of("pill_huiling_1") == 1, "UI 买货应进库存")
+    _check(main.peddler.is_empty(), "买走最后一件后行商应离开")
     main.queue_free()

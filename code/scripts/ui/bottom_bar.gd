@@ -3,6 +3,7 @@ extends PanelContainer
 ## 底栏操作区：下一位 / 调价 / 报价 / 接受还价 / 送客 / 收店 / 存读档。
 
 signal next_pressed
+signal peddler_pressed
 signal price_step(ratio: float)
 signal market_pressed
 signal quote_pressed
@@ -14,6 +15,7 @@ signal save_pressed
 signal load_pressed
 
 var btn_next: Button
+var btn_peddler: Button
 var btn_minus: Button
 var btn_plus: Button
 var btn_market: Button
@@ -36,6 +38,10 @@ func _init() -> void:
     btn_next = UITheme.button("下一位客人", UITheme.C_JADE)
     btn_next.pressed.connect(func(): next_pressed.emit())
     row.add_child(btn_next)
+
+    btn_peddler = UITheme.button("接待行商", UITheme.C_PANEL_2)
+    btn_peddler.pressed.connect(func(): peddler_pressed.emit())
+    row.add_child(btn_peddler)
 
     btn_minus = UITheme.button("-5%", UITheme.C_PANEL_2)
     btn_minus.pressed.connect(func(): price_step.emit(-0.05))
@@ -87,8 +93,9 @@ func _init() -> void:
     row.add_child(btn_load)
 
 
-func set_state(has_customer: bool, has_offer: bool, phase: String, can_next: bool, can_close: bool, has_save: bool) -> void:
+func set_state(has_customer: bool, has_offer: bool, phase: String, can_next: bool, can_close: bool, has_save: bool, peddler_available: bool = false) -> void:
     btn_next.disabled = has_customer or not can_next
+    btn_peddler.disabled = has_customer or not peddler_available
     btn_leave.disabled = not has_customer
     btn_minus.disabled = not has_offer
     btn_plus.disabled = not has_offer

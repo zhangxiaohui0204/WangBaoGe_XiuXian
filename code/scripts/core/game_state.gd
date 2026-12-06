@@ -27,6 +27,7 @@ var commissions: Dictionary = {}
 var region: Dictionary = {}
 var auto_restock := true
 var suspect: Dictionary = {}
+var suspect_checks := 0
 var stolen_heat := 0
 var last_sales: Dictionary = {}
 
@@ -98,6 +99,7 @@ func _apply_defaults(new_seed: int) -> void:
     region = _default_region()
     auto_restock = true
     suspect = {}
+    suspect_checks = 0
     stolen_heat = 0
     last_sales = {}
     time_left = time_slots_for()
@@ -285,6 +287,21 @@ func record_walkaway() -> void:
     add_reputation(-1)
 
 
+## 卖赝品被当场识破：返回是否识破（会扣声望、消耗一次嫌疑）
+func exposure_check(goods_id: String) -> Dictionary:
+    var count := int(suspect.get(goods_id, 0))
+    if count <= 0:
+        return {"exposed": false, "left": 0}
+    suspect_checks += 1
+    var rng := Rules.rng_for("suspect|%d|%d|%s" % [suspect_checks, seed_value, goods_id])
+    var exposed := rng.randf() < float(Rules.RULES["fakeExposeChance"])
+    if exposed:
+        suspect[goods_id] = max(0, count - 1)
+        add_reputation(-8)
+        return {"exposed": true, "left": count - 1}
+    return {"exposed": false, "left": count}
+
+
 # ────────────────────────── 日结（G0：保留 M0 行为）──────────────────────────
 
 func end_day() -> Dictionary:
@@ -301,6 +318,17 @@ func end_day() -> Dictionary:
         "meditate": int(Rules.RULES["meditateGain"]),
         "level": shop_level,
     }
+
+    if stolen_heat > 0:
+        var stolen_rng := Rules.rng_for("stolen|%d|%d" % [day, seed_value])
+        if stolen_rng.randf() < float(Rules.RULES["stolenInvestigateChance"]):
+            var penalty := 200 + int(round(stolen_rng.randf() * 300.0))
+            money = max(0, money - penalty)
+            add_reputation(-8)
+            stolen_heat = 0
+            report["stolenPenalty"] = penalty
+        else:
+            stolen_heat = max(0, stolen_heat - 1)
 
     last_sales = {}
     if today.get("byCategory") is Dictionary:
@@ -348,6 +376,7 @@ func to_dict() -> Dictionary:
         "region": region.duplicate(true),
         "auto_restock": auto_restock,
         "suspect": suspect.duplicate(true),
+        "suspect_checks": suspect_checks,
         "stolen_heat": stolen_heat,
         "last_sales": last_sales.duplicate(true),
     }
@@ -374,6 +403,7 @@ func from_payload(payload: Dictionary) -> bool:
     cultivation = max(0, _to_int(raw_dict.get("cultivation", 0), 0))
     realm_index = Rules.clamp_realm_index(_to_int(raw_dict.get("realm_index", 0), 0))
     auto_restock = bool(raw_dict.get("auto_restock", true))
+    suspect_checks = max(0, _to_int(raw_dict.get("suspect_checks", 0), 0))
     stolen_heat = max(0, _to_int(raw_dict.get("stolen_heat", 0), 0))
     craft_seq = max(0, _to_int(raw_dict.get("craft_seq", 0), 0))
 

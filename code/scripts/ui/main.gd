@@ -15,6 +15,8 @@ var goods_order: Array = []
 var queue: Array = []
 var current: Dictionary = {}
 var basket: Array = []
+var peddler: Dictionary = {}
+var appraised: Dictionary = {}
 var offered_price := 0
 var counter_price := 0
 var phase := "idle" # idle / serving / counter
@@ -68,14 +70,20 @@ func _build_ui() -> void:
 
     counter_panel = CounterPanel.new()
     counter_panel.remove_basket.connect(_on_remove_basket)
+    counter_panel.peddler_buy.connect(_on_peddler_buy)
+    counter_panel.peddler_haggle.connect(_on_peddler_haggle)
+    counter_panel.peddler_appraise.connect(_on_peddler_appraise)
+    counter_panel.barter_requested.connect(_on_barter)
     body.add_child(counter_panel)
 
     shelf_panel = ShelfPanel.new()
     shelf_panel.goods_pressed.connect(_on_goods_pressed)
+    shelf_panel.restock_confirmed.connect(_on_restock_confirmed)
     body.add_child(shelf_panel)
 
     bottom_bar = BottomBar.new()
     bottom_bar.next_pressed.connect(_on_next_customer)
+    bottom_bar.peddler_pressed.connect(_on_call_peddler)
     bottom_bar.price_step.connect(_on_price_step)
     bottom_bar.market_pressed.connect(_on_market_price)
     bottom_bar.quote_pressed.connect(_on_quote)
@@ -115,12 +123,17 @@ func _start_new_game(load_save: bool) -> void:
     counter_price = 0
     phase = "idle"
     hint_text = ""
+    appraised = {}
+    peddler = Peddler.roll(GameState, Data.peddlers, Data.goods.values(), Data.shop_levels)
     _refresh_all()
 
 
 # ────────────────────────── 营业流程 ──────────────────────────
 
 func _on_next_customer() -> void:
+    if phase == "peddler":
+        _toast("先送走行商，再招呼下一位。")
+        return
     if queue.is_empty():
         _toast("今天没人再上门了，结账收店吧。")
         return
@@ -143,7 +156,30 @@ func _on_next_customer() -> void:
     _refresh_all()
 
 
+func _on_call_peddler() -> void:
+    if peddler.is_empty():
+        _toast("今天没有行商上门。")
+        return
+    if not current.is_empty():
+        _toast("先接待完眼前的客人。")
+        return
+    current = {"kind": "peddler", "name": String(peddler.get("name", "行商"))}
+    phase = "peddler"
+    basket = []
+    offered_price = 0
+    counter_price = 0
+    appraised = {}
+    dialogue_text = "%s\n%s" % [
+        String(peddler.get("greet", "")), String(peddler.get("hint", "")),
+    ]
+    _toast("他是来卖货的。可以买、可以砍价，也可以拿自己的货换。")
+    _refresh_all()
+
+
 func _on_goods_pressed(goods_id: String) -> void:
+    if phase == "peddler":
+        _toast("先把行商送走，再挑货招呼客人。")
+        return
     if current.is_empty():
         _toast("先招呼客人，再挑货。")
         return
@@ -198,6 +234,79 @@ func _on_clear_basket() -> void:
     _refresh_all()
 
 
+func _on_peddler_buy(index: int) -> void:
+    var result := Peddler.buy(GameState, peddler, index)
+    if not bool(result.get("ok", false)):
+        _toast(String(result.get("reason", "买不了。")))
+        _refresh_all()
+        return
+    if String(result.get("authenticity", "genuine")) == "fake":
+        _toast("花了 %d 灵石——可这手感有点轻。" % int(result.get("price", 0)))
+    else:
+        _toast("成交，%d 灵石。" % int(result.get("price", 0)))
+    _after_peddler_action()
+
+
+func _on_peddler_haggle(index: int) -> void:
+    var result := Peddler.haggle(GameState, peddler, index)
+    if not bool(result.get("ok", false)):
+        if bool(result.get("refused", false)):
+            _toast("他摇头：这价我不亏死？")
+        else:
+            _toast(String(result.get("reason", "砍不下来。")))
+        _refresh_all()
+        return
+    _toast("砍到 %d 灵石成交。" % int(result.get("price", 0)))
+    _after_peddler_action()
+
+
+func _on_peddler_appraise(index: int) -> void:
+    var items: Array = peddler.get("items", [])
+    if index < 0 or index >= items.size():
+        return
+    appraised[index] = true
+    var item: Dictionary = items[index]
+    var authenticity := String(item.get("authenticity", "genuine"))
+    if authenticity == "fake":
+        _toast("算盘一响：这件的灵气是空的——赝品。")
+    elif authenticity == "stolen":
+        _toast("看不出问题，但来路……总觉得不对劲。")
+    else:
+        _toast("货是真的，成色也对得住这个价。")
+    _refresh_all()
+
+
+func _on_barter(goods_id: String) -> void:
+    var result := Peddler.apply_barter(GameState, peddler, 0, goods_id, Data.goods.values())
+    if not bool(result.get("ok", false)):
+        _toast(String(result.get("reason", "换不成。")))
+        _refresh_all()
+        return
+    var need_money := int(result.get("needMoney", 0))
+    if need_money > 0:
+        _toast("换了，另补 %d 灵石。" % need_money)
+    else:
+        _toast("换成了，谁也不吃亏。")
+    _after_peddler_action()
+
+
+func _after_peddler_action() -> void:
+    var items: Array = peddler.get("items", [])
+    if items.is_empty():
+        peddler = {}
+        current = {}
+        appraised = {}
+        phase = "idle"
+        dialogue_text = "他把空袖子一翻，拱手走了。"
+    _refresh_all()
+
+
+func _on_restock_confirmed(plan: Dictionary) -> void:
+    var spent := Economy.restock_manual(GameState, plan, Data.goods.values(), Data.shop_levels)
+    _toast("进货花了 %d 灵石。" % spent)
+    _refresh_all()
+
+
 func _on_price_step(ratio: float) -> void:
     if offered_price <= 0:
         return
@@ -222,6 +331,20 @@ func _on_market_price() -> void:
 func _on_quote() -> void:
     if current.is_empty() or basket.is_empty():
         return
+
+    for item in basket:
+        var exposure := GameState.exposure_check(String(item.get("id", "")))
+        if bool(exposure.get("exposed", false)):
+            var goods: Dictionary = Data.get_goods(String(item.get("id", "")))
+            dialogue_text = "「这%s……不对，是拿赝品糊弄我？」\n客人拂袖而去。（声望 -8）" % String(goods.get("name", "货"))
+            _toast("赝品被识破了，这一单黄了。")
+            current = {}
+            basket = []
+            offered_price = 0
+            counter_price = 0
+            phase = "idle"
+            _refresh_all()
+            return
 
     var result := Trade.evaluate_basket(current, basket, offered_price, GameState.reputation)
     var mood_text := String(MOOD_TEXT.get(String(result.get("mood", "")), ""))
@@ -310,6 +433,15 @@ func _settle_basket(price: int) -> void:
 func _on_customer_leave() -> void:
     if current.is_empty():
         return
+    if phase == "peddler":
+        peddler = {}
+        current = {}
+        appraised = {}
+        phase = "idle"
+        dialogue_text = "行商把袖子一收，转身走了。"
+        _toast("没做成这笔。")
+        _refresh_all()
+        return
     var who := String(current.get("name", "客人"))
     GameState.record_walkaway()
     EventBus.customer_left.emit(who, "neutral")
@@ -336,6 +468,8 @@ func _on_close_shop() -> void:
     queue = CustomerAI.build_queue(
         GameState.day, GameState.seed_value, GameState.shop_level, Data.shop_levels,
     )
+    appraised = {}
+    peddler = Peddler.roll(GameState, Data.peddlers, Data.goods.values(), Data.shop_levels)
     dialogue_text = _report_text(report)
     _toast("日结完成，已自动存档。")
     _refresh_all()
@@ -358,7 +492,7 @@ func _on_load() -> void:
 
 
 func _on_rules() -> void:
-    _toast("流程：下一位客人 → 选多件货进篮子 → 报整单价 / 接受还价 → 成交；结账收店自动补货并存档。升级需灵石与修为。")
+    _toast("流程：下一位客人 → 选多件货进篮子 → 报整单价 / 接受还价 → 成交；「进货」页可手动补货；行商可买 / 砍价 / 换货，赝品有被识破的风险。")
 
 
 func _on_upgrade_shop() -> void:
@@ -388,7 +522,7 @@ func _rebuild_goods_order() -> void:
 # ────────────────────────── 篮子辅助 ──────────────────────────
 
 func _basket_limit() -> int:
-    if current.is_empty():
+    if current.is_empty() or phase == "peddler":
         return 1
     return max(1, int(current.get("want_count", 1)))
 
@@ -421,8 +555,14 @@ func _basket_name_list() -> String:
 func _refresh_all() -> void:
     top_bar.refresh(_shop_state_text())
     queue_panel.refresh(queue)
-    counter_panel.refresh_customer(current)
-    counter_panel.refresh_basket(basket, _basket_limit())
+    if phase == "peddler":
+        counter_panel.show_peddler_guest(peddler)
+        counter_panel.refresh_peddler(peddler, appraised)
+        counter_panel.refresh_basket([], 1)
+    else:
+        counter_panel.refresh_customer(current)
+        counter_panel.refresh_peddler({}, {})
+        counter_panel.refresh_basket(basket, _basket_limit())
     counter_panel.set_dialogue(dialogue_text)
     counter_panel.set_hint(hint_text)
     shelf_panel.refresh(_basket_ids())
@@ -434,12 +574,15 @@ func _refresh_buttons() -> void:
     var has_offer := not basket.is_empty()
     var can_close := not has_customer and queue.is_empty()
     bottom_bar.set_state(
-        has_customer, has_offer, phase, not queue.is_empty(), can_close, SaveManager.has_save(),
+        has_customer, has_offer, phase, not queue.is_empty(), can_close,
+        SaveManager.has_save(), not peddler.is_empty(),
     )
     bottom_bar.set_price(offered_price, has_offer)
 
 
 func _shop_state_text() -> String:
+    if phase == "peddler":
+        return "接待行商"
     if phase == "counter":
         return "议价中"
     if not current.is_empty():
@@ -450,7 +593,7 @@ func _shop_state_text() -> String:
 
 
 func _report_text(report: Dictionary) -> String:
-    return "【第 %d 天 日结】\n营业额 %d  ·  成本 %d  ·  净利 %d  ·  补货 %d\n成交 %d 单  ·  走掉 %d 人\n打坐悟道 +%d 修为\n\n天亮了，第 %d 天开门，铺子 Lv.%d。" % [
+    var text := "【第 %d 天 日结】\n营业额 %d  ·  成本 %d  ·  净利 %d  ·  补货 %d\n成交 %d 单  ·  走掉 %d 人\n打坐悟道 +%d 修为\n" % [
         int(report.get("day", 0)),
         int(report.get("revenue", 0)),
         int(report.get("cost", 0)),
@@ -459,9 +602,11 @@ func _report_text(report: Dictionary) -> String:
         int(report.get("deals", 0)),
         int(report.get("walked", 0)),
         int(report.get("meditate", 0)),
-        GameState.day,
-        GameState.shop_level,
     ]
+    var stolen_penalty := int(report.get("stolenPenalty", 0))
+    if stolen_penalty > 0:
+        text += "赃物被查，罚 %d 灵石。\n" % stolen_penalty
+    return text + "\n天亮了，第 %d 天开门，铺子 Lv.%d。" % [GameState.day, GameState.shop_level]
 
 
 func _toast(text: String) -> void:
