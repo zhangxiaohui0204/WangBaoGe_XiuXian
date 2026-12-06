@@ -1,0 +1,62 @@
+[
+    {
+        "id": "comm_pill",
+        "title": "宗门急用丹药",
+        "need": { "pill_juqi_1": 3 },
+        "days": 7,
+        "reward": 600,
+        "favor": 8,
+        "penalty_favor": 4,
+        "penalty_rep": 2,
+        "min_shop_level": 2,
+        "weight": 4
+    },
+    {
+        "id": "comm_talisman",
+        "title": "外勤队求符",
+        "need": { "talisman_hushen_1": 2 },
+        "days": 7,
+        "reward": 500,
+        "favor": 6,
+        "penalty_favor": 4,
+        "penalty_rep": 2,
+        "min_shop_level": 2,
+        "weight": 3
+    },
+    {
+        "id": "comm_herb",
+        "title": "丹房收灵草",
+        "need": { "herb_zizhi_1": 1, "herb_lingzhi_1": 2 },
+        "days": 10,
+        "reward": 900,
+        "favor": 10,
+        "penalty_favor": 5,
+        "penalty_rep": 2,
+        "min_shop_level": 3,
+        "weight": 3
+    },
+    {
+        "id": "comm_forge",
+        "title": "器坊补矿材",
+        "need": { "material_xuantie_1": 4 },
+        "days": 7,
+        "reward": 700,
+        "favor": 8,
+        "penalty_favor": 4,
+        "penalty_rep": 2,
+        "min_shop_level": 3,
+        "weight": 3
+    },
+    {
+        "id": "comm_weapon",
+        "title": "剑修求名剑",
+        "need": { "weapon_cangfeng_1": 1 },
+        "days": 10,
+        "reward": 1800,
+        "favor": 12,
+        "penalty_favor": 6,
+        "penalty_rep": 3,
+        "min_shop_level": 4,
+        "weight": 2
+    }
+]

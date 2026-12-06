@@ -5,7 +5,7 @@
  *
  * 覆盖：数据完整性、客流确定性、价格边界、预算生效、议价四分支、
  *      按昨日销量补货、店铺升级、货品解锁、时辰/排队/雇员、100 天经营、
- *      骚扰事件/修为威慑、存档 v7 与 v1~v6 旧档迁移。
+ *      骚扰事件/修为威慑、拍卖/委托/寄卖、存档 v8 与 v1~v7 旧档迁移。
  */
 
 import { readFileSync } from "node:fs";
@@ -25,6 +25,8 @@ const buildings = JSON.parse(readFileSync(path.join(DATA_ROOT, "buildings.json")
 const recipes = JSON.parse(readFileSync(path.join(DATA_ROOT, "recipes.json"), "utf8"));
 const sects = JSON.parse(readFileSync(path.join(DATA_ROOT, "sects.json"), "utf8"));
 const eventTemplates = JSON.parse(readFileSync(path.join(DATA_ROOT, "events.json"), "utf8"));
+const auctionPool = JSON.parse(readFileSync(path.join(DATA_ROOT, "auctions.json"), "utf8"));
+const commissionTemplates = JSON.parse(readFileSync(path.join(DATA_ROOT, "commissions.json"), "utf8"));
 const goodsList = Object.values(goodsJson);
 const goodsById = new Map(goodsList.map((goods) => [goods.id, goods]));
 
@@ -68,6 +70,17 @@ for (const event of eventTemplates) {
   check(Boolean(event.type && event.title && event.desc), `${event.id} 事件字段缺失`);
   check(event.severity >= 1, `${event.id} 严重度异常`);
   check(event.min_shop_level >= 1, `${event.id} 等级门槛异常`);
+}
+check(auctionPool.length >= 6, `拍品池应至少 6 件，实际 ${auctionPool.length}`);
+for (const lot of auctionPool) {
+  check(Boolean(goodsById.get(lot.goodsId)), `${lot.id} 拍品货品不存在`);
+}
+check(commissionTemplates.length >= 4, `委托模板应至少 4 个，实际 ${commissionTemplates.length}`);
+for (const template of commissionTemplates) {
+  check(template.days > 0 && template.reward > 0, `${template.id} 委托天数/报酬异常`);
+  for (const goodsId of Object.keys(template.need ?? {})) {
+    check(Boolean(goodsById.get(goodsId)), `${template.id} 委托货物 ${goodsId} 不存在`);
+  }
 }
 
 for (const recipe of recipes) {
@@ -830,6 +843,147 @@ const v6 = Game.deserialize(
 );
 check(v6 !== null, "v6 存档应能迁移到 v7");
 if (v6) check(v6.events.pending.length === 0 && v6.events.history.length === 0, "v6 存档默认没有事件");
+
+// 7.16 拍卖 / 委托 / 寄卖
+const auctionState = Game.newGame(goodsList, shopLevels, 110);
+auctionState.shopLevel = 4;
+auctionState.day = 30;
+auctionState.auction.nextDay = 30;
+auctionState.money = 100000;
+const lots = Game.refreshAuctions(auctionState, auctionPool, goodsList, shopLevels);
+check(lots.length === 3, `Lv.4 应生成 3 件拍品，实际 ${lots.length}`);
+check(auctionState.auction.nextDay === 60, "下次拍卖应推到第 60 天");
+check(lots.every((lot) => goodsById.get(lot.goodsId)), "拍品货品应存在");
+
+const auctionRepeat = Game.newGame(goodsList, shopLevels, 110);
+auctionRepeat.shopLevel = 4;
+auctionRepeat.day = 30;
+auctionRepeat.auction.nextDay = 30;
+const lotsRepeat = Game.refreshAuctions(auctionRepeat, auctionPool, goodsList, shopLevels);
+check(
+  JSON.stringify(lots.map((lot) => lot.goodsId)) === JSON.stringify(lotsRepeat.map((lot) => lot.goodsId)),
+  "同种子拍卖应一致",
+);
+const lowLevelAuction = Game.newGame(goodsList, shopLevels, 111);
+lowLevelAuction.shopLevel = 3;
+check(Game.refreshAuctions(lowLevelAuction, auctionPool, goodsList, shopLevels).length === 0, "Lv.3 不应有拍卖");
+
+auctionState.auction.lots[0].rivalCap = 1;
+const stockBeforeAuction = Game.stockOf(auctionState, auctionState.auction.lots[0].goodsId);
+const moneyBeforeAuction = auctionState.money;
+const winBid = Game.auctionBid(auctionState, 0, goodsList, shopLevels);
+check(winBid.ok && winBid.won === true, "低对手上限应拍下");
+check(auctionState.money === moneyBeforeAuction - winBid.total, "拍下应扣含佣总价");
+check(winBid.total === Math.round(winBid.bid * 1.1), "成交价应含 10% 佣金");
+check(Game.stockOf(auctionState, auctionState.auction.lots[0].goodsId) === stockBeforeAuction + 1, "拍品应入库");
+check(!Game.auctionBid(auctionState, 0, goodsList, shopLevels).ok, "已结束拍品不应能再出价");
+
+auctionState.auction.lots[1].rivalCap = 999999;
+const moneyBeforeLoss = auctionState.money;
+for (let round = 0; round < 3; round += 1) Game.auctionBid(auctionState, 1, goodsList, shopLevels);
+check(auctionState.auction.lots[1].status === "lost", "三轮后对手应拍走");
+check(auctionState.money === moneyBeforeLoss, "输掉拍卖不应扣钱");
+
+const commissionState = Game.newGame(goodsList, shopLevels, 112);
+commissionState.shopLevel = 4;
+commissionState.day = 30;
+commissionState.commissions.nextDay = 30;
+commissionState.autoRestock = false;
+const offers = Game.refreshCommissions(commissionState, commissionTemplates, shopLevels);
+check(offers.length === 2, `应刷新 2 个委托，实际 ${offers.length}`);
+check(commissionState.commissions.nextDay === 60, "下次委托应推到第 60 天");
+
+const commissionOffer = offers[0];
+const accepted = Game.acceptCommission(commissionState, commissionOffer.uid);
+check(accepted.ok && commissionState.commissions.active.length === 1, "应能接下委托");
+for (const [goodsId, count] of Object.entries(commissionOffer.need)) {
+  commissionState.inventory[goodsId] = Number(count) + 2;
+}
+const moneyBeforeCommission = commissionState.money;
+const favorBeforeCommission = commissionState.sect.favor;
+const delivered = Game.deliverCommission(commissionState, commissionOffer.uid, goodsList, sects);
+check(delivered.ok && commissionState.commissions.active.length === 0, "应能交付委托");
+check(commissionState.money === moneyBeforeCommission + Number(commissionOffer.reward), "交付应得报酬");
+check(commissionState.sect.favor === favorBeforeCommission + Number(commissionOffer.favor), "交付应加好感");
+
+const secondOffer = commissionState.commissions.available[0];
+Game.acceptCommission(commissionState, secondOffer.uid);
+commissionState.commissions.active[0].daysLeft = 1;
+const favorBeforeFail = commissionState.sect.favor;
+const repBeforeFail = commissionState.reputation;
+const failReport = Game.endDay(commissionState, goodsList, shopLevels);
+check(failReport.commissions.length === 1, "逾期应报告委托失败");
+check(commissionState.commissions.active.length === 0, "逾期委托应移除");
+check(commissionState.sect.favor < favorBeforeFail, "逾期应扣宗门好感");
+check(commissionState.reputation < repBeforeFail, "逾期应扣声望");
+
+const consignState = Game.newGame(goodsList, shopLevels, 113);
+consignState.shopLevel = 4;
+consignState.autoRestock = false;
+consignState.sect.nextTaxDay = 999;
+const consignGoods = "pill_huiling_1";
+const stockBeforeConsign = Game.stockOf(consignState, consignGoods);
+const listed = Game.listConsignment(consignState, consignGoods, 0.9, goodsList);
+check(listed.ok && consignState.consignments.length === 1, "应能寄卖");
+check(Game.stockOf(consignState, consignGoods) === stockBeforeConsign - 1, "寄卖应暂时移出库存");
+const withdrawn = Game.withdrawConsignment(consignState, listed.consignment.uid, goodsList, shopLevels);
+check(withdrawn.ok && consignState.consignments.length === 0, "应能撤回寄卖");
+check(Game.stockOf(consignState, consignGoods) === stockBeforeConsign, "撤回应回库");
+
+consignState.inventory.pill_juqi_1 = 2;
+const listGoods = goodsList.filter((goods) => Game.stockOf(consignState, goods.id) > 0).slice(0, 4);
+for (let i = 0; i < 3; i += 1) {
+  check(Game.listConsignment(consignState, listGoods[i].id, 1, goodsList).ok, `第 ${i + 1} 件应能寄卖`);
+}
+check(!Game.listConsignment(consignState, listGoods[3].id, 1, goodsList).ok, "超过 3 件应不能再寄卖");
+
+const sellState = Game.newGame(goodsList, shopLevels, 114);
+sellState.shopLevel = 4;
+sellState.autoRestock = false;
+sellState.sect.nextTaxDay = 999;
+Game.listConsignment(sellState, "pill_huiling_1", 0.9, goodsList);
+const moneyBeforeSell = sellState.money;
+let consignResult = null;
+for (let day = 0; day < 7 && sellState.consignments.length > 0; day += 1) {
+  const report = Game.endDay(sellState, goodsList, shopLevels);
+  if (report.consignments.length > 0) consignResult = report.consignments[0];
+}
+check(sellState.consignments.length === 0, "7 天内寄卖应售出或退回");
+check(Boolean(consignResult), "应产生寄卖结算结果");
+if (consignResult?.ok) {
+  check(sellState.money >= moneyBeforeSell, "寄卖售出应增加灵石");
+  check(consignResult.net === Math.round(consignResult.price * 0.85), "寄卖应抽佣 15%");
+}
+
+const marketSave = Game.newGame(goodsList, shopLevels, 115);
+marketSave.auction.lots = [{
+  uid: "lot-save", goodsId: "pill_taiyi_1", startPrice: 100, currentBid: 120,
+  rivalCap: 300, roundsLeft: 2, status: "open", winner: null, total: 0,
+}];
+marketSave.consignments = [{ uid: "consign-save", goodsId: "pill_huiling_1", price: 30, daysLeft: 5 }];
+marketSave.commissions.available = [{
+  uid: "comm-save", commissionId: "comm_pill", title: "宗门急用丹药",
+  need: { pill_juqi_1: 3 }, daysLeft: 7, reward: 600, favor: 8,
+  penaltyFavor: 4, penaltyRep: 2, status: "open",
+}];
+const restoredMarket = Game.deserialize(JSON.parse(JSON.stringify(Game.serialize(marketSave))), goodsList, shopLevels);
+check(restoredMarket !== null, "v8 市场存档往返失败");
+if (restoredMarket) {
+  check(restoredMarket.auction.lots.length === 1, "v8 存档应保留拍品");
+  check(restoredMarket.consignments.length === 1, "v8 存档应保留寄卖");
+  check(restoredMarket.commissions.available.length === 1, "v8 存档应保留委托");
+}
+
+const v7 = Game.deserialize(
+  { version: 7, state: { day: 10, money: 500, shopLevel: 2, inventory: { pill_huiling_1: 2 } } },
+  goodsList,
+  shopLevels,
+);
+check(v7 !== null, "v7 存档应能迁移到 v8");
+if (v7) {
+  check(v7.auction.lots.length === 0 && v7.consignments.length === 0, "v7 存档默认没有市场内容");
+  check(v7.commissions.available.length === 0, "v7 存档默认没有委托");
+}
 
 // 8. 一百天经营（含升级、时辰与等待）
 function tryHireClerks(sim) {

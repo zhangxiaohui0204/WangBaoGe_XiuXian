@@ -9,9 +9,10 @@
  * M4-2/3 新增：货品扩到 45、炼丹阁/炼器阁、配方生产队列、炼丹师/炼器师、存档 v5。
  * M4-4 新增：宗门归属、月度税赋、修为豁免、宗门供货支持、存档 v6。
  * M4-5 新增：每日骚扰事件、修为/护卫/宗门防御、事件结算与历史、存档 v7。
+ * M4-6 新增：月度拍卖、宗门委托、寄卖托管、存档 v8。
  */
 
-export const SAVE_VERSION = 7;
+export const SAVE_VERSION = 8;
 
 export const RULES = Object.freeze({
   startMoney: 500,
@@ -48,6 +49,23 @@ export const RULES = Object.freeze({
   eventGuardDefense: 3,
   eventSectFavorCost: 10,
   eventGuardBonus: 5,
+  auctionUnlockLevel: 4,
+  auctionInterval: 30,
+  auctionLots: 3,
+  auctionBidStep: 0.05,
+  auctionBuyerPremium: 0.1,
+  auctionStartFactor: 0.8,
+  auctionRivalMin: 1.0,
+  auctionRivalRange: 0.35,
+  commissionInterval: 30,
+  commissionOffers: 2,
+  consignmentDays: 7,
+  consignmentMax: 3,
+  consignmentCommission: 0.15,
+  consignmentBaseChance: 0.6,
+  consignmentPricePenalty: 1.5,
+  consignmentMinChance: 0.1,
+  consignmentMaxChance: 0.8,
   // 行商
   haggleRatio: 0.8,
   haggleSuccess: 0.5,
@@ -147,6 +165,7 @@ export function emptyTotals() {
   return {
     revenue: 0, cost: 0, deals: 0, days: 0, restock: 0, wages: 0,
     left: 0, autoServed: 0, crafted: 0, tax: 0,
+    auctionSpend: 0, consignment: 0, commissionReward: 0,
   };
 }
 
@@ -211,6 +230,9 @@ export function newGame(goodsList, shopLevels, seedValue = Date.now()) {
       supportOffer: null,
     },
     events: { pending: [], history: [] },
+    auction: { nextDay: 30, lots: [] },
+    consignments: [],
+    commissions: { nextDay: 30, available: [], active: [] },
     autoRestock: true,
     suspect: {},
     stolenHeat: 0,
@@ -993,6 +1015,260 @@ export function resolveEvent(state, eventUid, choice, sects, shopLevels) {
   return { ok: true, outcome, detail, event };
 }
 
+// ────────────────────────── 拍卖 / 委托 / 寄卖 ──────────────────────────
+
+function ensureMarket(state) {
+  if (!state.auction || typeof state.auction !== "object") state.auction = { nextDay: 30, lots: [] };
+  state.auction.lots = Array.isArray(state.auction.lots) ? state.auction.lots : [];
+  state.auction.nextDay = Math.max(1, Math.floor(Number(state.auction.nextDay ?? 30)));
+  if (!Array.isArray(state.consignments)) state.consignments = [];
+  if (!state.commissions || typeof state.commissions !== "object") {
+    state.commissions = { nextDay: 30, available: [], active: [] };
+  }
+  state.commissions.available = Array.isArray(state.commissions.available) ? state.commissions.available : [];
+  state.commissions.active = Array.isArray(state.commissions.active) ? state.commissions.active : [];
+  state.commissions.nextDay = Math.max(1, Math.floor(Number(state.commissions.nextDay ?? 30)));
+  return state;
+}
+
+function pickWeightedUnique(pool, count, rng) {
+  const picks = [];
+  const used = new Set();
+  for (let i = 0; i < count; i += 1) {
+    const available = pool.filter((item) => !used.has(item.id));
+    if (available.length === 0) break;
+    const total = available.reduce((sum, item) => sum + Math.max(1, Number(item.weight ?? 1)), 0);
+    let roll = rng() * total;
+    let picked = available[available.length - 1];
+    for (const item of available) {
+      roll -= Math.max(1, Number(item.weight ?? 1));
+      if (roll <= 0) {
+        picked = item;
+        break;
+      }
+    }
+    used.add(picked.id);
+    picks.push(picked);
+  }
+  return picks;
+}
+
+/** 月度拍卖：Lv.4 起，每次生成 3 件拍品 */
+export function refreshAuctions(state, auctionPool, goodsList, shopLevels) {
+  const market = ensureMarket(state);
+  if (Number(state.shopLevel) < RULES.auctionUnlockLevel) {
+    market.auction.lots = [];
+    return [];
+  }
+  if (Number(state.day) < Number(market.auction.nextDay)) return market.auction.lots;
+
+  const level = Number(state.shopLevel);
+  const pool = (Array.isArray(auctionPool) ? auctionPool : []).filter(
+    (item) => Number(item.min_shop_level ?? 1) <= level && goodsList.some((goods) => goods.id === item.goodsId),
+  );
+  const rng = createRng(`auction|${state.day}|${state.seed}`);
+  const picks = pickWeightedUnique(pool, RULES.auctionLots, rng);
+  const lots = picks.map((pick, index) => {
+    const goods = goodsList.find((item) => item.id === pick.goodsId);
+    const basePrice = marketPrice(goods, state.day, state.seed);
+    const startPrice = Math.max(1, Math.round(basePrice * RULES.auctionStartFactor));
+    return {
+      uid: `lot-${state.day}-${index}`,
+      goodsId: pick.goodsId,
+      startPrice,
+      currentBid: startPrice,
+      rivalCap: Math.round(basePrice * (RULES.auctionRivalMin + rng() * RULES.auctionRivalRange)),
+      roundsLeft: 3,
+      status: "open",
+      winner: null,
+      total: 0,
+    };
+  });
+
+  market.auction.lots = lots;
+  market.auction.nextDay = Number(state.day) + RULES.auctionInterval;
+  return lots;
+}
+
+/** 出价：高出对手上限即落槌；否则对手跟上，3 轮后对手赢 */
+export function auctionBid(state, index, goodsList, shopLevels) {
+  const market = ensureMarket(state);
+  const lot = market.auction.lots[index];
+  if (!lot || lot.status !== "open") return { ok: false, reason: "这件拍品已经结束" };
+
+  const bid = Math.max(Number(lot.currentBid) + 1, Math.round(Number(lot.currentBid) * (1 + RULES.auctionBidStep)));
+  const total = Math.round(bid * (1 + RULES.auctionBuyerPremium));
+  if (state.money < total) return { ok: false, reason: `灵石不足，需 ${total}` };
+
+  if (bid > Number(lot.rivalCap)) {
+    const cap = capFor(state, shopLevels);
+    if (stockOf(state, lot.goodsId) >= cap) return { ok: false, reason: "库存已满，吃不下这件拍品" };
+    state.money -= total;
+    state.totals.auctionSpend = Number(state.totals.auctionSpend ?? 0) + total;
+    addStock(state, lot.goodsId, 1);
+    lot.currentBid = bid;
+    lot.total = total;
+    lot.status = "won";
+    lot.winner = "player";
+    return { ok: true, won: true, bid, total };
+  }
+
+  lot.currentBid = bid;
+  lot.roundsLeft = Math.max(0, Number(lot.roundsLeft) - 1);
+  lot.winner = "npc";
+  if (lot.roundsLeft <= 0) {
+    lot.status = "lost";
+    return { ok: true, won: false, bid, total: 0 };
+  }
+  return { ok: true, won: false, bid, total: 0, roundsLeft: lot.roundsLeft };
+}
+
+/** 月度委托：Lv.2 起，每次生成 2 个 */
+export function refreshCommissions(state, commissionTemplates, shopLevels) {
+  const market = ensureMarket(state);
+  if (Number(state.day) < Number(market.commissions.nextDay)) return market.commissions.available;
+
+  const level = Number(state.shopLevel);
+  const pool = (Array.isArray(commissionTemplates) ? commissionTemplates : []).filter(
+    (item) => Number(item.min_shop_level ?? 1) <= level,
+  );
+  const rng = createRng(`commission|${state.day}|${state.seed}`);
+  const picks = pickWeightedUnique(pool, RULES.commissionOffers, rng);
+  market.commissions.available = picks.map((template, index) => ({
+    uid: `comm-${state.day}-${index}`,
+    commissionId: template.id,
+    title: template.title,
+    need: { ...(template.need ?? {}) },
+    daysLeft: Math.max(1, Number(template.days ?? 7)),
+    reward: Math.max(0, Number(template.reward ?? 0)),
+    favor: Math.max(0, Number(template.favor ?? 0)),
+    penaltyFavor: Math.max(0, Number(template.penalty_favor ?? 0)),
+    penaltyRep: Math.max(0, Number(template.penalty_rep ?? 0)),
+    status: "open",
+  }));
+  market.commissions.nextDay = Number(state.day) + RULES.commissionInterval;
+  return market.commissions.available;
+}
+
+export function acceptCommission(state, uid) {
+  const market = ensureMarket(state);
+  const index = market.commissions.available.findIndex((item) => item.uid === uid);
+  if (index < 0) return { ok: false, reason: "没有这个委托" };
+  const [offer] = market.commissions.available.splice(index, 1);
+  offer.status = "active";
+  market.commissions.active.push(offer);
+  return { ok: true, commission: offer };
+}
+
+export function deliverCommission(state, uid, goodsList, sects) {
+  const market = ensureMarket(state);
+  const commission = market.commissions.active.find((item) => item.uid === uid);
+  if (!commission) return { ok: false, reason: "没有这个进行中的委托" };
+
+  for (const [goodsId, count] of Object.entries(commission.need ?? {})) {
+    if (stockOf(state, goodsId) < Number(count)) {
+      const goods = goodsList.find((item) => item.id === goodsId);
+      return { ok: false, reason: `货物不足：${goods?.name ?? goodsId}` };
+    }
+  }
+  for (const [goodsId, count] of Object.entries(commission.need ?? {})) {
+    state.inventory[goodsId] = Math.max(0, stockOf(state, goodsId) - Number(count));
+  }
+  state.money += Number(commission.reward ?? 0);
+  state.totals.commissionReward = Number(state.totals.commissionReward ?? 0) + Number(commission.reward ?? 0);
+  const sect = ensureSect(state);
+  sect.favor = clamp(sect.favor + Number(commission.favor ?? 0), 0, 100);
+  market.commissions.active = market.commissions.active.filter((item) => item.uid !== uid);
+  return { ok: true, commission };
+}
+
+function processCommissions(state, sects) {
+  const market = ensureMarket(state);
+  const results = [];
+  const remaining = [];
+  for (const commission of market.commissions.active) {
+    commission.daysLeft = Math.max(0, Number(commission.daysLeft ?? 0) - 1);
+    if (commission.daysLeft > 0) {
+      remaining.push(commission);
+      continue;
+    }
+    const sect = ensureSect(state);
+    sect.favor = clamp(sect.favor - Number(commission.penaltyFavor ?? 0), 0, 100);
+    state.reputation = clamp(state.reputation - Number(commission.penaltyRep ?? 0), -100, 100);
+    results.push({ ok: false, title: commission.title, penaltyFavor: commission.penaltyFavor, penaltyRep: commission.penaltyRep });
+  }
+  market.commissions.active = remaining;
+  return results;
+}
+
+export function consignmentSaleChance(price, marketPriceValue) {
+  const ratio = Math.max(1, Number(price)) / Math.max(1, Number(marketPriceValue));
+  return clamp(
+    RULES.consignmentBaseChance - (ratio - 1) * RULES.consignmentPricePenalty,
+    RULES.consignmentMinChance,
+    RULES.consignmentMaxChance,
+  );
+}
+
+export function listConsignment(state, goodsId, priceFactor, goodsList) {
+  const market = ensureMarket(state);
+  if (market.consignments.length >= RULES.consignmentMax) return { ok: false, reason: "寄卖位已满" };
+  const goods = goodsList.find((item) => item.id === goodsId);
+  if (!goods) return { ok: false, reason: "没有这件货" };
+  if (stockOf(state, goodsId) <= 0) return { ok: false, reason: "库存里没有这件货" };
+
+  const factor = Number(priceFactor ?? 1);
+  const price = Math.max(1, Math.round(marketPrice(goods, state.day, state.seed) * factor));
+  state.inventory[goodsId] = Math.max(0, stockOf(state, goodsId) - 1);
+  const entry = {
+    uid: `consign-${state.day}-${market.consignments.length}-${state.seed}`,
+    goodsId,
+    price,
+    daysLeft: RULES.consignmentDays,
+  };
+  market.consignments.push(entry);
+  return { ok: true, consignment: entry };
+}
+
+export function withdrawConsignment(state, uid, goodsList, shopLevels) {
+  const market = ensureMarket(state);
+  const entry = market.consignments.find((item) => item.uid === uid);
+  if (!entry) return { ok: false, reason: "没有这条寄卖" };
+  const cap = capFor(state, shopLevels);
+  if (stockOf(state, entry.goodsId) >= cap) return { ok: false, reason: "库存已满，先腾位置" };
+  addStock(state, entry.goodsId, 1);
+  market.consignments = market.consignments.filter((item) => item.uid !== uid);
+  return { ok: true, consignment: entry };
+}
+
+function processConsignments(state, goodsList, shopLevels) {
+  const market = ensureMarket(state);
+  const results = [];
+  const remaining = [];
+  for (const entry of market.consignments) {
+    entry.daysLeft = Math.max(0, Number(entry.daysLeft ?? 0) - 1);
+    const goods = goodsList.find((item) => item.id === entry.goodsId);
+    const marketPriceValue = goods ? marketPrice(goods, state.day, state.seed) : entry.price;
+    const chance = consignmentSaleChance(entry.price, marketPriceValue);
+    const rng = createRng(`consign|${entry.uid}|${state.day}|${state.seed}`);
+    if (rng() < chance) {
+      const net = Math.max(0, Math.round(entry.price * (1 - RULES.consignmentCommission)));
+      state.money += net;
+      state.totals.consignment = Number(state.totals.consignment ?? 0) + net;
+      results.push({ ok: true, goodsId: entry.goodsId, name: goods?.name ?? entry.goodsId, price: entry.price, net });
+      continue;
+    }
+    if (entry.daysLeft <= 0) {
+      state.inventory[entry.goodsId] = stockOf(state, entry.goodsId) + 1;
+      results.push({ ok: false, goodsId: entry.goodsId, name: goods?.name ?? entry.goodsId, returned: true });
+      continue;
+    }
+    remaining.push(entry);
+  }
+  market.consignments = remaining;
+  return results;
+}
+
 // ────────────────────────── 补货 ──────────────────────────
 
 function restockNeeds(state, goodsList, shopLevels) {
@@ -1425,6 +1701,8 @@ export function endDay(state, goodsList, shopLevels, recipes = [], buildings = [
 
   // 炼丹阁/炼器阁日结推进
   const crafted = advanceProduction(state, goodsList, shopLevels, recipes, buildings);
+  const consignmentResults = processConsignments(state, goodsList, shopLevels);
+  const commissionResults = processCommissions(state, sects);
 
   const profit = state.today.revenue - state.today.cost;
   const report = {
@@ -1437,6 +1715,8 @@ export function endDay(state, goodsList, shopLevels, recipes = [], buildings = [
     leftUnserved: Number(state.today.left ?? 0),
     autoServed: Number(state.today.autoServed ?? 0),
     crafted,
+    consignments: consignmentResults,
+    commissions: commissionResults,
     wages: 0,
     wageShortfall: 0,
     quit: [],
@@ -1708,7 +1988,7 @@ export function deserialize(payload, goodsList, shopLevels) {
   if (!payload || typeof payload !== "object") return null;
 
   const version = Number(payload.version);
-  if (![1, 2, 3, 4, 5, 6, SAVE_VERSION].includes(version)) return null;
+  if (![1, 2, 3, 4, 5, 6, 7, SAVE_VERSION].includes(version)) return null;
 
   const raw = payload.state;
   if (!raw || typeof raw !== "object") return null;
@@ -1775,6 +2055,9 @@ export function deserialize(payload, goodsList, shopLevels) {
       autoServed: Math.max(0, Math.floor(toNumber(totals.autoServed, 0))),
       crafted: Math.max(0, Math.floor(toNumber(totals.crafted, 0))),
       tax: Math.max(0, Math.floor(toNumber(totals.tax, 0))),
+      auctionSpend: Math.max(0, Math.floor(toNumber(totals.auctionSpend, 0))),
+      consignment: Math.max(0, Math.floor(toNumber(totals.consignment, 0))),
+      commissionReward: Math.max(0, Math.floor(toNumber(totals.commissionReward, 0))),
     },
     seed: toNumber(raw.seed, Date.now()),
     queue: sanitizeQueue(raw.queue),
@@ -1784,6 +2067,9 @@ export function deserialize(payload, goodsList, shopLevels) {
     craftSeq: Math.max(0, Math.floor(toNumber(raw.craftSeq, 0))),
     sect: sanitizeSect(raw.sect),
     events: sanitizeEvents(raw.events),
+    auction: sanitizeAuction(raw.auction),
+    consignments: sanitizeConsignments(raw.consignments),
+    commissions: sanitizeCommissions(raw.commissions),
     autoRestock: raw.autoRestock !== false,
     suspect,
     stolenHeat: Math.max(0, Math.floor(toNumber(raw.stolenHeat, 0))),
@@ -1855,6 +2141,79 @@ function sanitizeEmployees(rawEmployees, shopLevel, shopLevels) {
       unpaidDays: Math.max(0, Math.floor(toNumber(item.unpaidDays, 0))),
     }))
     .filter((item) => item.id);
+}
+
+function sanitizeNeed(raw) {
+  const need = {};
+  if (!raw || typeof raw !== "object") return need;
+  for (const key of Object.keys(raw)) {
+    const count = Math.max(0, Math.floor(toNumber(raw[key], 0)));
+    if (count > 0) need[String(key).slice(0, 64)] = count;
+  }
+  return need;
+}
+
+function sanitizeAuction(rawAuction) {
+  const base = { nextDay: 30, lots: [] };
+  if (!rawAuction || typeof rawAuction !== "object") return base;
+  base.nextDay = Math.max(1, Math.floor(toNumber(rawAuction.nextDay, 30)));
+  base.lots = (Array.isArray(rawAuction.lots) ? rawAuction.lots : [])
+    .filter((lot) => lot !== null && typeof lot === "object" && lot.goodsId)
+    .slice(0, 6)
+    .map((lot) => ({
+      uid: String(lot.uid ?? "").slice(0, 64),
+      goodsId: String(lot.goodsId).slice(0, 64),
+      startPrice: Math.max(1, Math.floor(toNumber(lot.startPrice, 1))),
+      currentBid: Math.max(1, Math.floor(toNumber(lot.currentBid, 1))),
+      rivalCap: Math.max(1, Math.floor(toNumber(lot.rivalCap, 1))),
+      roundsLeft: Math.max(0, Math.floor(toNumber(lot.roundsLeft, 0))),
+      status: ["open", "won", "lost"].includes(lot.status) ? lot.status : "open",
+      winner: lot.winner === "player" || lot.winner === "npc" ? lot.winner : null,
+      total: Math.max(0, Math.floor(toNumber(lot.total, 0))),
+    }));
+  return base;
+}
+
+function sanitizeConsignments(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((item) => item !== null && typeof item === "object" && item.goodsId)
+    .slice(0, 6)
+    .map((item) => ({
+      uid: String(item.uid ?? "").slice(0, 96),
+      goodsId: String(item.goodsId).slice(0, 64),
+      price: Math.max(1, Math.floor(toNumber(item.price, 1))),
+      daysLeft: Math.max(0, Math.floor(toNumber(item.daysLeft, 0))),
+    }));
+}
+
+function sanitizeCommissions(raw) {
+  const base = { nextDay: 30, available: [], active: [] };
+  if (!raw || typeof raw !== "object") return base;
+  base.nextDay = Math.max(1, Math.floor(toNumber(raw.nextDay, 30)));
+
+  const mapCommission = (item) => ({
+    uid: String(item.uid ?? "").slice(0, 96),
+    commissionId: String(item.commissionId ?? "").slice(0, 64),
+    title: String(item.title ?? "委托").slice(0, 64),
+    need: sanitizeNeed(item.need),
+    daysLeft: Math.max(0, Math.floor(toNumber(item.daysLeft, 0))),
+    reward: Math.max(0, Math.floor(toNumber(item.reward, 0))),
+    favor: Math.max(0, Math.floor(toNumber(item.favor, 0))),
+    penaltyFavor: Math.max(0, Math.floor(toNumber(item.penaltyFavor, 0))),
+    penaltyRep: Math.max(0, Math.floor(toNumber(item.penaltyRep, 0))),
+    status: item.status === "active" ? "active" : "open",
+  });
+
+  base.available = (Array.isArray(raw.available) ? raw.available : [])
+    .filter((item) => item !== null && typeof item === "object")
+    .slice(0, 6)
+    .map(mapCommission);
+  base.active = (Array.isArray(raw.active) ? raw.active : [])
+    .filter((item) => item !== null && typeof item === "object")
+    .slice(0, 12)
+    .map(mapCommission);
+  return base;
 }
 
 function sanitizeEvents(rawEvents) {

@@ -55,6 +55,8 @@ let buildings = [];
 let recipes = [];
 let sects = [];
 let eventTemplates = [];
+let auctionPool = [];
+let commissionTemplates = [];
 
 let state = null;
 let queue = [];
@@ -94,10 +96,13 @@ async function boot() {
       fetch("/data/recipes.json", { cache: "no-store" }),
       fetch("/data/sects.json", { cache: "no-store" }),
       fetch("/data/events.json", { cache: "no-store" }),
+      fetch("/data/auctions.json", { cache: "no-store" }),
+      fetch("/data/commissions.json", { cache: "no-store" }),
     ]);
     const [
       goodsResponse, customersResponse, levelsResponse, peddlersResponse,
-      employeesResponse, buildingsResponse, recipesResponse, sectsResponse, eventsResponse,
+      employeesResponse, buildingsResponse, recipesResponse, sectsResponse,
+      eventsResponse, auctionsResponse, commissionsResponse,
     ] = responses;
     if (responses.some((item) => !item.ok)) {
       throw new Error(`数据表请求失败（${responses.map((item) => item.status).join(" / ")}）`);
@@ -111,6 +116,8 @@ async function boot() {
     recipes = await recipesResponse.json();
     sects = await sectsResponse.json();
     eventTemplates = await eventsResponse.json();
+    auctionPool = await auctionsResponse.json();
+    commissionTemplates = await commissionsResponse.json();
     goodsById = new Map(goodsList.map((goods) => [goods.id, goods]));
     renderRules();
     startNewGame();
@@ -470,6 +477,8 @@ function closeShop() {
   state.queue = queue;
   state.peddler = Game.rollPeddler(state, peddlers, goodsList, shopLevels);
   state.events.pending = Game.rollDailyEvents(state, eventTemplates, shopLevels, sects);
+  Game.refreshAuctions(state, auctionPool, goodsList, shopLevels);
+  Game.refreshCommissions(state, commissionTemplates, shopLevels);
   dialogueText = reportText(report);
   hintText = state.events.pending.length > 0
     ? `门外来了 ${state.events.pending.length} 件事，先处理再开门。`
@@ -499,7 +508,6 @@ const PANEL_LABEL = {
 };
 
 const PANEL_PHASE = {
-  auction: "M4-6",
   map: "M5",
 };
 
@@ -537,6 +545,11 @@ function renderShopPanel() {
 
   if (panelTab === "sect") {
     renderSectTab();
+    return;
+  }
+
+  if (panelTab === "auction") {
+    renderAuctionTab();
     return;
   }
 
@@ -877,6 +890,174 @@ function doPayDebt() {
   render();
 }
 
+// ────────────────────────── 拍卖 / 委托 / 寄卖面板 ──────────────────────────
+
+function needText(need) {
+  return Object.entries(need ?? {})
+    .map(([goodsId, count]) => `${goodsById.get(goodsId)?.name ?? goodsId}×${count}`)
+    .join(" + ");
+}
+
+function renderAuctionTab() {
+  const level = Number(state.shopLevel);
+  const auction = state.auction ?? { lots: [], nextDay: 30 };
+  const commissions = state.commissions ?? { available: [], active: [], nextDay: 30 };
+  const consignments = state.consignments ?? [];
+
+  dom.shopPanel.append(el("h4", "panel-subtitle", "拍卖行"));
+  if (level < Game.RULES.auctionUnlockLevel) {
+    dom.shopPanel.append(el("p", "stat muted", `需铺子 Lv.${Game.RULES.auctionUnlockLevel} 解锁拍卖与委托。`));
+  } else if (auction.lots.length === 0) {
+    dom.shopPanel.append(el("p", "stat muted", `下次拍卖在 ${Math.max(0, auction.nextDay - state.day)} 天后。`));
+  } else {
+    auction.lots.forEach((lot, index) => {
+      const goods = goodsById.get(lot.goodsId);
+      const card = el("div", "recipe-card");
+      const main = el("div", "emp-main");
+      const nextBid = Math.max(Number(lot.currentBid) + 1, Math.round(Number(lot.currentBid) * (1 + Game.RULES.auctionBidStep)));
+      const nextTotal = Math.round(nextBid * (1 + Game.RULES.auctionBuyerPremium));
+      main.append(
+        el("span", "emp-name", goods?.name ?? lot.goodsId),
+        el("span", "emp-meta", `起拍 ${lot.startPrice} · 当前 ${lot.currentBid} · 剩余 ${lot.roundsLeft} 轮`),
+        el("span", "emp-meta",
+          lot.status === "won" ? `已拍下，成交 ${lot.total}` :
+          lot.status === "lost" ? "被对手拍走" :
+          `下次出价 ${nextBid}，含佣共 ${nextTotal}`),
+      );
+      card.append(main);
+      if (lot.status === "open") {
+        const cap = Game.capFor(state, shopLevels);
+        const bid = miniButton(`出价 ${nextBid}`, "gold", () => doAuctionBid(index));
+        bid.disabled = state.money < nextTotal || Game.stockOf(state, lot.goodsId) >= cap;
+        bid.title = state.money < nextTotal ? "灵石不足" : Game.stockOf(state, lot.goodsId) >= cap ? "库存已满" : "出价";
+        card.append(bid);
+      }
+      dom.shopPanel.append(card);
+    });
+  }
+
+  dom.shopPanel.append(el("h4", "panel-subtitle", "宗门委托"));
+  if (commissions.available.length === 0 && commissions.active.length === 0) {
+    dom.shopPanel.append(el("p", "stat muted", `下次委托在 ${Math.max(0, commissions.nextDay - state.day)} 天后刷新。`));
+  }
+  for (const offer of commissions.available) {
+    const card = el("div", "recipe-card");
+    const main = el("div", "emp-main");
+    main.append(
+      el("span", "emp-name", offer.title),
+      el("span", "emp-meta", `需要 ${needText(offer.need)} · ${offer.daysLeft} 天内`),
+      el("span", "emp-meta", `报酬 ${offer.reward} 灵石 · 好感 +${offer.favor}`),
+    );
+    card.append(main);
+    card.append(miniButton("接下", "gold", () => doAcceptCommission(offer.uid)));
+    dom.shopPanel.append(card);
+  }
+  for (const active of commissions.active) {
+    const card = el("div", "recipe-card");
+    const main = el("div", "emp-main");
+    const ready = Object.entries(active.need ?? {}).every(
+      ([goodsId, count]) => Game.stockOf(state, goodsId) >= Number(count),
+    );
+    main.append(
+      el("span", "emp-name", active.title),
+      el("span", "emp-meta", `需要 ${needText(active.need)} · 剩 ${active.daysLeft} 天`),
+      el("span", "emp-meta", `报酬 ${active.reward} · 好感 +${active.favor}`),
+    );
+    card.append(main);
+    const deliver = miniButton("交付", "jade", () => doDeliverCommission(active.uid));
+    deliver.disabled = !ready;
+    deliver.title = ready ? "交付" : "货物不足";
+    card.append(deliver);
+    dom.shopPanel.append(card);
+  }
+
+  dom.shopPanel.append(el("h4", "panel-subtitle", "寄卖"));
+  if (consignments.length >= Game.RULES.consignmentMax) {
+    dom.shopPanel.append(el("p", "stat muted", `寄卖位已满（${Game.RULES.consignmentMax} 个）。`));
+  } else {
+    const stockGoods = goodsList.filter((goods) => Game.stockOf(state, goods.id) > 0);
+    if (stockGoods.length === 0) {
+      dom.shopPanel.append(el("p", "stat muted", "仓库里没有可寄卖的货。"));
+    } else {
+      const select = document.createElement("select");
+      select.className = "select";
+      for (const goods of stockGoods) {
+        const option = document.createElement("option");
+        option.value = goods.id;
+        option.textContent = `${goods.name}（存 ${Game.stockOf(state, goods.id)}）`;
+        select.append(option);
+      }
+      const priceSelect = document.createElement("select");
+      priceSelect.className = "select";
+      for (const [value, label] of [["0.9", "九折"], ["1", "市价"], ["1.1", "加价一成"]]) {
+        const option = document.createElement("option");
+        option.value = value;
+        option.textContent = label;
+        priceSelect.append(option);
+      }
+      priceSelect.value = "1";
+      const row = el("div", "craft-assign");
+      row.append(select, priceSelect, miniButton("寄卖", "gold", () => doConsign(select.value, Number(priceSelect.value))));
+      dom.shopPanel.append(row);
+    }
+  }
+
+  for (const entry of consignments) {
+    const goods = goodsById.get(entry.goodsId);
+    const card = el("div", "recipe-card");
+    const main = el("div", "emp-main");
+    main.append(
+      el("span", "emp-name", goods?.name ?? entry.goodsId),
+      el("span", "emp-meta", `标价 ${entry.price} · 剩 ${entry.daysLeft} 天 · 成交抽佣 15%`),
+    );
+    card.append(main);
+    card.append(miniButton("撤回", "", () => doWithdrawConsignment(entry.uid)));
+    dom.shopPanel.append(card);
+  }
+}
+
+function doAuctionBid(index) {
+  const result = Game.auctionBid(state, index, goodsList, shopLevels);
+  if (!result.ok) {
+    hintText = `出价失败：${result.reason}`;
+  } else if (result.won) {
+    hintText = `拍下！成交 ${result.total} 灵石（含 10% 佣金）。`;
+  } else if (result.roundsLeft > 0) {
+    hintText = `对手跟上，还剩 ${result.roundsLeft} 轮。`;
+  } else {
+    hintText = "对手最后一轮压过你，拍品被买走。";
+  }
+  render();
+}
+
+function doAcceptCommission(uid) {
+  const result = Game.acceptCommission(state, uid);
+  hintText = result.ok ? `接下委托：${result.commission.title}。` : `接取失败：${result.reason}`;
+  render();
+}
+
+function doDeliverCommission(uid) {
+  const result = Game.deliverCommission(state, uid, goodsList, sects);
+  hintText = result.ok
+    ? `交付 ${result.commission.title}，得 ${result.commission.reward} 灵石、好感 +${result.commission.favor}。`
+    : `交付失败：${result.reason}`;
+  render();
+}
+
+function doConsign(goodsId, priceFactor) {
+  const result = Game.listConsignment(state, goodsId, priceFactor, goodsList);
+  hintText = result.ok
+    ? `已寄卖，标价 ${result.consignment.price}，7 天后未售退回。`
+    : `寄卖失败：${result.reason}`;
+  render();
+}
+
+function doWithdrawConsignment(uid) {
+  const result = Game.withdrawConsignment(state, uid, goodsList, shopLevels);
+  hintText = result.ok ? "已撤回寄卖。" : `撤回失败：${result.reason}`;
+  render();
+}
+
 // ────────────────────────── 进货面板 ──────────────────────────
 
 function switchTab(next) {
@@ -998,6 +1179,8 @@ function loadGame() {
     : Game.buildQueue(customers, state.day, state.seed, state.shopLevel, shopLevels, Game.clerkCount(state));
   state.queue = queue;
   state.peddler = Game.rollPeddler(state, peddlers, goodsList, shopLevels);
+  Game.refreshAuctions(state, auctionPool, goodsList, shopLevels);
+  Game.refreshCommissions(state, commissionTemplates, shopLevels);
   resetCounter();
   dialogueText = `读档完成：第 ${state.day} 天，Lv.${state.shopLevel}。`;
   hintText = "存档来自浏览器本地存储，与 Godot 存档不互通。";
@@ -1039,6 +1222,16 @@ function reportText(report) {
         ? `${item.building}：${item.name} ×${item.count} 出炉${item.overflow > 0 ? `（仓满溢出 ${item.overflow}）` : ""}`
         : `${item.building}：${item.name} 失败，${item.reason}`,
     );
+  }
+  for (const item of Array.isArray(report.consignments) ? report.consignments : []) {
+    lines.push(
+      item.ok
+        ? `寄卖售出：${item.name}，实收 ${item.net} 灵石`
+        : `寄卖到期：${item.name} 退回仓库`,
+    );
+  }
+  for (const item of Array.isArray(report.commissions) ? report.commissions : []) {
+    lines.push(`委托逾期：${item.title}（好感 -${item.penaltyFavor}，声望 -${item.penaltyRep}）`);
   }
   if (report.taxExempt) {
     lines.push("修为达标，宗门豁免本月税赋");
@@ -1641,6 +1834,9 @@ function renderRules() {
     "Lv.2 起可改投一次宗门，花费 500 灵石。",
     "每天开门可能遇到 0~2 件骚扰事件；没处理完不能收店。",
     "可破财消灾、据理力争、让护卫处理或请宗门出面；修为、护卫与宗门保护都会提高防御。",
+    "Lv.4 解锁拍卖；每月一次，出价成交含 10% 买家佣金。",
+    "宗门委托每月刷新，按期交付得灵石与好感，逾期扣好感/声望。",
+    "寄卖最多 3 件，7 天未售退回，成交抽佣 15%。",
     "每天开门自动补货：按昨日各品类销量 + 2 进货，每种货至少 1 件（可在「进货」页关闭）。",
     "灵石不够时按比例少进，优先保证便宜货。",
     "也可以自己决定进什么：右栏「进货」页逐件加减，「按昨日需求」与「全补满」是两种快捷填法。",

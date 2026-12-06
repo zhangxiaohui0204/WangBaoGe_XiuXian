@@ -1,0 +1,50 @@
+[
+    {
+        "id": "lot_taiyi",
+        "goodsId": "pill_taiyi_1",
+        "weight": 2,
+        "min_shop_level": 4
+    },
+    {
+        "id": "lot_taiqing",
+        "goodsId": "manual_taiqing_1",
+        "weight": 2,
+        "min_shop_level": 4
+    },
+    {
+        "id": "lot_juling",
+        "goodsId": "artifact_juling_1",
+        "weight": 2,
+        "min_shop_level": 4
+    },
+    {
+        "id": "lot_xuantie",
+        "goodsId": "puppet_xuantie_1",
+        "weight": 1,
+        "min_shop_level": 4
+    },
+    {
+        "id": "lot_zhanyue",
+        "goodsId": "weapon_zhanyue_1",
+        "weight": 1,
+        "min_shop_level": 5
+    },
+    {
+        "id": "lot_qilin",
+        "goodsId": "beast_qilin_1",
+        "weight": 1,
+        "min_shop_level": 5
+    },
+    {
+        "id": "lot_jiuye",
+        "goodsId": "herb_jiuye_1",
+        "weight": 3,
+        "min_shop_level": 4
+    },
+    {
+        "id": "lot_xingchen",
+        "goodsId": "material_xingchen_1",
+        "weight": 3,
+        "min_shop_level": 4
+    }
+]
