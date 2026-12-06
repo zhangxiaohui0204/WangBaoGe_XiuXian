@@ -16,9 +16,11 @@ func _ready() -> void:
     _test_save_roundtrip()
     _test_v1_migration()
     _test_market_deterministic()
+    _test_rng_parity()
     _test_auto_restock()
     _test_upgrade()
     _test_queue_levels()
+    _test_queue_region_mods()
     _test_restock_quote()
     _test_basket_trade()
     _test_basket_settle()
@@ -176,6 +178,15 @@ func _test_market_deterministic() -> void:
     _check(first >= 1, "市价应至少为 1")
 
 
+func _test_rng_parity() -> void:
+    var rng := GameRng.new("price|pill_huiling_1|1|777")
+    var expected: Array = [0.9124447412323207, 0.08350220788270235, 0.8459180118516088]
+    for value in expected:
+        _check(abs(rng.randf() - float(value)) < 1e-9, "Godot RNG 应与 Web mulberry32 一致")
+    var event_rng := GameRng.new("events|1|777")
+    _check(abs(event_rng.randf() - 0.1139998659491539) < 1e-9, "事件随机流应与 Web 一致")
+
+
 func _test_auto_restock() -> void:
     GameState.new_game(60001)
     GameState.money = 10000
@@ -226,6 +237,29 @@ func _test_queue_levels() -> void:
     var mix := CustomerAI.crowd_mix(Data.customers, 5)
     var mix_total := int(mix.get("qi", 0)) + int(mix.get("foundation", 0)) + int(mix.get("golden", 0)) + int(mix.get("nascent", 0))
     _check(mix_total >= 99 and mix_total <= 101, "客群占比应约等于 100，实际 %d" % mix_total)
+
+
+func _test_queue_region_mods() -> void:
+    var base_queue := CustomerAI.build_queue(5, 91000, 1, Data.shop_levels)
+    var wait_queue := CustomerAI.build_queue(5, 91000, 1, Data.shop_levels, 2)
+    _check(base_queue.size() == wait_queue.size(), "伙计等待加成不应改变客人数")
+    if not base_queue.is_empty() and not wait_queue.is_empty():
+        _check(
+            int((wait_queue[0] as Dictionary).get("wait_left", 0)) == int((base_queue[0] as Dictionary).get("wait_left", 0)) + 2,
+            "每位客人等待上限应 +2",
+        )
+
+    var plain_queue := CustomerAI.build_queue(5, 91000, 1, Data.shop_levels)
+    var region_queue := CustomerAI.build_queue(5, 91000, 1, Data.shop_levels, 0, {
+        "customerModifier": 1.1, "budgetModifier": 1.2,
+    })
+    var plain_budget := 0
+    for guest in plain_queue:
+        plain_budget += int((guest as Dictionary).get("budget", 0))
+    var region_budget := 0
+    for guest in region_queue:
+        region_budget += int((guest as Dictionary).get("budget", 0))
+    _check(region_budget > plain_budget, "地区预算修正应提高客群预算")
 
 
 func _test_restock_quote() -> void:

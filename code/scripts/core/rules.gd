@@ -131,7 +131,5 @@ static func next_realm_need(index: int) -> int:
     return int(info.get("need", 0))
 
 
-static func rng_for(seed_text: String) -> RandomNumberGenerator:
-    var rng := RandomNumberGenerator.new()
-    rng.seed = hash(seed_text)
-    return rng
+static func rng_for(seed_text: String) -> GameRng:
+    return GameRng.new(seed_text)

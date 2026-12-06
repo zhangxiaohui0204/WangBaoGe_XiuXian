@@ -139,6 +139,7 @@ func _start_new_game(load_save: bool) -> void:
     else:
         queue = CustomerAI.build_queue(
             GameState.day, GameState.seed_value, GameState.shop_level, Data.shop_levels,
+            GameState.clerk_count(), GameState.region,
         )
     GameState.queue = queue
     current = {}
@@ -525,6 +526,7 @@ func _on_close_shop() -> void:
     _rebuild_goods_order()
     queue = CustomerAI.build_queue(
         GameState.day, GameState.seed_value, GameState.shop_level, Data.shop_levels,
+        GameState.clerk_count(), GameState.region,
     )
     GameState.queue = queue
     appraised = {}

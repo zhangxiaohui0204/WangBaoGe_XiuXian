@@ -31,12 +31,13 @@ func _ready() -> void:
         )
         _resolve_events()
         _try_craft_setup()
-        _try_craft()
         _handle_commissions()
+        _try_craft()
         _handle_auction()
         _handle_consignment()
         var queue := CustomerAI.build_queue(
             GameState.day, GameState.seed_value, GameState.shop_level, Data.shop_levels,
+            GameState.clerk_count(), GameState.region,
         )
         while GameState.time_left > 0 and not queue.is_empty():
             var raw_guest = queue.pop_front()
@@ -77,7 +78,6 @@ func _ready() -> void:
             else:
                 walked += 1
 
-        _deliver_commissions()
         var report := GameState.end_day()
         walked += int(report.get("leftUnserved", 0))
         if report.get("crafted", []) is Array:
@@ -122,36 +122,45 @@ func _ready() -> void:
 
 
 func _try_hire() -> void:
+    _hire_by_role("clerk", min(2, max(1, GameState.shop_level)))
+    _hire_by_role("guard", 1)
+    if int(GameState.production.get("alchemy", {}).get("level", 0)) > 0:
+        _hire_by_role("alchemist", 1)
+    if int(GameState.production.get("forge", {}).get("level", 0)) > 0:
+        _hire_by_role("forge", 1)
+
+
+func _hire_by_role(role: String, want_count: int) -> void:
+    var current := 0
+    for employee in GameState.employees:
+        if employee is Dictionary and String(employee.get("role", "")) == role:
+            current += 1
+    if current >= want_count:
+        return
     if GameState.employees.size() >= GameState.employee_slots():
         return
-    var wanted_roles: Array = ["clerk"]
-    if GameState.shop_level >= 2:
-        wanted_roles.append("guard")
-    for role in wanted_roles:
-        var candidates: Array = []
-        for template in Data.employees:
-            if not (template is Dictionary):
-                continue
-            if String(template.get("role", "")) != role:
-                continue
-            if int(template.get("unlock_shop_level", 1)) > GameState.shop_level:
-                continue
-            var already := false
-            for employee in GameState.employees:
-                if employee is Dictionary and String(employee.get("id", "")) == String(template.get("id", "")):
-                    already = true
-            if already:
-                continue
-            candidates.append(template)
-        candidates.sort_custom(func(a, b): return int(a.get("level", 1)) < int(b.get("level", 1)))
-        if candidates.is_empty():
+
+    var candidates: Array = []
+    for template in Data.employees:
+        if not (template is Dictionary):
             continue
-        var template: Dictionary = candidates[0]
+        if String(template.get("role", "")) != role:
+            continue
+        if int(template.get("unlock_shop_level", 1)) > GameState.shop_level:
+            continue
+        var already := false
+        for employee in GameState.employees:
+            if employee is Dictionary and String(employee.get("id", "")) == String(template.get("id", "")):
+                already = true
+        if already:
+            continue
         if GameState.money < int(template.get("hire_cost", 0)) + 200:
             continue
-        Employees.hire(GameState, template, Data.shop_levels)
-        if GameState.employees.size() >= GameState.employee_slots():
-            return
+        candidates.append(template)
+    candidates.sort_custom(func(a, b): return int(a.get("level", 1)) > int(b.get("level", 1)))
+    if candidates.is_empty():
+        return
+    Employees.hire(GameState, candidates[0], Data.shop_levels)
 
 
 func _resolve_events() -> void:
@@ -181,47 +190,25 @@ func _try_craft_setup() -> void:
     elif int(GameState.shop_level) >= 4 and forge == 1 and GameState.money > 5000:
         Crafting.build(GameState, "forge", Data.buildings)
 
-    _hire_role_if_needed("alchemist", alchemy)
-    _hire_role_if_needed("forge", forge)
-
-    for building_id in ["alchemy", "forge"]:
-        if int(GameState.production.get(building_id, {}).get("level", 0)) <= 0:
-            continue
-        var assigned := Crafting.craft_employee(GameState, building_id)
-        if not assigned.is_empty():
-            continue
-        for employee in GameState.employees:
-            if not (employee is Dictionary):
-                continue
-            if String(employee.get("role", "")) == String(Data.get_building(building_id).get("role", "")):
-                Crafting.assign_employee(GameState, String(employee.get("id", "")), building_id, Data.buildings)
-                break
+    if alchemy > 0:
+        _assign_building("alchemy")
+    if forge > 0:
+        _assign_building("forge")
 
 
-func _hire_role_if_needed(role: String, building_level: int) -> void:
-    if building_level <= 0:
+func _assign_building(building_id: String) -> void:
+    var assigned := Crafting.craft_employee(GameState, building_id)
+    if not assigned.is_empty():
         return
     for employee in GameState.employees:
-        if employee is Dictionary and String(employee.get("role", "")) == role:
-            return
-    if GameState.employees.size() >= GameState.employee_slots():
-        return
-    var candidates: Array = []
-    for template in Data.employees:
-        if not (template is Dictionary):
+        if not (employee is Dictionary):
             continue
-        if String(template.get("role", "")) != role:
-            continue
-        if int(template.get("unlock_shop_level", 1)) > GameState.shop_level:
-            continue
-        candidates.append(template)
-    candidates.sort_custom(func(a, b): return int(a.get("level", 1)) < int(b.get("level", 1)))
-    if candidates.is_empty():
-        return
-    var template: Dictionary = candidates[0]
-    if GameState.money < int(template.get("hire_cost", 0)) + 300:
-        return
-    Employees.hire(GameState, template, Data.shop_levels)
+        if String(employee.get("role", "")) == String(Data.get_building(building_id).get("role", "")):
+            Crafting.assign_employee(GameState, String(employee.get("id", "")), building_id, Data.buildings)
+            break
+
+
+
 
 
 func _try_craft() -> void:
@@ -314,12 +301,7 @@ func _handle_commissions() -> void:
             continue
         if (GameState.commissions.get("active", []) as Array).size() >= 2:
             break
-        if not _commission_ready(offer.get("need", {})):
-            continue
         Auction.accept_commission(GameState, String(offer.get("uid", "")))
-
-
-func _deliver_commissions() -> void:
     for offer in (GameState.commissions.get("active", []) as Array).duplicate():
         if not (offer is Dictionary):
             continue
@@ -332,20 +314,17 @@ func _handle_auction() -> void:
         return
     var lots: Array = GameState.auction.get("lots", [])
     for index in lots.size():
-        for round_index in 4:
-            var lot: Dictionary = GameState.auction["lots"][index]
-            if String(lot.get("status", "")) != "open":
-                break
-            var current_bid := int(lot.get("currentBid", 1))
-            var next_bid: int = max(current_bid + 1, int(round(float(current_bid) * (1.0 + float(Rules.RULES["auctionBidStep"])))))
-            var total: int = int(round(float(next_bid) * (1.0 + float(Rules.RULES["auctionBuyerPremium"]))))
-            if GameState.money < total + 3000:
-                break
-            if GameState.stock_of(String(lot.get("goodsId", ""))) >= GameState.cap_for():
-                break
-            var result := Auction.bid(GameState, index, Data.goods.values(), Data.shop_levels)
-            if not bool(result.get("ok", false)) or bool(result.get("won", false)):
-                break
+        var lot: Dictionary = lots[index]
+        if String(lot.get("status", "")) != "open":
+            continue
+        var current_bid := int(lot.get("currentBid", 1))
+        var next_bid: int = int(round(float(current_bid) * (1.0 + float(Rules.RULES["auctionBidStep"]))))
+        var total: int = int(round(float(next_bid) * (1.0 + float(Rules.RULES["auctionBuyerPremium"]))))
+        if GameState.money < total + 3000:
+            continue
+        if GameState.stock_of(String(lot.get("goodsId", ""))) >= GameState.cap_for():
+            continue
+        Auction.bid(GameState, index, Data.goods.values(), Data.shop_levels)
 
 
 func _handle_consignment() -> void:

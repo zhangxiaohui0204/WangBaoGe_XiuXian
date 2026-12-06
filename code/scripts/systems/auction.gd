@@ -3,7 +3,7 @@ extends RefCounted
 ## 月度拍卖 / 宗门委托 / 寄卖托管。
 
 
-static func _pick_weighted_unique(pool: Array, count: int, rng: RandomNumberGenerator) -> Array:
+static func _pick_weighted_unique(pool: Array, count: int, rng: GameRng) -> Array:
     var picks: Array = []
     var used: Dictionary = {}
     for i in count:
