@@ -123,6 +123,9 @@ func refresh() -> void:
             _build_map()
         _:
             _placeholder("")
+    var spacer := Control.new()
+    spacer.custom_minimum_size = Vector2(0, 10)
+    _body.add_child(spacer)
 
 
 func _placeholder(text: String) -> void:
@@ -231,7 +234,8 @@ func _build_crafting() -> void:
                 String(assigned.get("name", "")), int(assigned.get("skill", 0)),
             ], 13, UITheme.C_JADE))
             var unassign := UITheme.button("撤下", UITheme.C_PANEL_2)
-            unassign.custom_minimum_size = Vector2(64, 28)
+            unassign.custom_minimum_size = Vector2(80, 28)
+            unassign.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
             unassign.pressed.connect(func(): unassign_requested.emit(building_id))
             _body.add_child(unassign)
 
@@ -242,7 +246,8 @@ func _build_crafting() -> void:
             var build_btn := UITheme.button("升级到 Lv.%d（%d）" % [
                 int(next.get("level", 0)), int(next.get("cost", 0)),
             ], UITheme.C_JADE)
-            build_btn.custom_minimum_size = Vector2(0, 30)
+            build_btn.custom_minimum_size = Vector2(220, 30)
+            build_btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
             build_btn.disabled = int(GameState.shop_level) < int(next.get("shop_level", 1)) or GameState.money < int(next.get("cost", 0))
             build_btn.pressed.connect(func(): build_requested.emit(building_id))
             _body.add_child(build_btn)
@@ -256,7 +261,8 @@ func _build_crafting() -> void:
                 if String(employee.get("id", "")) == String(assigned.get("id", "")):
                     continue
                 var assign := UITheme.button("派驻 %s" % String(employee.get("name", "雇员")), UITheme.C_PANEL_2)
-                assign.custom_minimum_size = Vector2(0, 28)
+                assign.custom_minimum_size = Vector2(180, 28)
+                assign.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
                 assign.pressed.connect(func(): assign_requested.emit(String(employee.get("id", "")), building_id))
                 _body.add_child(assign)
 
@@ -337,7 +343,8 @@ func _build_sect() -> void:
 
     if int(GameState.sect.get("debt", 0)) > 0:
         var pay := UITheme.button("补缴欠税", UITheme.C_JADE)
-        pay.custom_minimum_size = Vector2(0, 30)
+        pay.custom_minimum_size = Vector2(160, 30)
+        pay.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
         pay.pressed.connect(func(): sect_pay_requested.emit())
         _body.add_child(pay)
 
@@ -535,7 +542,10 @@ func _build_map() -> void:
         ], 13, UITheme.C_TEXT)
         info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         row.add_child(info)
-        var btn := UITheme.button("迁店 %d" % int(region.get("travel_cost", 0)), UITheme.C_JADE)
+        var btn := UITheme.button(
+            "当前" if is_current else "迁店 %d" % int(region.get("travel_cost", 0)),
+            UITheme.C_PANEL_2 if is_current else UITheme.C_JADE,
+        )
         btn.custom_minimum_size = Vector2(90, 28)
         btn.disabled = is_current or locked != "" or GameState.money < int(region.get("travel_cost", 0))
         btn.tooltip_text = locked
