@@ -36,6 +36,7 @@ const dom = {
   lockedShelf: document.getElementById("locked-shelf"),
   bottombar: document.getElementById("bottombar"),
   rules: document.getElementById("rules"),
+  shopPanel: document.getElementById("shop-panel"),
   tabShelf: document.getElementById("tab-shelf"),
   tabRestock: document.getElementById("tab-restock"),
   shelfView: document.getElementById("shelf-view"),
@@ -49,6 +50,7 @@ let goodsById = new Map();
 let customers = [];
 let shopLevels = [];
 let peddlers = [];
+let employeeTemplates = [];
 
 let state = null;
 let queue = [];
@@ -62,6 +64,7 @@ let dialogueText = "载入中……";
 let hintText = "";
 
 let tab = "shelf";
+let panelTab = "employees";
 let restockPlan = {};
 // 默认全部收起，只展开当前顾客想买的品类，27 件货才塞得下一屏
 let collapsed = new Set(["pill", "talisman", "weapon", "artifact", "manual", "puppet", "herb", "material", "beast"]);
@@ -82,8 +85,9 @@ async function boot() {
       fetch("/data/customers.json", { cache: "no-store" }),
       fetch("/data/shop_levels.json", { cache: "no-store" }),
       fetch("/data/peddlers.json", { cache: "no-store" }),
+      fetch("/data/employees.json", { cache: "no-store" }),
     ]);
-    const [goodsResponse, customersResponse, levelsResponse, peddlersResponse] = responses;
+    const [goodsResponse, customersResponse, levelsResponse, peddlersResponse, employeesResponse] = responses;
     if (responses.some((item) => !item.ok)) {
       throw new Error(`数据表请求失败（${responses.map((item) => item.status).join(" / ")}）`);
     }
@@ -91,6 +95,7 @@ async function boot() {
     customers = await customersResponse.json();
     shopLevels = await levelsResponse.json();
     peddlers = await peddlersResponse.json();
+    employeeTemplates = await employeesResponse.json();
     goodsById = new Map(goodsList.map((goods) => [goods.id, goods]));
     renderRules();
     startNewGame();
@@ -102,7 +107,7 @@ async function boot() {
 
 function startNewGame() {
   state = Game.newGame(goodsList, shopLevels);
-  queue = Game.buildQueue(customers, state.day, state.seed, state.shopLevel, shopLevels);
+  queue = Game.buildQueue(customers, state.day, state.seed, state.shopLevel, shopLevels, Game.clerkCount(state));
   state.queue = queue;
   state.peddler = Game.rollPeddler(state, peddlers, goodsList, shopLevels);
   resetCounter();
@@ -110,7 +115,7 @@ function startNewGame() {
   restockPlan = {};
   dialogueText =
     "九洲坊市，落霞街尾。\n万宝阁的门板吱呀一声推开，祖传天机算盘挂在柜台上。\n\n点「下一位客人」开张。";
-  hintText = "M3 验证版：手动进货、修为分层客群、行商易物、九类货品。";
+  hintText = "M4 验证版：时辰接待、雇员代接、按昨日销量补货、行商易物。";
   render();
 }
 
@@ -118,7 +123,16 @@ function startNewGame() {
 
 function nextCustomer() {
   if (current || queue.length === 0) return;
+  if (Number(state.timeLeft ?? 0) <= 0) {
+    hintText = "今日时辰用尽，先结账收店；伙计会在收店时代接部分客人。";
+    render();
+    return;
+  }
   current = queue.shift();
+  state.queue = queue;
+  const time = Game.advanceTime(state, queue, goodsList);
+  queue = time.queue;
+  state.queue = queue;
   phase = "serving";
   guestMood = "happy";
   basket = [];
@@ -126,12 +140,23 @@ function nextCustomer() {
   counterPrice = 0;
   appraised = new Set();
   dialogueText = `${current.greet_line ?? ""}\n${current.hint_line ?? ""}`;
-  hintText = `这一单他最多要 ${current.wantCount ?? 1} 件，可以多选。`;
+  const notes = [];
+  if (time.served > 0) notes.push(`伙计代接 ${time.served} 位`);
+  if (time.left > 0) notes.push(`${time.left} 位等不及走了`);
+  hintText = `这一单他最多要 ${current.wantCount ?? 1} 件，可以多选。${notes.length ? `；${notes.join("，")}` : ""}`;
   render();
 }
 
 function callPeddler() {
   if (!state.peddler || current) return;
+  if (Number(state.timeLeft ?? 0) <= 0) {
+    hintText = "今日时辰用尽，行商明天再来。";
+    render();
+    return;
+  }
+  const time = Game.advanceTime(state, queue, goodsList);
+  queue = time.queue;
+  state.queue = queue;
   const offer = state.peddler;
   current = {
     kind: "peddler",
@@ -153,7 +178,10 @@ function callPeddler() {
   counterPrice = 0;
   appraised = new Set();
   dialogueText = `${offer.greet}\n${offer.hint}`;
-  hintText = "他是来卖货的。可以买、可以砍价，也可以拿自己的货换。";
+  const notes = [];
+  if (time.served > 0) notes.push(`伙计代接 ${time.served} 位`);
+  if (time.left > 0) notes.push(`${time.left} 位等不及走了`);
+  hintText = `他是来卖货的。可以买、可以砍价，也可以拿自己的货换。${notes.length ? `；${notes.join("，")}` : ""}`;
   render();
 }
 
@@ -413,12 +441,12 @@ function closeShop() {
     return;
   }
   if (queue.length > 0) {
-    hintText = "门口还有人等着，别关门太早。";
-    render();
-    return;
+    const sure = window.confirm(`还有 ${queue.length} 位客人没接待，他们会离开去别家，确定收店吗？`);
+    if (!sure) return;
   }
+  state.queue = queue;
   const report = Game.endDay(state, goodsList, shopLevels);
-  queue = Game.buildQueue(customers, state.day, state.seed, state.shopLevel, shopLevels);
+  queue = Game.buildQueue(customers, state.day, state.seed, state.shopLevel, shopLevels, Game.clerkCount(state));
   state.queue = queue;
   state.peddler = Game.rollPeddler(state, peddlers, goodsList, shopLevels);
   dialogueText = reportText(report);
@@ -434,6 +462,148 @@ function resetGame() {
 
 function toggleRules() {
   dom.rules.classList.toggle("hidden");
+}
+
+// ────────────────────────── 店铺管理面板 ──────────────────────────
+
+const PANEL_LABEL = {
+  employees: "雇员",
+  sect: "宗门",
+  alchemy: "炼丹阁",
+  forge: "炼器阁",
+  auction: "拍卖",
+  map: "地图",
+};
+
+const PANEL_PHASE = {
+  sect: "M4-4",
+  alchemy: "M4-3",
+  forge: "M4-3",
+  auction: "M4-6",
+  map: "M5",
+};
+
+function toggleShopPanel() {
+  dom.shopPanel.classList.toggle("hidden");
+  renderShopPanel();
+}
+
+function switchPanelTab(next) {
+  panelTab = next;
+  renderShopPanel();
+}
+
+function renderShopPanel() {
+  if (dom.shopPanel.classList.contains("hidden")) return;
+  dom.shopPanel.replaceChildren();
+
+  const head = el("div", "panel-head");
+  head.append(el("h3", "", "店铺管理"), miniButton("关闭", "", toggleShopPanel));
+  dom.shopPanel.append(head);
+
+  const tabs = el("div", "tabs panel-tabs");
+  for (const [key, label] of Object.entries(PANEL_LABEL)) {
+    const button = el("button", `tab${panelTab === key ? " active" : ""}`, label);
+    button.type = "button";
+    button.addEventListener("click", () => switchPanelTab(key));
+    tabs.append(button);
+  }
+  dom.shopPanel.append(tabs);
+
+  if (panelTab !== "employees") {
+    dom.shopPanel.append(
+      el("p", "stat muted", `${PANEL_LABEL[panelTab]}将在 ${PANEL_PHASE[panelTab] ?? "后续阶段"} 开放，当前只做入口占位。`),
+    );
+    return;
+  }
+
+  renderEmployeeTab();
+}
+
+function roleLabel(role) {
+  return role === "guard" ? "护卫" : "伙计";
+}
+
+function renderEmployeeTab() {
+  const hired = Array.isArray(state.employees) ? state.employees : [];
+  const slots = Game.employeeSlots(state, shopLevels);
+  const wage = Game.employeeWageTotal(state);
+
+  const summary = el("div", "emp-summary");
+  summary.append(
+    el("span", "stat", `雇员 ${hired.length}/${slots}`),
+    el("span", "stat muted", `日薪合计 ${wage}`),
+    el("span", "stat jade", `时辰 ${state.timeLeft ?? 0}/${Game.timeSlotsFor(state, shopLevels)}`),
+  );
+  dom.shopPanel.append(summary);
+
+  if (hired.length === 0) {
+    dom.shopPanel.append(el("p", "stat muted", "还没有雇员。伙计每天多 1 个时辰，收店时还能代接低阶客。"));
+  }
+
+  for (const employee of hired) {
+    const card = el("div", "emp-card");
+    const main = el("div", "emp-main");
+    main.append(
+      el("span", "emp-name", `${employee.name ?? "雇员"} · ${roleLabel(employee.role)}`),
+      el("span", "emp-meta",
+        `等级 ${employee.level ?? 1} · 技能 ${employee.skill ?? 1} · 日薪 ${employee.wage ?? 0} · ` +
+        `今日代接 ${employee.servedToday ?? 0}/${employee.auto_serve_limit ?? 0}`),
+    );
+    card.append(main);
+    const fire = miniButton(`解雇（补偿 ${employee.wage ?? 0}）`, "", () => doFireEmployee(employee.id));
+    fire.disabled = state.money < Number(employee.wage ?? 0);
+    fire.title = fire.disabled ? "灵石不足，付不起解雇补偿" : "解雇后次日少一个时辰";
+    card.append(fire);
+    dom.shopPanel.append(card);
+  }
+
+  dom.shopPanel.append(el("h4", "panel-subtitle", "可招聘"));
+  const candidates = employeeTemplates.filter(
+    (template) => !hired.some((employee) => employee.id === template.id),
+  );
+  if (candidates.length === 0) {
+    dom.shopPanel.append(el("p", "stat muted", "暂无可招聘人选，提升店铺等级后再看。"));
+    return;
+  }
+
+  for (const template of candidates) {
+    const card = el("div", "emp-card");
+    const main = el("div", "emp-main");
+    const unlock = Number(template.unlock_shop_level ?? 1);
+    main.append(
+      el("span", "emp-name", `${template.name ?? "雇员"} · ${roleLabel(template.role)}`),
+      el("span", "emp-meta",
+        `Lv.${unlock} 解锁 · 等级 ${template.level ?? 1} · 技能 ${template.skill ?? 1} · ` +
+        `日薪 ${template.wage ?? 0} · 每天代接 ${template.auto_serve_limit ?? 1}`),
+    );
+    card.append(main);
+
+    const hire = miniButton(`雇佣 ${template.hire_cost ?? 0}`, "gold", () => doHireEmployee(template));
+    const levelOk = Number(state.shopLevel) >= unlock;
+    const slotOk = hired.length < slots;
+    const moneyOk = state.money >= Number(template.hire_cost ?? 0);
+    hire.disabled = !levelOk || !slotOk || !moneyOk;
+    hire.title = !levelOk ? `需铺子 Lv.${unlock}` : !slotOk ? "雇员槽已满" : !moneyOk ? "灵石不足" : "招聘";
+    card.append(hire);
+    dom.shopPanel.append(card);
+  }
+}
+
+function doHireEmployee(template) {
+  const result = Game.hireEmployee(state, template, shopLevels);
+  hintText = result.ok
+    ? `${result.employee.name} 入职，招聘费 ${result.cost} 灵石；伙计每天多 1 个时辰。`
+    : `招聘失败：${result.reason}`;
+  render();
+}
+
+function doFireEmployee(employeeId) {
+  const result = Game.fireEmployee(state, employeeId);
+  hintText = result.ok
+    ? `${result.name} 结清 ${result.severance} 灵石走了，明天起少一个时辰。`
+    : `解雇失败：${result.reason}`;
+  render();
 }
 
 // ────────────────────────── 进货面板 ──────────────────────────
@@ -554,7 +724,7 @@ function loadGame() {
   state = loaded;
   queue = loaded.queue.length > 0
     ? loaded.queue
-    : Game.buildQueue(customers, state.day, state.seed, state.shopLevel, shopLevels);
+    : Game.buildQueue(customers, state.day, state.seed, state.shopLevel, shopLevels, Game.clerkCount(state));
   state.queue = queue;
   state.peddler = Game.rollPeddler(state, peddlers, goodsList, shopLevels);
   resetCounter();
@@ -567,6 +737,7 @@ function shopStateText() {
   if (phase === "peddler") return "行商上门";
   if (phase === "counter") return "议价中";
   if (current) return "待客中";
+  if (Number(state.timeLeft ?? 0) <= 0 && queue.length > 0) return "时辰用尽";
   if (queue.length === 0) return "今日已毕";
   return "待开场";
 }
@@ -585,6 +756,11 @@ function reportText(report) {
     `成交 ${report.deals} 件  ·  走掉 ${report.walked} 人`,
     `打坐悟道 +${report.meditate} 修为`,
   ];
+  if (report.autoServed > 0) lines.push(`伙计代接 ${report.autoServed} 单`);
+  if (report.leftUnserved > 0) lines.push(`${report.leftUnserved} 位客人没等到接待，去了别家`);
+  if (report.wages > 0) lines.push(`雇员工资 ${report.wages} 灵石`);
+  if (report.wageShortfall > 0) lines.push(`工资缺口 ${report.wageShortfall} 灵石（连续 3 天会离职）`);
+  if (Array.isArray(report.quit) && report.quit.length > 0) lines.push(`${report.quit.join("、")} 离职了`);
   if (report.restock > 0) lines.push(`明日备货支出 ${report.restock} 灵石`);
   if (report.stolenPenalty > 0) lines.push(`赃物被查，罚没 ${report.stolenPenalty} 灵石（声望 -8）`);
   lines.push("", `天亮了，第 ${state.day} 天开门，当前 Lv.${state.shopLevel}。`);
@@ -687,6 +863,7 @@ function render() {
   renderBasketArea();
   renderTabs();
   renderActions();
+  renderShopPanel();
 
   if (dialogueText !== lastDialogue) {
     lastDialogue = dialogueText;
@@ -705,8 +882,9 @@ function renderTop() {
   left.append(
     el("span", "brand", "万宝阁"),
     el("span", "level-badge", `Lv.${info.level} ${info.name}`),
-    el("span", "stat", `第 ${state.day} 天 · ${shopStateText()}`),
-    el("span", "stat jade", `灵潮 ${tideText()}`),
+    el("span", "stat", `第 ${state.day} 天 · 第 ${state.month ?? 1} 月 · ${shopStateText()}`),
+    el("span", "stat jade", `时辰 ${state.timeLeft ?? 0}/${Game.timeSlotsFor(state, shopLevels)}`),
+    el("span", "stat muted", `灵潮 ${tideText()}`),
     el("span", "stat muted", `客群 练气${mix.qi}% 筑基${mix.foundation}% 金丹${mix.golden}%`),
   );
 
@@ -715,6 +893,7 @@ function renderTop() {
     el("span", "stat gold", `${state.money} 灵石`),
     el("span", "stat", `修为 ${state.cultivation} / ${Game.nextRealmNeed(state)} · ${Game.realmName(state)}`),
     el("span", "stat", `声望 ${state.reputation}`),
+    el("span", "stat muted", `伙计 ${Game.clerkCount(state)}`),
   );
 
   if (next) {
@@ -763,10 +942,12 @@ function renderQueueList() {
     const body = el("div", "queue-body");
     const name = el("span", "queue-name", guest.name ?? "客人");
     name.style.color = Game.REALM_COLOR[guest.realm_tier] ?? Game.REALM_COLOR.qi;
+    const wait = Number(guest.waitLeft ?? 0);
     body.append(
       name,
       el("span", "queue-meta", `${guest.realm ?? ""} · ${guest.identity ?? ""}`),
-      el("span", "queue-meta", `预算约 ${guest.budget ?? 0} · 要 ${guest.wantCount ?? 1} 件`),
+      el("span", `queue-meta${wait <= 1 ? " queue-wait-low" : ""}`,
+        `预算约 ${guest.budget ?? 0} · 要 ${guest.wantCount ?? 1} 件 · 等 ${wait} 时辰`),
     );
     item.append(body);
     dom.queue.append(item);
@@ -1033,6 +1214,7 @@ function renderActions() {
     dom.bottombar.append(
       mkButton("送客", "", leaveCustomer),
       el("span", "spacer"),
+      mkButton("店铺", "", toggleShopPanel),
       mkButton("存档", "", saveGame),
       mkButton("读档", "", loadGame),
     );
@@ -1043,7 +1225,7 @@ function renderActions() {
   const hasBasket = basket.length > 0;
 
   const next = mkButton("下一位客人", "jade", nextCustomer);
-  next.disabled = hasCustomer || queue.length === 0;
+  next.disabled = hasCustomer || queue.length === 0 || Number(state.timeLeft ?? 0) <= 0;
 
   const minus = mkButton("-5%", "", () => stepPrice(-0.05));
   minus.disabled = !hasBasket;
@@ -1067,7 +1249,7 @@ function renderActions() {
   leaveButton.disabled = !hasCustomer;
 
   const closeButton = mkButton("结账收店", "red", closeShop);
-  closeButton.disabled = hasCustomer || queue.length > 0;
+  closeButton.disabled = hasCustomer;
 
   dom.bottombar.append(
     next,
@@ -1081,6 +1263,7 @@ function renderActions() {
     leaveButton,
     el("span", "spacer"),
     closeButton,
+    mkButton("店铺", "", toggleShopPanel),
     mkButton("存档", "", saveGame),
     mkButton("读档", "", loadGame),
     mkButton("重开", "", resetGame),
@@ -1093,6 +1276,10 @@ function renderRules() {
 
   const list = el("ol");
   [
+    "一天 4 个时辰；每次「下一位客人」或接待行商消耗 1 个时辰。",
+    "等待中的客人每过 1 个时辰耐心 -1，归零会离开去别家（不扣声望）。",
+    "Lv.2 起可在「店铺 → 雇员」雇伙计：每天 +1 个时辰，收店时还能代接低阶客。",
+    "雇员日薪在日结扣除；连续 3 天付不起工资，雇员会离职。",
     "每天开门自动补货：按昨日各品类销量 + 2 进货，每种货至少 1 件（可在「进货」页关闭）。",
     "灵石不够时按比例少进，优先保证便宜货。",
     "也可以自己决定进什么：右栏「进货」页逐件加减，「按昨日需求」与「全补满」是两种快捷填法。",

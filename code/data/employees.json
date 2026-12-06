@@ -1,0 +1,50 @@
+[
+    {
+        "id": "emp_clerk_01",
+        "name": "阿福",
+        "role": "clerk",
+        "level": 1,
+        "skill": 1,
+        "wage": 25,
+        "hire_cost": 60,
+        "unlock_shop_level": 2,
+        "auto_serve_limit": 1,
+        "traits": ["手脚快"]
+    },
+    {
+        "id": "emp_clerk_02",
+        "name": "小满",
+        "role": "clerk",
+        "level": 2,
+        "skill": 2,
+        "wage": 50,
+        "hire_cost": 140,
+        "unlock_shop_level": 3,
+        "auto_serve_limit": 1,
+        "traits": ["嘴甜"]
+    },
+    {
+        "id": "emp_clerk_03",
+        "name": "老陈",
+        "role": "clerk",
+        "level": 3,
+        "skill": 3,
+        "wage": 85,
+        "hire_cost": 280,
+        "unlock_shop_level": 4,
+        "auto_serve_limit": 2,
+        "traits": ["老练"]
+    },
+    {
+        "id": "emp_clerk_04",
+        "name": "阿棠",
+        "role": "clerk",
+        "level": 4,
+        "skill": 4,
+        "wage": 130,
+        "hire_cost": 520,
+        "unlock_shop_level": 5,
+        "auto_serve_limit": 2,
+        "traits": ["眼尖"]
+    }
+]

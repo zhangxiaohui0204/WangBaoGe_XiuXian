@@ -500,6 +500,66 @@ body {
 .rules h3 { margin: 0 0 5px; font-size: 14px; color: var(--gold); }
 .rules ol { margin: 0 0 8px; padding-left: 17px; color: var(--text); }
 
+/* ───────── 店铺管理面板 ───────── */
+
+.queue-wait-low { color: var(--red); }
+
+.shop-panel {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(560px, calc(100vw - 24px));
+  max-height: 78vh;
+  overflow: auto;
+  padding: 12px 14px;
+  border: 2px solid var(--gold);
+  border-radius: 10px;
+  background: #241f1b;
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.65);
+  font-size: 12.5px;
+  line-height: 1.6;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.panel-head h3 { margin: 0; font-size: 15px; color: var(--gold); }
+.panel-tabs { flex-wrap: wrap; }
+.panel-tabs .tab { flex: 0 0 auto; }
+.panel-subtitle { margin: 6px 0 0; font-size: 13px; color: var(--gold); }
+
+.emp-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--line);
+}
+
+.emp-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 7px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel-2);
+}
+
+.emp-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.emp-name { color: var(--text); font-weight: 600; }
+.emp-meta { color: var(--muted); font-size: 11.5px; }
+
 /* ───────── 窄屏 ───────── */
 
 @media (max-width: 1180px) {

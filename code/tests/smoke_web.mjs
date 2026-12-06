@@ -4,7 +4,8 @@
  *   node code/tests/smoke_web.mjs
  *
  * 覆盖：数据完整性、客流确定性、价格边界、预算生效、议价四分支、
- *      按昨日销量补货、店铺升级、货品解锁、100 天经营、存档 v3 与旧档迁移。
+ *      按昨日销量补货、店铺升级、货品解锁、时辰/排队/雇员、100 天经营、
+ *      存档 v4 与 v1~v3 旧档迁移。
  */
 
 import { readFileSync } from "node:fs";
@@ -19,6 +20,7 @@ const DATA_ROOT = path.resolve(HERE, "..", "data");
 const goodsJson = JSON.parse(readFileSync(path.join(DATA_ROOT, "goods.json"), "utf8"));
 const customers = JSON.parse(readFileSync(path.join(DATA_ROOT, "customers.json"), "utf8"));
 const shopLevels = JSON.parse(readFileSync(path.join(DATA_ROOT, "shop_levels.json"), "utf8"));
+const employeeTemplates = JSON.parse(readFileSync(path.join(DATA_ROOT, "employees.json"), "utf8"));
 const goodsList = Object.values(goodsJson);
 const goodsById = new Map(goodsList.map((goods) => [goods.id, goods]));
 
@@ -319,90 +321,117 @@ for (let d = 0; d < 20; d += 1) {
 }
 check(penalized > 0, "赃物应偶尔被查并按罚灵石");
 
-// 8. 一百天经营（含升级）
-const state = Game.newGame(goodsList, shopLevels, 777);
-let deals = 0;
-let walked = 0;
-const capHistory = [];
-const levelLog = [];
+// 7.12 时辰、排队与雇员
+const clock = Game.newGame(goodsList, shopLevels, 70);
+check(clock.month === 1, "开局应为第 1 月");
+check(clock.timeLeft === 4, "开局应有 4 个时辰");
+check(Game.timeSlotsFor(clock, shopLevels) === 4, "无雇员时每日 4 时辰");
 
-for (let round = 0; round < 100; round += 1) {
-  const dayQueue = Game.buildQueue(customers, state.day, state.seed, state.shopLevel, shopLevels);
+const waitState = Game.newGame(goodsList, shopLevels, 71);
+const repBefore = waitState.reputation;
+waitState.timeLeft = 1;
+waitState.queue = [{
+  uid: "w1", name: "等待客", realm_tier: "qi", budget: 100,
+  want_categories: ["pill"], patienceLeft: 2, waitLeft: 1,
+}];
+const waitResult = Game.advanceTime(waitState, waitState.queue, goodsList);
+check(waitResult.left === 1 && waitResult.queue.length === 0, "等待归零应离开");
+check(waitState.timeLeft === 0, "应消耗 1 个时辰");
+check(waitState.reputation === repBefore, "超时离开不应扣声望");
+check(waitState.today.left === 1, "日统计应记录超时流失");
 
-  for (const customer of dayQueue) {
-    const candidates = goodsList
-      .filter((goods) => Game.isUnlocked(goods, state.shopLevel) && Game.stockOf(state, goods.id) > 0 && Game.wants(customer, goods))
-      .sort((a, b) => b.base_price - a.base_price);
-    if (candidates.length === 0) break;
+const hireState = Game.newGame(goodsList, shopLevels, 72);
+hireState.shopLevel = 2;
+hireState.money = 1000;
+const clerkTemplate = employeeTemplates.find((item) => item.role === "clerk");
+const hireResult = Game.hireEmployee(hireState, clerkTemplate, shopLevels);
+check(hireResult.ok, `应能雇伙计：${hireResult.reason ?? ""}`);
+check(hireState.employees.length === 1, "雇员应入列");
+check(Game.timeSlotsFor(hireState, shopLevels) === 5, "雇 1 名伙计后应有 5 个时辰");
+check(hireState.money === 1000 - clerkTemplate.hire_cost, "招聘应扣费");
+const fireResult = Game.fireEmployee(hireState, hireState.employees[0].id);
+check(fireResult.ok && hireState.employees.length === 0, "应能解雇");
+check(Game.timeSlotsFor(hireState, shopLevels) === 4, "解雇后次日时辰恢复");
 
-    const goods = candidates[0];
-    const price = Game.marketPrice(goods, state.day, state.seed);
-    const result = Game.evaluate(customer, goods, price, state.reputation);
+const autoState = Game.newGame(goodsList, shopLevels, 73);
+autoState.shopLevel = 2;
+autoState.money = 1000;
+Game.hireEmployee(autoState, clerkTemplate, shopLevels);
+autoState.timeLeft = 4;
+autoState.queue = [{
+  uid: "a1", name: "散修", realm_tier: "qi", budget: 200,
+  want_categories: ["pill"], patienceLeft: 3, waitLeft: 1,
+}];
+const autoResult = Game.advanceTime(autoState, autoState.queue, goodsList);
+check(autoResult.served === 1 && autoResult.left === 0, "伙计应代接低阶客");
+check(autoState.today.autoServed === 1, "应记代接 1 单");
+check(autoState.employees[0].servedToday === 1, "伙计当日代接次数应增加");
+check(autoState.money > 1000 - clerkTemplate.hire_cost, "代接应产生收入");
 
-    if (result.outcome === "accept") {
-      Game.recordDeal(state, goods, price);
-      deals += 1;
-    } else if (result.outcome === "counter") {
-      Game.recordDeal(state, goods, result.counter);
-      deals += 1;
-    } else {
-      customer.patienceLeft -= 1;
-      if (customer.patienceLeft <= 0) {
-        Game.recordWalkaway(state);
-        walked += 1;
-      }
-    }
-  }
+const wageState = Game.newGame(goodsList, shopLevels, 74);
+wageState.shopLevel = 2;
+wageState.money = 1000;
+Game.hireEmployee(wageState, clerkTemplate, shopLevels);
+wageState.timeLeft = 0;
+const wageReport = Game.endDay(wageState, goodsList, shopLevels);
+check(wageReport.wages === clerkTemplate.wage, "日结应扣工资");
+check(wageState.timeLeft === Game.timeSlotsFor(wageState, shopLevels), "日结后时辰应重置");
+check(wageState.employees[0].servedToday === 0, "次日代接次数应重置");
 
-  Game.endDay(state, goodsList, shopLevels);
-  capHistory.push(Game.capFor(state, shopLevels));
+const brokeStaff = Game.newGame(goodsList, shopLevels, 75);
+brokeStaff.shopLevel = 2;
+brokeStaff.money = 1000;
+Game.hireEmployee(brokeStaff, clerkTemplate, shopLevels);
+brokeStaff.money = 0;
+brokeStaff.autoRestock = false;
+let quitReport = null;
+for (let day = 0; day < 3; day += 1) quitReport = Game.endDay(brokeStaff, goodsList, shopLevels);
+check(brokeStaff.employees.length === 0, "连续 3 天欠薪应离职");
+check(quitReport.quit.length === 1, "日结应报告离职");
 
-  let upgradeResult = Game.upgradeShop(state, goodsList, shopLevels);
-  while (upgradeResult.ok) {
-    capHistory.push(Game.capFor(state, shopLevels));
-    levelLog.push(`第 ${state.day} 天升到 Lv.${state.shopLevel}`);
-    upgradeResult = Game.upgradeShop(state, goodsList, shopLevels);
-  }
+// 8. 一百天经营（含升级、时辰与等待）
+function tryHireClerks(sim) {
+  const slots = Game.employeeSlots(sim, shopLevels);
+  if (sim.employees.length >= slots) return;
+  const candidates = employeeTemplates
+    .filter((template) => !sim.employees.some((employee) => employee.id === template.id))
+    .filter((template) => Number(sim.shopLevel) >= Number(template.unlock_shop_level ?? 1))
+    .filter((template) => sim.money >= Number(template.hire_cost ?? 0) + 200)
+    .sort((a, b) => Number(a.hire_cost ?? 0) - Number(b.hire_cost ?? 0));
+  if (candidates.length > 0) Game.hireEmployee(sim, candidates[0], shopLevels);
 }
 
-check(state.day === 101, `跑完 100 天后天数应为 101，实际 ${state.day}`);
-check(Number.isFinite(state.money) && state.money >= 0, `灵石异常：${state.money}`);
-check(Number.isFinite(state.cultivation), `修为异常：${state.cultivation}`);
-check(state.cultivation > 0, "修为没有增长");
-check(Game.realmName(state) !== "练气一层", `应至少突破一次，实际 ${Game.realmName(state)}`);
-check(state.shopLevel >= 2, `100 天后铺子应至少升到 2 级，实际 ${state.shopLevel}`);
-check(state.today.revenue === 0 && state.today.deals === 0, "日结后今日统计未清零");
-
-const capNow = Game.capFor(state, shopLevels);
-let totalStock = 0;
-for (const goods of goodsList) {
-  const stock = Game.stockOf(state, goods.id);
-  check(stock >= 0, `${goods.id} 库存为负`);
-  check(stock <= capNow, `${goods.id} 库存超过上限：${stock} > ${capNow}`);
-  totalStock += stock;
-}
-
-// 自动补货按昨日销量走之后，库存不应长期贴着上限，备货支出也不应远高于售出成本
-const stockCeiling = capNow * Game.unlockedGoods(state, goodsList).length;
-check(totalStock <= stockCeiling * 0.6, `库存积压过多：${totalStock} / 上限 ${stockCeiling}`);
-check(
-  state.totals.restock <= state.totals.cost * 1.2,
-  `备货支出应贴近售出成本：备货 ${state.totals.restock} / 成本 ${state.totals.cost}`,
-);
-
-// 8.5 策略对比：按市价报价 vs 每件加价 5%
-function simulateStrategy(days, markup) {
-  const sim = Game.newGame(goodsList, shopLevels, 777);
+function runSimulation(days, options = {}) {
+  const markup = Number(options.markup ?? 0);
+  const sim = Game.newGame(goodsList, shopLevels, options.seed ?? 777);
   let dealCount = 0;
   let walkCount = 0;
+  let autoServed = 0;
+  let leftCount = 0;
+  let noStock = 0;
+  const capHistory = [];
+  const levelLog = [];
 
   for (let round = 0; round < days; round += 1) {
-    const dayQueue = Game.buildQueue(customers, sim.day, sim.seed, sim.shopLevel, shopLevels);
-    for (const customer of dayQueue) {
+    if (options.hireClerks) tryHireClerks(sim);
+    sim.timeLeft = Game.timeSlotsFor(sim, shopLevels);
+    sim.queue = Game.buildQueue(
+      customers, sim.day, sim.seed, sim.shopLevel, shopLevels, Game.clerkCount(sim),
+    );
+
+    while (sim.timeLeft > 0 && sim.queue.length > 0) {
+      const customer = sim.queue.shift();
+      const time = Game.advanceTime(sim, sim.queue, goodsList);
+      sim.queue = time.queue;
+
       const candidates = goodsList
-        .filter((g) => Game.isUnlocked(g, sim.shopLevel) && Game.stockOf(sim, g.id) > 0 && Game.wants(customer, g))
+        .filter((goods) => Game.isUnlocked(goods, sim.shopLevel) && Game.stockOf(sim, goods.id) > 0 && Game.wants(customer, goods))
+        .filter((goods) => Game.marketPrice(goods, sim.day, sim.seed) <= Number(customer.budget ?? 0))
         .sort((a, b) => b.base_price - a.base_price);
-      if (candidates.length === 0) break;
+      if (candidates.length === 0) {
+        noStock += 1;
+        continue;
+      }
 
       const goods = candidates[0];
       const price = Math.round(Game.marketPrice(goods, sim.day, sim.seed) * (1 + markup));
@@ -423,20 +452,131 @@ function simulateStrategy(days, markup) {
       }
     }
 
-    Game.endDay(sim, goodsList, shopLevels);
+    const report = Game.endDay(sim, goodsList, shopLevels);
+    autoServed += report.autoServed;
+    leftCount += report.leftUnserved;
+    capHistory.push(Game.capFor(sim, shopLevels));
+
     let upgradeResult = Game.upgradeShop(sim, goodsList, shopLevels);
-    while (upgradeResult.ok) upgradeResult = Game.upgradeShop(sim, goodsList, shopLevels);
+    while (upgradeResult.ok) {
+      capHistory.push(Game.capFor(sim, shopLevels));
+      levelLog.push(`第 ${sim.day} 天升到 Lv.${sim.shopLevel}`);
+      upgradeResult = Game.upgradeShop(sim, goodsList, shopLevels);
+    }
   }
 
-  return { sim, dealCount, walkCount };
+  return { sim, dealCount, walkCount, autoServed, leftCount, noStock, capHistory, levelLog };
 }
 
-const strategyBase = simulateStrategy(100, 0);
-const strategyPlus = simulateStrategy(100, 0.05);
+const run = runSimulation(100, { seed: 777 });
+const state = run.sim;
+const deals = run.dealCount;
+const walked = run.walkCount;
+const capHistory = run.capHistory;
+const levelLog = run.levelLog;
+
+check(state.day === 101, `跑完 100 天后天数应为 101，实际 ${state.day}`);
+check(Number.isFinite(state.money) && state.money >= 0, `灵石异常：${state.money}`);
+check(Number.isFinite(state.cultivation), `修为异常：${state.cultivation}`);
+check(state.cultivation > 0, "修为没有增长");
+check(Game.realmName(state) !== "练气一层", `应至少突破一次，实际 ${Game.realmName(state)}`);
+check(state.shopLevel >= 2, `100 天后铺子应至少升到 2 级，实际 ${state.shopLevel}`);
+check(state.today.revenue === 0 && state.today.deals === 0, "日结后今日统计未清零");
+check(state.totals.left > 0, "无雇员时应有顾客因等待/收店离开");
+check(run.leftCount === state.totals.left, `流失计数不一致：${run.leftCount} / ${state.totals.left}`);
+check(state.totals.wages === 0, "没有雇员时不应有工资支出");
+check(state.timeLeft === Game.timeSlotsFor(state, shopLevels), "日结后时辰应重置");
+check(state.queue.length === 0, "日结后旧队列应清空");
+check(state.month === Math.floor((state.day - 1) / 30) + 1, `月份应与天数同步，实际 ${state.month}`);
+
+const capNow = Game.capFor(state, shopLevels);
+let totalStock = 0;
+for (const goods of goodsList) {
+  const stock = Game.stockOf(state, goods.id);
+  check(stock >= 0, `${goods.id} 库存为负`);
+  check(stock <= capNow, `${goods.id} 库存超过上限：${stock} > ${capNow}`);
+  totalStock += stock;
+}
+
+// 自动补货按昨日销量走之后，库存不应长期贴着上限，备货支出也不应远高于售出成本
+const stockCeiling = capNow * Game.unlockedGoods(state, goodsList).length;
+check(totalStock <= stockCeiling * 0.6, `库存积压过多：${totalStock} / 上限 ${stockCeiling}`);
+check(
+  state.totals.restock <= state.totals.cost * 1.2,
+  `备货支出应贴近售出成本：备货 ${state.totals.restock} / 成本 ${state.totals.cost}`,
+);
+
+// 8.5 策略对比：按市价报价 vs 每件加价 5%
+const strategyBase = runSimulation(100, { seed: 777, markup: 0 });
+const strategyPlus = runSimulation(100, { seed: 777, markup: 0.05 });
 console.log("策略对比（同一存档种子，各跑 100 天）：");
-console.log(`  按市价：成交 ${strategyBase.dealCount} · 走客 ${strategyBase.walkCount} · 营业额 ${strategyBase.sim.totals.revenue} · 成本 ${strategyBase.sim.totals.cost} · 备货 ${strategyBase.sim.totals.restock} · 现金 ${strategyBase.sim.money} · 修为 ${strategyBase.sim.cultivation}`);
-console.log(`  加价5%：成交 ${strategyPlus.dealCount} · 走客 ${strategyPlus.walkCount} · 营业额 ${strategyPlus.sim.totals.revenue} · 成本 ${strategyPlus.sim.totals.cost} · 备货 ${strategyPlus.sim.totals.restock} · 现金 ${strategyPlus.sim.money} · 修为 ${strategyPlus.sim.cultivation}`);
+console.log(`  按市价：成交 ${strategyBase.dealCount} · 走客 ${strategyBase.walkCount} · 迟到 ${strategyBase.leftCount} · 代接 ${strategyBase.autoServed} · 营业额 ${strategyBase.sim.totals.revenue} · 成本 ${strategyBase.sim.totals.cost} · 备货 ${strategyBase.sim.totals.restock} · 现金 ${strategyBase.sim.money} · 修为 ${strategyBase.sim.cultivation}`);
+console.log(`  加价5%：成交 ${strategyPlus.dealCount} · 走客 ${strategyPlus.walkCount} · 迟到 ${strategyPlus.leftCount} · 代接 ${strategyPlus.autoServed} · 营业额 ${strategyPlus.sim.totals.revenue} · 成本 ${strategyPlus.sim.totals.cost} · 备货 ${strategyPlus.sim.totals.restock} · 现金 ${strategyPlus.sim.money} · 修为 ${strategyPlus.sim.cultivation}`);
 check(strategyBase.sim.day === 101 && strategyPlus.sim.day === 101, "两个策略都应完整跑完 100 天");
+
+const staffedRun = runSimulation(100, { seed: 777, hireClerks: true });
+check(staffedRun.sim.totals.wages > 0, "雇伙计跑法应产生工资支出");
+check(staffedRun.leftCount <= run.leftCount, `雇伙计后流失不应增加（${run.leftCount} / ${staffedRun.leftCount}）`);
+check(staffedRun.dealCount >= run.dealCount, `雇伙计后成交不应减少（${run.dealCount} / ${staffedRun.dealCount}）`);
+console.log(
+  `  雇伙计：成交 ${staffedRun.dealCount} · 迟到 ${staffedRun.leftCount} · 代接 ${staffedRun.autoServed} · ` +
+    `工资 ${staffedRun.sim.totals.wages} · 现金 ${staffedRun.sim.money} · Lv.${staffedRun.sim.shopLevel}`,
+);
+
+// 8.6 雇员对比：同一队列（Lv.4），无伙计 vs 2 名伙计
+function runControlledDay(level, clerkCount, seed) {
+  const sim = Game.newGame(goodsList, shopLevels, seed);
+  sim.shopLevel = level;
+  sim.money = 100000;
+  sim.cultivation = 1e6;
+  const cap = Game.capFor(sim, shopLevels);
+  for (const goods of goodsList) {
+    sim.inventory[goods.id] = Game.isUnlocked(goods, level) ? cap : 0;
+  }
+
+  const picks = employeeTemplates
+    .filter((template) => template.role === "clerk" && Number(template.unlock_shop_level ?? 1) <= level)
+    .sort((a, b) => Number(a.hire_cost ?? 0) - Number(b.hire_cost ?? 0))
+    .slice(0, clerkCount);
+  for (const template of picks) Game.hireEmployee(sim, template, shopLevels);
+
+  sim.timeLeft = Game.timeSlotsFor(sim, shopLevels);
+  sim.queue = Game.buildQueue(customers, 7, seed, level, shopLevels, Game.clerkCount(sim));
+
+  while (sim.timeLeft > 0 && sim.queue.length > 0) {
+    const customer = sim.queue.shift();
+    const time = Game.advanceTime(sim, sim.queue, goodsList);
+    sim.queue = time.queue;
+
+    const candidates = goodsList
+      .filter((goods) => Game.isUnlocked(goods, sim.shopLevel) && Game.stockOf(sim, goods.id) > 0 && Game.wants(customer, goods))
+      .filter((goods) => Game.marketPrice(goods, sim.day, sim.seed) <= Number(customer.budget ?? 0))
+      .sort((a, b) => b.base_price - a.base_price);
+    if (candidates.length === 0) continue;
+
+    const goods = candidates[0];
+    const price = Game.marketPrice(goods, sim.day, sim.seed);
+    const result = Game.evaluate(customer, goods, price, sim.reputation);
+    if (result.outcome === "accept") Game.recordDeal(sim, goods, price);
+    else if (result.outcome === "counter") Game.recordDeal(sim, goods, result.counter);
+  }
+
+  const report = Game.endDay(sim, goodsList, shopLevels);
+  return {
+    sim,
+    auto: sim.totals.autoServed,
+    left: sim.totals.left,
+    wages: report.wages,
+    revenue: sim.totals.revenue,
+  };
+}
+
+const soloDay = runControlledDay(4, 0, 9001);
+const staffedDay = runControlledDay(4, 2, 9001);
+check(staffedDay.revenue >= soloDay.revenue, `雇伙计后营业额不应下降（${soloDay.revenue} / ${staffedDay.revenue}）`);
+check(staffedDay.left <= soloDay.left, `雇伙计后流失不应增加（${soloDay.left} / ${staffedDay.left}）`);
+check(staffedDay.wages > 0, "雇伙计应产生工资支出");
+console.log(`雇员对比（Lv.4 同队列）：无伙计 收入 ${soloDay.revenue} · 流失 ${soloDay.left} ｜ 2 伙计 收入 ${staffedDay.revenue} · 流失 ${staffedDay.left} · 工资 ${staffedDay.wages}`);
 
 // 9. 存档 v2 与 v1 迁移
 state.queue = Game.buildQueue(customers, state.day, state.seed, state.shopLevel, shopLevels);
@@ -444,9 +584,44 @@ const restored = Game.deserialize(JSON.parse(JSON.stringify(Game.serialize(state
 check(restored !== null, "存档往返失败");
 if (restored) {
   check(restored.day === state.day, "存档后天数不一致");
+  check(restored.month === state.month, "存档后月份不一致");
   check(restored.shopLevel === state.shopLevel, "存档后等级不一致");
   check(restored.money === state.money, "存档后灵石不一致");
+  check(restored.timeLeft === state.timeLeft, "存档后时辰不一致");
   check(restored.queue.length === state.queue.length, "存档应保留当日客流");
+}
+
+const savedStaff = Game.newGame(goodsList, shopLevels, 76);
+savedStaff.shopLevel = 2;
+savedStaff.money = 1000;
+Game.hireEmployee(savedStaff, clerkTemplate, shopLevels);
+savedStaff.timeLeft = 3;
+savedStaff.queue = [{
+  uid: "s1", name: "存档客", realm_tier: "qi", budget: 100,
+  want_categories: ["pill"], patienceLeft: 2, waitLeft: 2,
+}];
+const restoredStaff = Game.deserialize(
+  JSON.parse(JSON.stringify(Game.serialize(savedStaff))),
+  goodsList,
+  shopLevels,
+);
+check(restoredStaff !== null, "v4 雇员存档往返失败");
+if (restoredStaff) {
+  check(restoredStaff.employees.length === 1, "v4 存档应保留雇员");
+  check(restoredStaff.timeLeft === 3, "v4 存档应保留时辰");
+  check(restoredStaff.queue[0]?.waitLeft === 2, "v4 存档应保留等待数");
+}
+
+const v3 = Game.deserialize(
+  { version: 3, state: { day: 31, money: 500, shopLevel: 2, inventory: { pill_huiling_1: 2 } } },
+  goodsList,
+  shopLevels,
+);
+check(v3 !== null, "v3 存档应能迁移");
+if (v3) {
+  check(v3.month === 2, `v3 存档月份应按天数推导，实际 ${v3.month}`);
+  check(v3.employees.length === 0, "v3 存档默认没有雇员");
+  check(v3.timeLeft === 4, "v3 存档默认 4 个时辰");
 }
 
 const legacy = Game.deserialize(
@@ -497,8 +672,8 @@ for (const category of ["pill", "talisman", "weapon", "artifact", "beast"]) {
 
 const sample = goodsById.get("pill_huiling_1");
 console.log(
-  `模拟结果：100 天 · 成交 ${deals} 单 · 走客 ${walked} 人 · 灵石 ${state.money} · ` +
-    `修为 ${state.cultivation} · 境界 ${Game.realmName(state)} · 铺子 Lv.${state.shopLevel}`,
+  `模拟结果：100 天 · 成交 ${deals} 单 · 走客 ${walked} 人 · 迟到 ${run.leftCount} 人 · 代接 ${run.autoServed} 单 · ` +
+    `灵石 ${state.money} · 修为 ${state.cultivation} · 境界 ${Game.realmName(state)} · 铺子 Lv.${state.shopLevel}`,
 );
 console.log(`样例市价：${sample.name} 第 1 天 = ${Game.marketPrice(sample, 1, 777)} 灵石`);
 console.log(`库存上限变化：${Array.from(new Set(capHistory)).join(" -> ")}`);

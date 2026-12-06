@@ -1,27 +1,27 @@
 [
     {
         "level": 1, "name": "破铺", "cost": 0, "cultivation": 0,
-        "customers_per_day": 3, "stock_cap": 3,
+        "customers_per_day": 3, "stock_cap": 3, "employee_slots": 1,
         "budget_scale": 1.0, "peddler_chance": 0.12
     },
     {
         "level": 2, "name": "小铺", "cost": 800, "cultivation": 100,
-        "customers_per_day": 4, "stock_cap": 5,
+        "customers_per_day": 4, "stock_cap": 5, "employee_slots": 2,
         "budget_scale": 1.15, "peddler_chance": 0.12
     },
     {
         "level": 3, "name": "名店", "cost": 2000, "cultivation": 700,
-        "customers_per_day": 5, "stock_cap": 8,
+        "customers_per_day": 5, "stock_cap": 8, "employee_slots": 3,
         "budget_scale": 1.3, "peddler_chance": 0.12
     },
     {
         "level": 4, "name": "坊市巨头", "cost": 8000, "cultivation": 2500,
-        "customers_per_day": 6, "stock_cap": 12,
+        "customers_per_day": 6, "stock_cap": 12, "employee_slots": 4,
         "budget_scale": 1.5, "peddler_chance": 0.12
     },
     {
         "level": 5, "name": "商道传奇", "cost": 25000, "cultivation": 5000,
-        "customers_per_day": 8, "stock_cap": 16,
+        "customers_per_day": 8, "stock_cap": 16, "employee_slots": 5,
         "budget_scale": 1.8, "peddler_chance": 0.12
     }
 ]

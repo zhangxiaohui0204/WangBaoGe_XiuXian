@@ -5,9 +5,10 @@
  *
  * M3 新增：手动进货、等级权重客群与预算缩放、功法/傀儡/仙草/材料四类、
  *           行商（兜售 / 以物易物 / 赝品 / 赃物）、按品类销售统计、存档 v3。
+ * M4-0/1 新增：境界扩到元婴、时辰与排队等待、雇员（伙计）招聘/工资/代接、存档 v4。
  */
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 export const RULES = Object.freeze({
   startMoney: 500,
@@ -28,6 +29,11 @@ export const RULES = Object.freeze({
   tideJitter: 0.04,
   priceJitterMin: 0.92,
   priceJitterRange: 0.16,
+  // 时辰与雇员
+  baseTimeSlots: 4,
+  autoServePriceFactor: 0.95,
+  autoServeBudgetCap: 800,
+  unpaidQuitDays: 3,
   // 行商
   haggleRatio: 0.8,
   haggleSuccess: 0.5,
@@ -49,6 +55,12 @@ export const REALMS = Object.freeze([
   { name: "练气九层", need: 4200 },
   { name: "筑基", need: 6000 },
   { name: "筑基中期", need: 12000 },
+  { name: "筑基后期", need: 20000 },
+  { name: "金丹初期", need: 40000 },
+  { name: "金丹中期", need: 65000 },
+  { name: "金丹后期", need: 100000 },
+  { name: "元婴初期", need: 160000 },
+  { name: "元婴中期", need: 250000 },
 ]);
 
 export const CATEGORY_LABEL = Object.freeze({
@@ -114,11 +126,11 @@ export function marketPrice(goods, day, seedValue) {
 // ────────────────────────── 等级与状态 ──────────────────────────
 
 export function emptyToday() {
-  return { revenue: 0, cost: 0, deals: 0, walked: 0, byCategory: {} };
+  return { revenue: 0, cost: 0, deals: 0, walked: 0, left: 0, autoServed: 0, byCategory: {} };
 }
 
 export function emptyTotals() {
-  return { revenue: 0, cost: 0, deals: 0, days: 0, restock: 0 };
+  return { revenue: 0, cost: 0, deals: 0, days: 0, restock: 0, wages: 0, left: 0, autoServed: 0 };
 }
 
 export function levelInfo(state, shopLevels) {
@@ -126,7 +138,7 @@ export function levelInfo(state, shopLevels) {
   for (const item of list) {
     if (Number(item.level) === Number(state.shopLevel)) return item;
   }
-  return list[0] ?? { level: 1, name: "破铺", cost: 0, cultivation: 0, customers_per_day: 3, stock_cap: 3, budget_scale: 1, peddler_chance: 0.12 };
+  return list[0] ?? { level: 1, name: "破铺", cost: 0, cultivation: 0, customers_per_day: 3, stock_cap: 3, employee_slots: 1, budget_scale: 1, peddler_chance: 0.12 };
 }
 
 export function nextLevelInfo(state, shopLevels) {
@@ -153,6 +165,7 @@ export function newGame(goodsList, shopLevels, seedValue = Date.now()) {
 
   return {
     day: 1,
+    month: 1,
     shopLevel: level,
     money: RULES.startMoney,
     reputation: RULES.startReputation,
@@ -163,6 +176,8 @@ export function newGame(goodsList, shopLevels, seedValue = Date.now()) {
     totals: emptyTotals(),
     seed: seedValue,
     queue: [],
+    timeLeft: RULES.baseTimeSlots,
+    employees: [],
     autoRestock: true,
     suspect: {},
     stolenHeat: 0,
@@ -184,6 +199,167 @@ export function unlockedGoods(state, goodsList) {
 
 export function lockedGoods(state, goodsList) {
   return goodsList.filter((goods) => !isUnlocked(goods, state.shopLevel));
+}
+
+// ────────────────────────── 时辰与雇员 ──────────────────────────
+
+export function clerkCount(state) {
+  return (Array.isArray(state.employees) ? state.employees : []).filter((item) => item.role === "clerk").length;
+}
+
+export function employeeSlots(state, shopLevels) {
+  return Math.max(1, Number(levelInfo(state, shopLevels).employee_slots ?? 1));
+}
+
+export function timeSlotsFor(state, shopLevels) {
+  return Math.max(1, RULES.baseTimeSlots + clerkCount(state));
+}
+
+export function employeeWageTotal(state) {
+  return (Array.isArray(state.employees) ? state.employees : []).reduce(
+    (sum, item) => sum + Math.max(0, Number(item.wage ?? 0)),
+    0,
+  );
+}
+
+/** 招聘一名雇员：占用槽位、扣招聘费，伙计当天多 1 个时辰 */
+export function hireEmployee(state, template, shopLevels) {
+  if (!template || !template.id) return { ok: false, reason: "没有这名雇员" };
+  const employees = Array.isArray(state.employees) ? state.employees : [];
+  if (employees.some((item) => item.id === template.id)) return { ok: false, reason: "已经雇过这名雇员" };
+  if (employees.length >= employeeSlots(state, shopLevels)) {
+    return { ok: false, reason: `雇员槽已满（${employeeSlots(state, shopLevels)}）` };
+  }
+  const unlock = Number(template.unlock_shop_level ?? 1);
+  if (Number(state.shopLevel) < unlock) return { ok: false, reason: `需铺子 Lv.${unlock} 才能雇` };
+
+  const cost = Math.max(0, Number(template.hire_cost ?? 0));
+  if (state.money < cost) return { ok: false, reason: `灵石不足，需 ${cost}` };
+
+  state.money -= cost;
+  const employee = {
+    id: String(template.id),
+    name: String(template.name ?? "伙计"),
+    role: template.role === "guard" ? "guard" : "clerk",
+    level: Math.max(1, Math.floor(Number(template.level ?? 1))),
+    skill: Math.max(1, Math.floor(Number(template.skill ?? 1))),
+    wage: Math.max(0, Math.floor(Number(template.wage ?? 0))),
+    auto_serve_limit: Math.max(0, Math.floor(Number(template.auto_serve_limit ?? 1))),
+    servedToday: 0,
+    unpaidDays: 0,
+  };
+  state.employees = [...employees, employee];
+  if (employee.role === "clerk") {
+    state.timeLeft = Math.min(timeSlotsFor(state, shopLevels), Number(state.timeLeft ?? 0) + 1);
+  }
+  return { ok: true, employee, cost };
+}
+
+/** 解雇雇员：补偿 1 天工资；当天不影响已用时辰，次日生效 */
+export function fireEmployee(state, employeeId) {
+  const employees = Array.isArray(state.employees) ? state.employees : [];
+  const employee = employees.find((item) => item.id === employeeId);
+  if (!employee) return { ok: false, reason: "没有这名雇员" };
+
+  const severance = Math.max(0, Number(employee.wage ?? 0));
+  if (state.money < severance) return { ok: false, reason: `解雇补偿不足，需 ${severance}` };
+
+  state.money -= severance;
+  state.employees = employees.filter((item) => item.id !== employeeId);
+  return { ok: true, name: employee.name, severance };
+}
+
+/** 伙计只代接低阶、低预算顾客，避免高价值客被自动贱卖 */
+export function canAutoServe(customer) {
+  const budget = Number(customer?.budget ?? 0);
+  return customer?.realm_tier === "qi" && budget > 0 && budget <= RULES.autoServeBudgetCap;
+}
+
+/**
+ * 伙计代接一位顾客：市价 95 折卖 1 件，不走议价、不涨声望。
+ * 没有可用伙计/货/预算时返回 null，由调用方判定顾客流失。
+ */
+function autoServeCustomer(state, customer, goodsList) {
+  const employees = Array.isArray(state.employees) ? state.employees : [];
+  const clerk = employees.find(
+    (item) => item.role === "clerk" && Number(item.servedToday ?? 0) < Number(item.auto_serve_limit ?? 1),
+  );
+  if (!clerk || !canAutoServe(customer)) return null;
+
+  const budget = Number(customer.budget ?? 0);
+  const candidates = [];
+  for (const goods of goodsList) {
+    if (!isUnlocked(goods, state.shopLevel)) continue;
+    if (!wants(customer, goods)) continue;
+    if (stockOf(state, goods.id) <= 0) continue;
+    if (Number(state.suspect?.[goods.id] ?? 0) > 0) continue; // 嫌疑货不走代接，避免绕过赝品风险
+    const price = Math.max(1, Math.round(marketPrice(goods, state.day, state.seed) * RULES.autoServePriceFactor));
+    if (price > budget) continue;
+    candidates.push({ goods, price });
+  }
+  if (candidates.length === 0) return null;
+
+  candidates.sort((a, b) => Number(b.goods.base_price ?? 0) - Number(a.goods.base_price ?? 0));
+  const pick = candidates[0];
+  recordDeal(state, pick.goods, pick.price);
+  clerk.servedToday = Number(clerk.servedToday ?? 0) + 1;
+  state.today.autoServed = Number(state.today.autoServed ?? 0) + 1;
+  state.totals.autoServed = Number(state.totals.autoServed ?? 0) + 1;
+  return { clerk, goods: pick.goods, price: pick.price };
+}
+
+/** 每过 1 个时辰，队列里等待的顾客耐心 -1；归零时伙计尝试代接，否则离开 */
+export function tickQueue(state, queue, goodsList) {
+  const remaining = [];
+  let served = 0;
+  let left = 0;
+
+  for (const customer of Array.isArray(queue) ? queue : []) {
+    customer.waitLeft = Math.max(0, Math.floor(Number(customer.waitLeft ?? 0)) - 1);
+    if (customer.waitLeft > 0) {
+      remaining.push(customer);
+      continue;
+    }
+    if (autoServeCustomer(state, customer, goodsList)) {
+      served += 1;
+    } else {
+      left += 1;
+      state.today.left = Number(state.today.left ?? 0) + 1;
+      state.totals.left = Number(state.totals.left ?? 0) + 1;
+    }
+  }
+
+  return { queue: remaining, served, left };
+}
+
+/** 收店时处理还没接待的顾客：伙计能代接的代接，剩下的直接离开（不扣声望） */
+export function closeQueue(state, queue, goodsList) {
+  let served = 0;
+  let left = 0;
+
+  for (const customer of Array.isArray(queue) ? queue : []) {
+    if (autoServeCustomer(state, customer, goodsList)) {
+      served += 1;
+    } else {
+      left += 1;
+      state.today.left = Number(state.today.left ?? 0) + 1;
+      state.totals.left = Number(state.totals.left ?? 0) + 1;
+    }
+  }
+
+  return { served, left };
+}
+
+/** 消耗 1 个时辰：排队顾客等待 -1，可能被伙计代接或离开 */
+export function advanceTime(state, queue, goodsList) {
+  const list = Array.isArray(queue) ? queue : [];
+  const left = Number(state.timeLeft ?? 0);
+  if (!Number.isFinite(left) || left <= 0) {
+    return { ok: false, queue: list, served: 0, left: 0 };
+  }
+  state.timeLeft = Math.max(0, left - 1);
+  const result = tickQueue(state, queue, goodsList);
+  return { ok: true, ...result };
 }
 
 // ────────────────────────── 补货 ──────────────────────────
@@ -395,7 +571,7 @@ export function crowdMix(customers, shopLevel) {
   return mix;
 }
 
-export function buildQueue(customers, day, seedValue, shopLevel, shopLevels) {
+export function buildQueue(customers, day, seedValue, shopLevel, shopLevels, waitBonus = 0) {
   const queue = [];
   const pool = (Array.isArray(customers) ? customers : []).filter((item) => weightAt(item, shopLevel) > 0);
   if (pool.length === 0) return queue;
@@ -424,6 +600,9 @@ export function buildQueue(customers, day, seedValue, shopLevel, shopLevels) {
     const high = Number(budget[1] ?? low);
     customer.budget = Math.round((low + rng() * (high - low)) * budgetScale);
     customer.patienceLeft = Math.max(1, Math.floor(Number(customer.patience ?? 3)));
+    // 伙计会在门口招呼/安抚，每位伙计额外 +1 等待上限
+    const waitBase = Math.max(4, Math.floor(Number(customer.wait_tolerance ?? customer.patience ?? 3)));
+    customer.waitLeft = waitBase + Math.max(0, Math.floor(Number(waitBonus) || 0));
     customer.annoyed = 0;
 
     const wantRange = Array.isArray(customer.want_count) ? customer.want_count : [1, 1];
@@ -608,9 +787,12 @@ export function exposureCheck(state, goods) {
 }
 
 export function endDay(state, goodsList, shopLevels) {
-  const profit = state.today.revenue - state.today.cost;
   addCultivation(state, RULES.meditateGain);
 
+  // 收店前处理等候队列：伙计代接低阶客，剩下的直接离开（不扣声望）
+  closeQueue(state, Array.isArray(state.queue) ? state.queue : [], goodsList);
+
+  const profit = state.today.revenue - state.today.cost;
   const report = {
     day: state.day,
     revenue: state.today.revenue,
@@ -618,6 +800,11 @@ export function endDay(state, goodsList, shopLevels) {
     profit,
     deals: state.today.deals,
     walked: state.today.walked,
+    leftUnserved: Number(state.today.left ?? 0),
+    autoServed: Number(state.today.autoServed ?? 0),
+    wages: 0,
+    wageShortfall: 0,
+    quit: [],
     meditate: RULES.meditateGain,
     level: state.shopLevel,
     restock: 0,
@@ -638,10 +825,42 @@ export function endDay(state, goodsList, shopLevels) {
     }
   }
 
+  // 工资：按顺序支付；付不起的累计欠薪，连续 3 天离职
+  state.employees = Array.isArray(state.employees) ? state.employees : [];
+  const wageTotal = employeeWageTotal(state);
+  let remaining = state.money;
+  let paid = 0;
+  for (const employee of state.employees) {
+    const wage = Math.max(0, Number(employee.wage ?? 0));
+    if (remaining >= wage) {
+      remaining -= wage;
+      paid += wage;
+      employee.unpaidDays = 0;
+    } else {
+      employee.unpaidDays = Number(employee.unpaidDays ?? 0) + 1;
+    }
+  }
+  state.money = remaining;
+  state.totals.wages = Number(state.totals.wages ?? 0) + paid;
+  report.wages = paid;
+  report.wageShortfall = Math.max(0, wageTotal - paid);
+
+  const quitters = state.employees.filter(
+    (employee) => Number(employee.unpaidDays ?? 0) >= RULES.unpaidQuitDays,
+  );
+  if (quitters.length > 0) {
+    state.employees = state.employees.filter((employee) => !quitters.includes(employee));
+    report.quit = quitters.map((employee) => employee.name ?? "雇员");
+  }
+
   state.lastSales = { ...(state.today.byCategory ?? {}) };
   state.totals.days += 1;
   state.day += 1;
+  state.month = Math.floor((state.day - 1) / 30) + 1;
   state.today = emptyToday();
+  state.queue = [];
+  state.timeLeft = timeSlotsFor(state, shopLevels);
+  for (const employee of state.employees) employee.servedToday = 0;
 
   if (state.autoRestock !== false) {
     report.restock = restock(state, goodsList, shopLevels);
@@ -841,12 +1060,17 @@ export function deserialize(payload, goodsList, shopLevels) {
   if (!payload || typeof payload !== "object") return null;
 
   const version = Number(payload.version);
-  if (version !== 1 && version !== 2 && version !== SAVE_VERSION) return null;
+  if (![1, 2, 3, SAVE_VERSION].includes(version)) return null;
 
   const raw = payload.state;
   if (!raw || typeof raw !== "object") return null;
 
   const shopLevel = version === 1 ? 1 : clampShopLevel(raw.shopLevel, shopLevels);
+  const employees = sanitizeEmployees(raw.employees, shopLevel, shopLevels);
+  const day = Math.max(1, Math.floor(toNumber(raw.day, 1)));
+  const month = Math.floor((day - 1) / 30) + 1;
+  const timeSlots = timeSlotsFor({ shopLevel, employees }, shopLevels);
+  const timeLeft = clamp(Math.floor(toNumber(raw.timeLeft, timeSlots)), 0, timeSlots);
 
   const inventory = {};
   for (const goods of goodsList) {
@@ -875,7 +1099,8 @@ export function deserialize(payload, goodsList, shopLevels) {
   }
 
   return {
-    day: Math.max(1, Math.floor(toNumber(raw.day, 1))),
+    day,
+    month,
     shopLevel,
     money: Math.max(0, Math.floor(toNumber(raw.money, RULES.startMoney))),
     reputation: clamp(Math.floor(toNumber(raw.reputation, RULES.startReputation)), -100, 100),
@@ -887,6 +1112,8 @@ export function deserialize(payload, goodsList, shopLevels) {
       cost: toNumber(today.cost, 0),
       deals: toNumber(today.deals, 0),
       walked: toNumber(today.walked, 0),
+      left: Math.max(0, Math.floor(toNumber(today.left, 0))),
+      autoServed: Math.max(0, Math.floor(toNumber(today.autoServed, 0))),
       byCategory,
     },
     totals: {
@@ -895,9 +1122,14 @@ export function deserialize(payload, goodsList, shopLevels) {
       deals: toNumber(totals.deals, 0),
       days: toNumber(totals.days, 0),
       restock: toNumber(totals.restock, 0),
+      wages: toNumber(totals.wages, 0),
+      left: Math.max(0, Math.floor(toNumber(totals.left, 0))),
+      autoServed: Math.max(0, Math.floor(toNumber(totals.autoServed, 0))),
     },
     seed: toNumber(raw.seed, Date.now()),
     queue: sanitizeQueue(raw.queue),
+    timeLeft,
+    employees,
     autoRestock: raw.autoRestock !== false,
     suspect,
     stolenHeat: Math.max(0, Math.floor(toNumber(raw.stolenHeat, 0))),
@@ -946,6 +1178,27 @@ function sanitizeQueue(rawQueue) {
       copy.annoyed = Math.max(0, Math.floor(toNumber(copy.annoyed, 0)));
       copy.realm_index = Math.max(0, Math.floor(toNumber(copy.realm_index, 0)));
       copy.wantCount = Math.max(1, Math.floor(toNumber(copy.wantCount, 1)));
+      copy.waitLeft = Math.max(0, Math.floor(toNumber(copy.waitLeft, Math.max(2, copy.patienceLeft || 2))));
       return copy;
     });
+}
+
+function sanitizeEmployees(rawEmployees, shopLevel, shopLevels) {
+  if (!Array.isArray(rawEmployees)) return [];
+  const cap = employeeSlots({ shopLevel }, shopLevels);
+  return rawEmployees
+    .filter((item) => item !== null && typeof item === "object")
+    .slice(0, cap)
+    .map((item) => ({
+      id: String(item.id ?? "").slice(0, 64),
+      name: String(item.name ?? "雇员").slice(0, 32),
+      role: item.role === "guard" ? "guard" : "clerk",
+      level: clamp(Math.floor(toNumber(item.level, 1)), 1, 9),
+      skill: clamp(Math.floor(toNumber(item.skill, 1)), 1, 9),
+      wage: Math.max(0, Math.floor(toNumber(item.wage, 0))),
+      auto_serve_limit: Math.max(0, Math.floor(toNumber(item.auto_serve_limit, 1))),
+      servedToday: Math.max(0, Math.floor(toNumber(item.servedToday, 0))),
+      unpaidDays: Math.max(0, Math.floor(toNumber(item.unpaidDays, 0))),
+    }))
+    .filter((item) => item.id);
 }
