@@ -6,6 +6,7 @@ signal rules_pressed
 signal upgrade_pressed
 
 var lbl_day: Label
+var lbl_time: Label
 var lbl_tide: Label
 var lbl_money: Label
 var lbl_cultivation: Label
@@ -17,16 +18,18 @@ var btn_upgrade: Button
 func _init() -> void:
     add_theme_stylebox_override("panel", UITheme.panel_style(UITheme.C_PANEL, UITheme.C_LINE))
     var row := HBoxContainer.new()
-    row.add_theme_constant_override("separation", 12)
+    row.add_theme_constant_override("separation", 10)
     add_child(row)
 
-    lbl_day = UITheme.label("第 1 天 · 待开场", 18, UITheme.C_TEXT)
-    lbl_tide = UITheme.label("灵气潮汐：平稳", 15, UITheme.C_JADE)
-    lbl_money = UITheme.label("灵石 500", 18, UITheme.C_GOLD)
-    lbl_cultivation = UITheme.label("修为 0 / 100 · 练气一层", 15, UITheme.C_TEXT)
-    lbl_reputation = UITheme.label("声望 10", 15, UITheme.C_TEXT)
+    lbl_day = UITheme.label("第 1 天 · 待开场", 16, UITheme.C_TEXT)
+    lbl_time = UITheme.label("时辰 4/4", 15, UITheme.C_JADE)
+    lbl_tide = UITheme.label("潮汐 0%", 13, UITheme.C_JADE)
+    lbl_money = UITheme.label("灵石 500", 16, UITheme.C_GOLD)
+    lbl_cultivation = UITheme.label("修为 0 / 100 · 练气一层", 14, UITheme.C_TEXT)
+    lbl_reputation = UITheme.label("声望 10", 14, UITheme.C_TEXT)
 
     row.add_child(lbl_day)
+    row.add_child(lbl_time)
     row.add_child(lbl_tide)
     var spacer := Control.new()
     spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -36,11 +39,13 @@ func _init() -> void:
     row.add_child(lbl_reputation)
 
     btn_upgrade = UITheme.button("升级铺子", UITheme.C_PANEL_2)
+    btn_upgrade.add_theme_font_size_override("font_size", 14)
     btn_upgrade.pressed.connect(func(): upgrade_pressed.emit())
     row.add_child(btn_upgrade)
 
     btn_rules = UITheme.button("规则", UITheme.C_PANEL_2)
-    btn_rules.custom_minimum_size = Vector2(64, 40)
+    btn_rules.add_theme_font_size_override("font_size", 14)
+    btn_rules.custom_minimum_size = Vector2(60, 40)
     btn_rules.pressed.connect(func(): rules_pressed.emit())
     row.add_child(btn_rules)
 
@@ -51,7 +56,10 @@ func refresh(shop_state_text: String) -> void:
         GameState.day, GameState.month, GameState.shop_level,
         String(info.get("name", "破铺")), shop_state_text,
     ]
-    lbl_tide.text = "灵气潮汐：%s" % _tide_text(GameState.day)
+    lbl_time.text = "时辰 %d/%d" % [GameState.time_left, GameState.time_slots_for()]
+    var tide_pct := int(round((Economy.tide_factor(GameState.day, GameState.seed_value) - 1.0) * 100.0))
+    var tide_sign := "+" if tide_pct >= 0 else ""
+    lbl_tide.text = "潮汐 %s%d%%" % [tide_sign, tide_pct]
     lbl_money.text = "灵石 %d" % GameState.money
     lbl_cultivation.text = "修为 %d / %d · %s" % [
         GameState.cultivation, GameState.next_realm_need(), GameState.realm_name(),
@@ -76,10 +84,3 @@ func _refresh_upgrade() -> void:
     btn_upgrade.disabled = not ready
 
 
-func _tide_text(day: int) -> String:
-    var tide := Economy.tide_factor(day, GameState.seed_value)
-    if tide >= 1.06:
-        return "灵潮高涨（客人舍得花）"
-    if tide <= 0.94:
-        return "灵潮退落（客人捂口袋）"
-    return "平稳"

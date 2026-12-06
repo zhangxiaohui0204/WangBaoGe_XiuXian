@@ -29,6 +29,7 @@ var queue_panel: QueuePanel
 var counter_panel: CounterPanel
 var shelf_panel: ShelfPanel
 var bottom_bar: BottomBar
+var manage_panel: ManagePanel
 
 
 func _ready() -> void:
@@ -90,10 +91,17 @@ func _build_ui() -> void:
     bottom_bar.accept_pressed.connect(_on_accept_counter)
     bottom_bar.leave_pressed.connect(_on_customer_leave)
     bottom_bar.clear_basket.connect(_on_clear_basket)
+    bottom_bar.manage_pressed.connect(_on_manage)
     bottom_bar.close_pressed.connect(_on_close_shop)
     bottom_bar.save_pressed.connect(_on_save)
     bottom_bar.load_pressed.connect(_on_load)
     root.add_child(bottom_bar)
+
+    manage_panel = ManagePanel.new()
+    manage_panel.close_pressed.connect(_on_manage_close)
+    manage_panel.hire_requested.connect(_on_hire_employee)
+    manage_panel.fire_requested.connect(_on_fire_employee)
+    add_child(manage_panel)
 
 
 # ────────────────────────── 开局 / 存读档 ──────────────────────────
@@ -117,6 +125,7 @@ func _start_new_game(load_save: bool) -> void:
         queue = CustomerAI.build_queue(
             GameState.day, GameState.seed_value, GameState.shop_level, Data.shop_levels,
         )
+    GameState.queue = queue
     current = {}
     basket = []
     offered_price = 0
@@ -137,9 +146,15 @@ func _on_next_customer() -> void:
     if queue.is_empty():
         _toast("今天没人再上门了，结账收店吧。")
         return
+    if GameState.time_left <= 0:
+        _toast("今日时辰用尽，先结账收店；伙计会在收店时代接部分客人。")
+        return
     var next_one = queue.pop_front()
     if not (next_one is Dictionary):
         return
+    var time := Employees.advance_time(GameState, queue, Data.goods.values())
+    queue = time.get("queue", [])
+    GameState.queue = queue
     current = next_one
     phase = "serving"
     basket = []
@@ -152,7 +167,15 @@ func _on_next_customer() -> void:
         String(current.get("greet_line", "")),
         String(current.get("hint_line", "")),
     ]
-    _toast("挑货加进篮子，再报整单价。")
+    var notes: Array = []
+    if int(time.get("served", 0)) > 0:
+        notes.append("伙计代接 %d 位" % int(time.get("served", 0)))
+    if int(time.get("left", 0)) > 0:
+        notes.append("%d 位等不及走了" % int(time.get("left", 0)))
+    var extra := ""
+    if not notes.is_empty():
+        extra = "；" + "，".join(notes)
+    _toast("这一单他最多要 %d 件，可以多选%s。" % [int(current.get("want_count", 1)), extra])
     _refresh_all()
 
 
@@ -163,6 +186,12 @@ func _on_call_peddler() -> void:
     if not current.is_empty():
         _toast("先接待完眼前的客人。")
         return
+    if GameState.time_left <= 0:
+        _toast("今日时辰用尽，行商明天再来。")
+        return
+    var time := Employees.advance_time(GameState, queue, Data.goods.values())
+    queue = time.get("queue", [])
+    GameState.queue = queue
     current = {"kind": "peddler", "name": String(peddler.get("name", "行商"))}
     phase = "peddler"
     basket = []
@@ -172,7 +201,15 @@ func _on_call_peddler() -> void:
     dialogue_text = "%s\n%s" % [
         String(peddler.get("greet", "")), String(peddler.get("hint", "")),
     ]
-    _toast("他是来卖货的。可以买、可以砍价，也可以拿自己的货换。")
+    var notes: Array = []
+    if int(time.get("served", 0)) > 0:
+        notes.append("伙计代接 %d 位" % int(time.get("served", 0)))
+    if int(time.get("left", 0)) > 0:
+        notes.append("%d 位等不及走了" % int(time.get("left", 0)))
+    var extra := ""
+    if not notes.is_empty():
+        extra = "；" + "，".join(notes)
+    _toast("他是来卖货的。可以买、可以砍价，也可以拿自己的货换%s。" % extra)
     _refresh_all()
 
 
@@ -458,9 +495,6 @@ func _on_close_shop() -> void:
     if not current.is_empty():
         _toast("还有客人在柜台前，先接待完。")
         return
-    if not queue.is_empty():
-        _toast("门口还有人等着，别关门太早。")
-        return
 
     var report := GameState.end_day()
     SaveManager.save_game(GameState.to_dict())
@@ -468,6 +502,7 @@ func _on_close_shop() -> void:
     queue = CustomerAI.build_queue(
         GameState.day, GameState.seed_value, GameState.shop_level, Data.shop_levels,
     )
+    GameState.queue = queue
     appraised = {}
     peddler = Peddler.roll(GameState, Data.peddlers, Data.goods.values(), Data.shop_levels)
     dialogue_text = _report_text(report)
@@ -489,6 +524,40 @@ func _on_load() -> void:
         return
     _start_new_game(true)
     _toast("读档完成：第 %d 天。" % GameState.day)
+
+
+func _on_manage() -> void:
+    manage_panel.open()
+
+
+func _on_manage_close() -> void:
+    manage_panel.close()
+
+
+func _on_hire_employee(employee_id: String) -> void:
+    var template := Data.get_employee(employee_id)
+    var result := Employees.hire(GameState, template, Data.shop_levels)
+    if bool(result.get("ok", false)):
+        _toast("雇了 %s，花了 %d 灵石。" % [
+            String((result.get("employee", {}) as Dictionary).get("name", "雇员")),
+            int(result.get("cost", 0)),
+        ])
+    else:
+        _toast("招聘失败：" + String(result.get("reason", "")))
+    manage_panel.refresh()
+    _refresh_all()
+
+
+func _on_fire_employee(employee_id: String) -> void:
+    var result := Employees.fire(GameState, employee_id)
+    if bool(result.get("ok", false)):
+        _toast("解雇了 %s，补偿 %d 灵石。" % [
+            String(result.get("name", "雇员")), int(result.get("severance", 0)),
+        ])
+    else:
+        _toast("解雇失败：" + String(result.get("reason", "")))
+    manage_panel.refresh()
+    _refresh_all()
 
 
 func _on_rules() -> void:
@@ -567,14 +636,17 @@ func _refresh_all() -> void:
     counter_panel.set_hint(hint_text)
     shelf_panel.refresh(_basket_ids())
     _refresh_buttons()
+    if manage_panel.visible:
+        manage_panel.refresh()
 
 
 func _refresh_buttons() -> void:
     var has_customer := not current.is_empty()
     var has_offer := not basket.is_empty()
-    var can_close := not has_customer and queue.is_empty()
+    var can_next := not queue.is_empty() and GameState.time_left > 0
+    var can_close := not has_customer
     bottom_bar.set_state(
-        has_customer, has_offer, phase, not queue.is_empty(), can_close,
+        has_customer, has_offer, phase, can_next, can_close,
         SaveManager.has_save(), not peddler.is_empty(),
     )
     bottom_bar.set_price(offered_price, has_offer)
@@ -583,6 +655,8 @@ func _refresh_buttons() -> void:
 func _shop_state_text() -> String:
     if phase == "peddler":
         return "接待行商"
+    if GameState.time_left <= 0 and not queue.is_empty():
+        return "时辰用尽"
     if phase == "counter":
         return "议价中"
     if not current.is_empty():
@@ -593,7 +667,7 @@ func _shop_state_text() -> String:
 
 
 func _report_text(report: Dictionary) -> String:
-    var text := "【第 %d 天 日结】\n营业额 %d  ·  成本 %d  ·  净利 %d  ·  补货 %d\n成交 %d 单  ·  走掉 %d 人\n打坐悟道 +%d 修为\n" % [
+    var text := "【第 %d 天 日结】\n营业额 %d  ·  成本 %d  ·  净利 %d  ·  补货 %d\n成交 %d 单  ·  走掉 %d 人  ·  代接 %d  ·  未接待 %d\n工资 %d  ·  打坐悟道 +%d 修为\n" % [
         int(report.get("day", 0)),
         int(report.get("revenue", 0)),
         int(report.get("cost", 0)),
@@ -601,8 +675,14 @@ func _report_text(report: Dictionary) -> String:
         int(report.get("restock", 0)),
         int(report.get("deals", 0)),
         int(report.get("walked", 0)),
+        int(report.get("autoServed", 0)),
+        int(report.get("leftUnserved", 0)),
+        int(report.get("wages", 0)),
         int(report.get("meditate", 0)),
     ]
+    var quit_names: Array = report.get("quit", [])
+    if not quit_names.is_empty():
+        text += "欠薪离职：%s\n" % "、".join(quit_names)
     var stolen_penalty := int(report.get("stolenPenalty", 0))
     if stolen_penalty > 0:
         text += "赃物被查，罚 %d 灵石。\n" % stolen_penalty

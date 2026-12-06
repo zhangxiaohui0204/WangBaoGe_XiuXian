@@ -25,8 +25,12 @@ func _ready() -> void:
     _test_manual_restock()
     _test_peddler_trade()
     _test_exposure()
+    _test_employees()
+    _test_time_queue()
+    _test_wages()
     _test_ui_basket()
     _test_ui_peddler()
+    _test_ui_manage()
 
     if failures == 0:
         print("GODOT TESTS PASS (%d checks)" % passed)
@@ -351,6 +355,67 @@ func _test_exposure() -> void:
     _check(GameState.reputation < 10, "识破赝品应扣声望")
 
 
+func _test_employees() -> void:
+    GameState.new_game(90001)
+    GameState.shop_level = 2
+    GameState.cultivation = 200
+    GameState.money = 5000
+    _check(GameState.time_slots_for() == 4, "无伙计应有 4 个时辰")
+    var hire := Employees.hire(GameState, Data.get_employee("emp_clerk_01"), Data.shop_levels)
+    _check(bool(hire.get("ok", false)), "Lv.2 应能雇伙计")
+    _check(GameState.employees.size() == 1, "雇员数应为 1")
+    _check(GameState.money == 4940, "雇伙计应扣 60 灵石")
+    _check(GameState.time_slots_for() == 5, "1 名伙计应让时辰上限到 5")
+    _check(GameState.time_left == 5, "雇伙计当天应多 1 个时辰")
+
+    var guard := Employees.hire(GameState, Data.get_employee("emp_guard_01"), Data.shop_levels)
+    _check(bool(guard.get("ok", false)), "Lv.2 应能雇护卫")
+    var third := Employees.hire(GameState, Data.get_employee("emp_clerk_02"), Data.shop_levels)
+    _check(not bool(third.get("ok", false)), "Lv.2 槽位 2 已满，不能继续雇")
+
+    var fire := Employees.fire(GameState, "emp_clerk_01")
+    _check(bool(fire.get("ok", false)), "应能解雇伙计")
+    _check(int(fire.get("severance", 0)) == 25, "解雇补偿应为 1 天工资 25")
+    _check(GameState.time_slots_for() == 4, "解雇后时辰上限回到 4")
+
+
+func _test_time_queue() -> void:
+    GameState.new_game(90002)
+    GameState.shop_level = 2
+    GameState.cultivation = 200
+    var queue := CustomerAI.build_queue(1, 90002, 2, Data.shop_levels)
+    if queue.is_empty():
+        _check(false, "测试队列不应为空")
+        return
+    var guest: Dictionary = queue[0]
+    guest["wait_left"] = 1
+    GameState.time_left = 1
+    var result := Employees.advance_time(GameState, [guest], Data.goods.values())
+    _check(bool(result.get("ok", false)), "有时辰时应能消耗")
+    _check(GameState.time_left == 0, "消耗后时辰应为 0")
+    _check(int(result.get("left", 0)) == 1, "没有伙计，等待归零的客人应离开")
+    var again := Employees.advance_time(GameState, [], Data.goods.values())
+    _check(not bool(again.get("ok", false)), "时辰用尽后不能再消耗")
+
+
+func _test_wages() -> void:
+    GameState.new_game(90003)
+    GameState.shop_level = 2
+    GameState.cultivation = 200
+    GameState.money = 5000
+    Employees.hire(GameState, Data.get_employee("emp_clerk_01"), Data.shop_levels)
+    GameState.money = 10
+    var first := GameState.end_day()
+    _check(int(first.get("wages", -1)) == 0, "钱不够时工资应为 0")
+    _check(int(first.get("wageShortfall", 0)) == 25, "欠薪应为 25")
+    _check(int((GameState.employees[0] as Dictionary).get("unpaidDays", 0)) == 1, "欠薪天数应为 1")
+
+    GameState.end_day()
+    var third := GameState.end_day()
+    _check(GameState.employees.is_empty(), "连续 3 天欠薪应离职")
+    _check((third.get("quit", []) as Array).size() == 1, "日结报告应记录离职")
+
+
 func _test_ui_basket() -> void:
     var scene = load("res://scenes/main.tscn")
     var main = scene.instantiate()
@@ -396,4 +461,21 @@ func _test_ui_peddler() -> void:
     main._on_peddler_buy(0)
     _check(GameState.stock_of("pill_huiling_1") == 1, "UI 买货应进库存")
     _check(main.peddler.is_empty(), "买走最后一件后行商应离开")
+    main.queue_free()
+
+
+func _test_ui_manage() -> void:
+    var scene = load("res://scenes/main.tscn")
+    var main = scene.instantiate()
+    add_child(main)
+    GameState.shop_level = 2
+    GameState.cultivation = 200
+    GameState.money = 5000
+    main._on_hire_employee("emp_clerk_01")
+    _check(GameState.employees.size() == 1, "UI 招聘应增加雇员")
+    _check(not main.manage_panel.visible, "管理面板默认应关闭")
+    main._on_manage()
+    _check(main.manage_panel.visible, "点店铺应打开管理面板")
+    main._on_manage_close()
+    _check(not main.manage_panel.visible, "关闭后管理面板应隐藏")
     main.queue_free()

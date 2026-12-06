@@ -10,6 +10,7 @@ signal quote_pressed
 signal accept_pressed
 signal leave_pressed
 signal clear_basket
+signal manage_pressed
 signal close_pressed
 signal save_pressed
 signal load_pressed
@@ -24,6 +25,7 @@ var btn_accept: Button
 var btn_leave: Button
 var btn_clear: Button
 var btn_close: Button
+var btn_manage: Button
 var btn_save: Button
 var btn_load: Button
 var lbl_price: Label
@@ -79,6 +81,10 @@ func _init() -> void:
     var spacer := Control.new()
     spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     row.add_child(spacer)
+
+    btn_manage = UITheme.button("店铺", UITheme.C_PANEL_2)
+    btn_manage.pressed.connect(func(): manage_pressed.emit())
+    row.add_child(btn_manage)
 
     btn_close = UITheme.button("结账收店", UITheme.C_RED)
     btn_close.pressed.connect(func(): close_pressed.emit())

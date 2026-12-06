@@ -307,6 +307,8 @@ func exposure_check(goods_id: String) -> Dictionary:
 func end_day() -> Dictionary:
     add_cultivation(int(Rules.RULES["meditateGain"]))
 
+    var closed := Employees.close_queue(self, queue, Data.goods.values())
+
     var profit := int(today.get("revenue", 0)) - int(today.get("cost", 0))
     var report := {
         "day": day,
@@ -315,9 +317,51 @@ func end_day() -> Dictionary:
         "profit": profit,
         "deals": int(today.get("deals", 0)),
         "walked": int(today.get("walked", 0)),
+        "leftUnserved": int(closed.get("left", 0)),
+        "autoServed": int(closed.get("served", 0)),
         "meditate": int(Rules.RULES["meditateGain"]),
         "level": shop_level,
+        "wages": 0,
+        "wageShortfall": 0,
+        "quit": [],
+        "restock": 0,
     }
+
+    # 工资：按顺序支付；付不起的累计欠薪，连续 3 天离职
+    var wage_total := employee_wage_total()
+    var remaining := money
+    var paid := 0
+    for employee in employees:
+        if not (employee is Dictionary):
+            continue
+        var wage: int = max(0, int(employee.get("wage", 0)))
+        if remaining >= wage:
+            remaining -= wage
+            paid += wage
+            employee["unpaidDays"] = 0
+        else:
+            employee["unpaidDays"] = int(employee.get("unpaidDays", 0)) + 1
+    money = remaining
+    totals["wages"] = int(totals.get("wages", 0)) + paid
+    report["wages"] = paid
+    report["wageShortfall"] = max(0, wage_total - paid)
+
+    var quitters: Array = []
+    var kept: Array = []
+    for employee in employees:
+        if not (employee is Dictionary):
+            continue
+        if int(employee.get("unpaidDays", 0)) >= int(Rules.RULES["unpaidQuitDays"]):
+            quitters.append(employee)
+        else:
+            kept.append(employee)
+    if not quitters.is_empty():
+        employees = kept
+        var quit_names: Array = []
+        for employee in quitters:
+            Employees.detach_employee(self, String(employee.get("id", "")))
+            quit_names.append(String(employee.get("name", "雇员")))
+        report["quit"] = quit_names
 
     if stolen_heat > 0:
         var stolen_rng := Rules.rng_for("stolen|%d|%d" % [day, seed_value])
@@ -340,6 +384,9 @@ func end_day() -> Dictionary:
     today = _default_today()
     queue = []
     time_left = time_slots_for()
+    for employee in employees:
+        if employee is Dictionary:
+            employee["servedToday"] = 0
 
     if auto_restock:
         report["restock"] = Economy.restock(self, Data.goods.values(), Data.shop_levels)
