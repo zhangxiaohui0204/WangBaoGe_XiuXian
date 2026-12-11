@@ -1,7 +1,8 @@
 class_name GameArt
 extends RefCounted
 ## 立绘 / 店铺插画 / 货品图标：移植自 Web 版 art.mjs。
-## 生成 SVG 字符串，再用 Godot 4.4 内置 ThorVG（Image.load_svg_from_string）转纹理。
+## 优先读取 res://assets/art 下的外部 PNG 素材，缺失时生成 SVG 并用 Godot 4.4 内置 ThorVG
+## （Image.load_svg_from_string）转纹理，因此素材可以逐张替换、逐张回退。
 ## 纹理按「类型|参数|倍率」缓存，界面反复刷新不重复渲染。
 ## 店铺招牌文字不进 SVG（ThorVG 对 <text> 支持不稳），由舞台层 Label 叠加。
 
@@ -74,16 +75,38 @@ const CATEGORY_GLYPH := {
     "beast": '<ellipse cx="20" cy="22" rx="9" ry="11" fill="#7B5CD6" stroke="{ink}" stroke-width="2.5"/><path d="M14 22 q6 -6 12 0" fill="none" stroke="#EFE7DA" stroke-width="2.5"/>',
 }
 
+## 外部 PNG 素材根目录：portraits/<角色>_<表情>.png、shop/lv<1-5>.png、icons/<品类>_<稀有度>.png。
+## 命中则直接用导入后的纹理，缺失则回退到下面的 SVG 生成，保证界面不破。
+const EXTERNAL_ROOT := "res://assets/art/"
+
 static var _cache: Dictionary = {}
 
 
 # ────────────────────────── 对外接口 ──────────────────────────
 
+static func portrait_path(cast_key: String, mood: String) -> String:
+    return "%sportraits/%s_%s.png" % [EXTERNAL_ROOT, cast_key, mood]
+
+
+static func shop_path(level: int) -> String:
+    return "%sshop/lv%d.png" % [EXTERNAL_ROOT, clampi(level, 1, 5)]
+
+
+static func icon_path(category: String, rarity: String) -> String:
+    return "%sicons/%s_%s.png" % [EXTERNAL_ROOT, category, rarity]
+
+
+static func has_external(path: String) -> bool:
+    return ResourceLoader.exists(path)
+
+
 static func portrait_texture(cast_key: String, mood: String = "happy", scale: float = 2.0) -> Texture2D:
     var key := "portrait|%s|%s|%.1f" % [cast_key, mood, scale]
     if _cache.has(key):
         return _cache[key]
-    var tex := _texture_from_svg(portrait_svg(cast_key, mood), scale)
+    var tex := _load_external(portrait_path(cast_key, mood))
+    if tex == null:
+        tex = _texture_from_svg(portrait_svg(cast_key, mood), scale)
     _cache[key] = tex
     return tex
 
@@ -93,7 +116,9 @@ static func shop_texture(level: int, scale: float = 2.0) -> Texture2D:
     var key := "shop|%d|%.1f" % [lv, scale]
     if _cache.has(key):
         return _cache[key]
-    var tex := _texture_from_svg(shop_svg(lv), scale)
+    var tex := _load_external(shop_path(lv))
+    if tex == null:
+        tex = _texture_from_svg(shop_svg(lv), scale)
     _cache[key] = tex
     return tex
 
@@ -102,7 +127,9 @@ static func goods_icon_texture(category: String, rarity: String, scale: float = 
     var key := "icon|%s|%s|%.1f" % [category, rarity, scale]
     if _cache.has(key):
         return _cache[key]
-    var tex := _texture_from_svg(goods_icon_svg(category, rarity), scale)
+    var tex := _load_external(icon_path(category, rarity))
+    if tex == null:
+        tex = _texture_from_svg(goods_icon_svg(category, rarity), scale)
     _cache[key] = tex
     return tex
 
@@ -128,6 +155,16 @@ static func cast_for_role(role: String) -> String:
 
 
 # ────────────────────────── 纹理转换 ──────────────────────────
+
+## 读取已导入的外部 PNG；文件不存在或尚未导入时返回 null，由调用方回退 SVG。
+static func _load_external(path: String) -> Texture2D:
+    if not ResourceLoader.exists(path):
+        return null
+    var res := ResourceLoader.load(path)
+    if res is Texture2D:
+        return res
+    return null
+
 
 static func _texture_from_svg(svg: String, scale: float) -> Texture2D:
     var image := Image.new()

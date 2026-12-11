@@ -739,28 +739,46 @@ func _test_art() -> void:
     var portraits_ok := true
     for cast_key in casts:
         for mood in GameArt.MOODS:
-            var tex := GameArt.portrait_texture(String(cast_key), String(mood), 1.0)
-            if tex == null or tex.get_width() != 240 or tex.get_height() != 300:
+            var key := String(cast_key)
+            var mood_key := String(mood)
+            var tex := GameArt.portrait_texture(key, mood_key, 1.0)
+            var external := GameArt.has_external(GameArt.portrait_path(key, mood_key))
+            var ok := tex != null and tex.get_width() > 0 and tex.get_height() > 0
+            if not external and ok:
+                ok = tex.get_width() == 240 and tex.get_height() == 300
+            if not ok:
                 portraits_ok = false
-    _check(portraits_ok, "6 套立绘 × 5 表情应都能渲染为 240×300")
+    _check(portraits_ok, "6 套立绘 × 5 表情都应取到纹理（外部 PNG 或 SVG 回退 240×300）")
 
     var shops_ok := true
     for level in range(1, 6):
         var tex := GameArt.shop_texture(level, 1.0)
-        if tex == null or tex.get_width() != 720 or tex.get_height() != 300:
+        var external := GameArt.has_external(GameArt.shop_path(level))
+        var ok := tex != null and tex.get_width() > 0 and tex.get_height() > 0
+        if not external and ok:
+            ok = tex.get_width() == 720 and tex.get_height() == 300
+        if not ok:
             shops_ok = false
-    _check(shops_ok, "店铺 5 档背景应都能渲染为 720×300")
+    _check(shops_ok, "店铺 5 档背景都应取到纹理（外部 PNG 或 SVG 回退 720×300）")
 
     var categories := ["pill", "talisman", "weapon", "artifact", "manual", "puppet", "herb", "material", "beast"]
     var rarities := ["common", "fine", "rare", "epic", "legend"]
     var icons_ok := true
     for category in categories:
         for rarity in rarities:
-            var tex := GameArt.goods_icon_texture(String(category), String(rarity), 1.0)
-            if tex == null or tex.get_width() != 40 or tex.get_height() != 40:
+            var key := String(category)
+            var tier := String(rarity)
+            var tex := GameArt.goods_icon_texture(key, tier, 1.0)
+            var external := GameArt.has_external(GameArt.icon_path(key, tier))
+            var ok := tex != null and tex.get_width() > 0 and tex.get_height() > 0
+            if not external and ok:
+                ok = tex.get_width() == 40 and tex.get_height() == 40
+            if not ok:
                 icons_ok = false
-    _check(icons_ok, "9 类 × 5 稀有度货品图标应都能渲染为 40×40")
+    _check(icons_ok, "9 类 × 5 稀有度图标都应取到纹理（外部 PNG 或 SVG 回退 40×40）")
 
+    _check(GameArt.has_external(GameArt.portrait_path("owner", "happy")) == ResourceLoader.exists(GameArt.portrait_path("owner", "happy")),
+        "外部资源探测应与 ResourceLoader 一致")
     _check(GameArt.goods_icon_texture("unknown", "unknown", 1.0) != null, "未知品类/稀有度应回退到默认图标")
     _check(GameArt.portrait_texture("owner", "happy", 1.0) == GameArt.portrait_texture("owner", "happy", 1.0),
         "立绘纹理应命中缓存并复用同一实例")
@@ -769,3 +787,23 @@ func _test_art() -> void:
     _check(GameArt.cast_for_role("alchemist") == "alchemist", "炼丹师应用丹师立绘")
     _check(GameArt.portrait_svg("owner", "happy").contains("</svg>"), "立绘 SVG 应完整闭合")
     _check(GameArt.shop_svg(5).contains("#D9A441"), "5 级店铺应用金色招牌")
+
+    # 已入库的外部 PNG 素材应全部就位；缺失时能回退，但这里要求素材完整。
+    var portraits_ready := true
+    for cast_key in casts:
+        if not GameArt.has_external(GameArt.portrait_path(String(cast_key), "happy")):
+            portraits_ready = false
+    _check(portraits_ready, "6 套立绘的 happy 表情应有外部 PNG")
+
+    var shops_ready := true
+    for level in range(1, 6):
+        if not GameArt.has_external(GameArt.shop_path(level)):
+            shops_ready = false
+    _check(shops_ready, "店铺 5 档应有外部 PNG 背景")
+
+    var icons_ready := true
+    for category in categories:
+        for rarity in rarities:
+            if not GameArt.has_external(GameArt.icon_path(String(category), String(rarity))):
+                icons_ready = false
+    _check(icons_ready, "9 类 × 5 稀有度货品图标应有外部 PNG")

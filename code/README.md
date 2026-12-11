@@ -68,6 +68,7 @@ build\tools\godot\Godot_v4.4-stable_win64_console.exe --headless --path code res
 | `scripts/core/` | Godot 单例：`EventBus` / `Data` / `SaveManager` / `GameState` / `Rules` |
 | `scripts/systems/` | Godot 纯逻辑：`Economy` / `CustomerAI` / `Trade` |
 | `scripts/ui/` | Godot 面板组件：`main` 编排 + 顶栏 / 客流 / 柜台 / 货架 / 底栏 / 主题 / `art` 立绘与图标 |
+| `assets/art/` | 外部 PNG 素材：`portraits/` 角色立绘、`shop/` 店铺 5 档背景、`icons/` 45 个货品图标；缺失时自动回退 SVG |
 | `tests/godot/` | Godot headless 冒烟测试场景与用例 |
 | `data/*.json` | 货品 / 顾客 / 店铺等级 / 行商 / 雇员 / 建筑 / 配方 / 宗门 / 事件 / 拍品 / 委托 / 地区配置，改数值不用改代码 |
 
@@ -110,12 +111,12 @@ build\tools\godot\Godot_v4.4-stable_win64_console.exe --headless --path code res
 - **G2（M2）**：多件篮子、整单报价/还价、补货规则提示。
 - **G3（M3）**：手动进货、修为分层客群、行商买/砍/换、45 货品/9 类。
 - **G4（M4）**：时辰/排队/雇员/工资、炼丹炼器、宗门税/豁免/供货、骚扰事件、拍卖/委托/寄卖、三地区迁店、手动突破。
-- **G4-UI（正式界面）**：`ui/art.gd` 运行时生成 SVG 立绘（6 套 × 5 表情）、店铺 5 档背景、9 类 × 5 稀有度货品图标；柜台舞台、客流头像、管理面板头像与心情联动。
-- 验证：headless 200 项断言 + 100 天全系统模拟。
+- **G4-UI（正式界面）**：立绘 / 店铺 / 图标优先读取 `assets/art/` 外部 PNG（6 套立绘 happy、5 档店铺、9 类 × 5 稀有度图标），缺失时逐张回退 `ui/art.gd` 运行时 SVG；柜台舞台、客流头像、管理面板头像与心情联动。
+- 验证：headless 204 项断言 + 100 天全系统模拟。
 
 ## 尚未实现
 
-外部 PNG 立绘替换、装修系统、Godot 导出预设。
+装修系统、Godot 导出预设。
 
 ## 工程约束
 

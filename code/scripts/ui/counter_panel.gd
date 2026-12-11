@@ -24,6 +24,18 @@ var _barter_ids: Array = []
 
 const STAGE_HEIGHT := 235
 
+## 招牌文字定位：各档外部 PNG 背景里空白牌匾的中心（背景纹理 1440×600 的像素坐标）。
+## 缺少外部 PNG 时回退 SVG，牌匾中心固定在 (720, 164)。
+const SIGN_SIZE := 240
+const SIGN_ANCHORS := {
+    1: Vector2(857, 128),
+    2: Vector2(967, 95),
+    3: Vector2(862, 98),
+    4: Vector2(852, 162),
+    5: Vector2(897, 102),
+}
+const SIGN_ANCHOR_SVG := Vector2(720, 164)
+
 var _stage: Control
 var _shop_bg: TextureRect
 var _sign: Label
@@ -116,12 +128,9 @@ func _build_stage() -> Control:
     _sign.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
     _sign.add_theme_color_override("font_outline_color", Color("#5A2A1E"))
     _sign.add_theme_constant_override("outline_size", 4)
-    _sign.set_anchors_preset(Control.PRESET_CENTER_TOP)
-    _sign.offset_left = -110
-    _sign.offset_right = 110
-    _sign.offset_top = 34
-    _sign.offset_bottom = 82
+    _sign.size = Vector2(SIGN_SIZE, SIGN_SIZE * 0.2)
     _stage.add_child(_sign)
+    _stage.resized.connect(_place_sign)
 
     _owner_art = _make_actor()
     _owner_art.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
@@ -157,6 +166,7 @@ func refresh_stage(shop_level: int, guest_cast: String, guest_mood: String) -> v
     if level != _stage_level:
         _stage_level = level
         _shop_bg.texture = GameArt.shop_texture(level)
+        _place_sign()
 
     if guest_cast.is_empty():
         _guest_cast = ""
@@ -171,6 +181,20 @@ func refresh_stage(shop_level: int, guest_cast: String, guest_mood: String) -> v
     _guest_mood = mood
     _guest_art.texture = GameArt.portrait_texture(guest_cast, mood)
     _guest_art.visible = true
+
+
+## 把招牌文字对到背景图里空白牌匾的中心：背景按 COVER 铺满舞台，需按裁切偏移换算。
+func _place_sign() -> void:
+    var texture := _shop_bg.texture
+    if texture == null or _stage.size.x <= 0.0 or _stage.size.y <= 0.0:
+        return
+    var anchor: Vector2 = SIGN_ANCHORS.get(_stage_level, SIGN_ANCHOR_SVG)
+    if not GameArt.has_external(GameArt.shop_path(_stage_level)):
+        anchor = SIGN_ANCHOR_SVG
+    var image := texture.get_size()
+    var scale := maxf(_stage.size.x / image.x, _stage.size.y / image.y)
+    var offset := (image * scale - _stage.size) * 0.5
+    _sign.position = anchor * scale - offset - _sign.size * 0.5
 
 
 
