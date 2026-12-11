@@ -20,6 +20,7 @@ var appraised: Dictionary = {}
 var offered_price := 0
 var counter_price := 0
 var phase := "idle" # idle / serving / counter
+var guest_mood := "happy"
 var dialogue_text := ""
 var hint_text := ""
 
@@ -147,6 +148,7 @@ func _start_new_game(load_save: bool) -> void:
     offered_price = 0
     counter_price = 0
     phase = "idle"
+    guest_mood = "happy"
     hint_text = ""
     appraised = {}
     peddler = Peddler.roll(GameState, Data.peddlers, Data.goods.values(), Data.shop_levels)
@@ -179,6 +181,7 @@ func _on_next_customer() -> void:
     GameState.queue = queue
     current = next_one
     phase = "serving"
+    guest_mood = "happy"
     basket = []
     offered_price = 0
     counter_price = 0
@@ -397,6 +400,7 @@ func _on_quote() -> void:
             var goods: Dictionary = Data.get_goods(String(item.get("id", "")))
             dialogue_text = "「这%s……不对，是拿赝品糊弄我？」\n客人拂袖而去。（声望 -8）" % String(goods.get("name", "货"))
             _toast("赝品被识破了，这一单黄了。")
+            guest_mood = "confused"
             current = {}
             basket = []
             offered_price = 0
@@ -406,7 +410,8 @@ func _on_quote() -> void:
             return
 
     var result := Trade.evaluate_basket(current, basket, offered_price, GameState.reputation)
-    var mood_text := String(MOOD_TEXT.get(String(result.get("mood", "")), ""))
+    guest_mood = String(result.get("mood", "confused"))
+    var mood_text := String(MOOD_TEXT.get(guest_mood, ""))
     var outcome := String(result.get("result", "reject"))
 
     if outcome == "accept":
@@ -457,6 +462,7 @@ func _consume_patience() -> void:
         GameState.record_walkaway()
         EventBus.customer_left.emit(who, "angry")
         dialogue_text = "%s 摇摇头走了。\n（耐心耗尽，声望 -1）" % who
+        guest_mood = "angry"
         current = {}
         basket = []
         offered_price = 0
@@ -481,6 +487,7 @@ func _settle_basket(price: int) -> void:
     var who := String(current.get("name", "客人"))
     GameState.record_basket_deal(basket, price)
     EventBus.customer_left.emit(who, "happy")
+    guest_mood = "happy"
     current = {}
     basket = []
     offered_price = 0
@@ -505,6 +512,7 @@ func _on_customer_leave() -> void:
     GameState.record_walkaway()
     EventBus.customer_left.emit(who, "neutral")
     dialogue_text = "%s 空着手走了。\n（声望 -1）" % who
+    guest_mood = "happy"
     current = {}
     basket = []
     offered_price = 0
@@ -831,6 +839,15 @@ func _basket_name_list() -> String:
 func _refresh_all() -> void:
     top_bar.refresh(_shop_state_text())
     queue_panel.refresh(queue, GameState.events.get("pending", []))
+    var stage_cast := ""
+    var stage_mood := "happy"
+    if phase == "peddler":
+        stage_cast = "scattered"
+        stage_mood = "thinking"
+    elif not current.is_empty():
+        stage_cast = String(current.get("identity_key", "scattered"))
+        stage_mood = guest_mood
+    counter_panel.refresh_stage(GameState.shop_level, stage_cast, stage_mood)
     if phase == "peddler":
         counter_panel.show_peddler_guest(peddler)
         counter_panel.refresh_peddler(peddler, appraised)

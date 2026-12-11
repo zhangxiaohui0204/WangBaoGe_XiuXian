@@ -22,6 +22,17 @@ var _barter_row: HBoxContainer
 var _barter_select: OptionButton
 var _barter_ids: Array = []
 
+const STAGE_HEIGHT := 235
+
+var _stage: Control
+var _shop_bg: TextureRect
+var _sign: Label
+var _owner_art: TextureRect
+var _guest_art: TextureRect
+var _stage_level := 0
+var _guest_cast := ""
+var _guest_mood := ""
+
 
 func _init() -> void:
     size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -31,6 +42,8 @@ func _init() -> void:
     var col := VBoxContainer.new()
     col.add_theme_constant_override("separation", 10)
     add_child(col)
+
+    col.add_child(_build_stage())
 
     customer_name = UITheme.label("铺子静悄悄的", 26, UITheme.C_TEXT)
     customer_info = UITheme.label("", 14, UITheme.C_MUTED)
@@ -81,6 +94,86 @@ func _init() -> void:
     col.add_child(hint)
 
 
+# ────────────────────────── 舞台 ──────────────────────────
+
+func _build_stage() -> Control:
+    _stage = Control.new()
+    _stage.custom_minimum_size = Vector2(0, STAGE_HEIGHT)
+    _stage.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    _stage.clip_contents = true
+
+    _shop_bg = TextureRect.new()
+    _shop_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+    _shop_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+    _shop_bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+    _shop_bg.texture = GameArt.shop_texture(1)
+    _shop_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    _stage.add_child(_shop_bg)
+    _stage_level = 1
+
+    _sign = UITheme.label("万宝阁", 26, Color("#F7E3A8"))
+    _sign.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    _sign.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    _sign.add_theme_color_override("font_outline_color", Color("#5A2A1E"))
+    _sign.add_theme_constant_override("outline_size", 4)
+    _sign.set_anchors_preset(Control.PRESET_CENTER_TOP)
+    _sign.offset_left = -110
+    _sign.offset_right = 110
+    _sign.offset_top = 34
+    _sign.offset_bottom = 82
+    _stage.add_child(_sign)
+
+    _owner_art = _make_actor()
+    _owner_art.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+    _owner_art.offset_left = -154
+    _owner_art.offset_top = -178
+    _owner_art.offset_right = -22
+    _owner_art.offset_bottom = -6
+    _owner_art.texture = GameArt.portrait_texture("owner", "happy")
+    _stage.add_child(_owner_art)
+
+    _guest_art = _make_actor()
+    _guest_art.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+    _guest_art.offset_left = 22
+    _guest_art.offset_top = -178
+    _guest_art.offset_right = 154
+    _guest_art.offset_bottom = -6
+    _guest_art.visible = false
+    _stage.add_child(_guest_art)
+    return _stage
+
+
+func _make_actor() -> TextureRect:
+    var actor := TextureRect.new()
+    actor.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+    actor.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+    actor.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    return actor
+
+
+## 舞台刷新：店铺背景随等级换档；guest_cast 为空时隐藏顾客（店主常驻）。
+func refresh_stage(shop_level: int, guest_cast: String, guest_mood: String) -> void:
+    var level := clampi(shop_level, 1, 5)
+    if level != _stage_level:
+        _stage_level = level
+        _shop_bg.texture = GameArt.shop_texture(level)
+
+    if guest_cast.is_empty():
+        _guest_cast = ""
+        _guest_mood = ""
+        _guest_art.visible = false
+        return
+    var mood := guest_mood if GameArt.MOODS.has(guest_mood) else "happy"
+    if guest_cast == _guest_cast and mood == _guest_mood:
+        _guest_art.visible = true
+        return
+    _guest_cast = guest_cast
+    _guest_mood = mood
+    _guest_art.texture = GameArt.portrait_texture(guest_cast, mood)
+    _guest_art.visible = true
+
+
+
 func refresh_customer(customer: Dictionary) -> void:
     if customer.is_empty():
         customer_name.text = "铺子静悄悄的"
@@ -111,6 +204,10 @@ func refresh_basket(items: Array, limit: int) -> void:
         var goods: Dictionary = Data.get_goods(String(item.get("id", "")))
         var row := HBoxContainer.new()
         row.add_theme_constant_override("separation", 8)
+        var icon := GameArt.goods_icon_texture(
+            String(goods.get("category", "")), String(goods.get("rarity", "common")),
+        )
+        row.add_child(UITheme.art_box(icon, Vector2(26, 26)))
         var name_label := UITheme.label("%s  ×1" % String(goods.get("name", item.get("id", ""))), 14, UITheme.C_TEXT)
         name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         row.add_child(name_label)

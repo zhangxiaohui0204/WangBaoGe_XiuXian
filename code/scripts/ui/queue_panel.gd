@@ -19,10 +19,15 @@ func _init() -> void:
     col.add_child(UITheme.label("今日客流", 17, UITheme.C_GOLD))
     col.add_child(UITheme.separator())
 
+    var scroll := ScrollContainer.new()
+    scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+    col.add_child(scroll)
+
     _list = VBoxContainer.new()
+    _list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     _list.add_theme_constant_override("separation", 6)
-    _list.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    col.add_child(_list)
+    scroll.add_child(_list)
 
 
 func refresh(waiting: Array, pending_events: Array = []) -> void:
@@ -38,6 +43,10 @@ func refresh(waiting: Array, pending_events: Array = []) -> void:
         var guest = waiting[i]
         if not (guest is Dictionary):
             continue
+        var row := HBoxContainer.new()
+        row.add_theme_constant_override("separation", 8)
+        var cast_key := String((guest as Dictionary).get("identity_key", "scattered"))
+        row.add_child(UITheme.art_box(GameArt.portrait_texture(cast_key, "happy"), Vector2(34, 46)))
         var line := "%d. %s · %s  预算约 %d" % [
             i + 1,
             String((guest as Dictionary).get("name", "客人")),
@@ -47,7 +56,10 @@ func refresh(waiting: Array, pending_events: Array = []) -> void:
         var color := UITheme.C_TEXT if i == 0 else UITheme.C_MUTED
         var lbl := UITheme.label(line, 14, color)
         lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-        _list.add_child(lbl)
+        lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+        row.add_child(lbl)
+        _list.add_child(row)
 
 
 func _add_event_card(event: Dictionary) -> void:

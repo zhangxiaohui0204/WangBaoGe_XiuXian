@@ -158,9 +158,13 @@ func _build_employees() -> void:
                 continue
             var row := HBoxContainer.new()
             row.add_theme_constant_override("separation", 8)
+            var role := String(employee.get("role", "clerk"))
+            row.add_child(UITheme.art_box(
+                GameArt.portrait_texture(GameArt.cast_for_role(role), "happy"), Vector2(34, 46),
+            ))
             var info := UITheme.label("%s · %s Lv.%d · 日薪 %d · 欠薪 %d 天" % [
                 String(employee.get("name", "雇员")),
-                _role_label(String(employee.get("role", "clerk"))),
+                _role_label(role),
                 int(employee.get("level", 1)),
                 int(employee.get("wage", 0)),
                 int(employee.get("unpaidDays", 0)),
@@ -198,9 +202,13 @@ func _build_employees() -> void:
     for template in candidates:
         var row := HBoxContainer.new()
         row.add_theme_constant_override("separation", 8)
+        var role := String(template.get("role", "clerk"))
+        row.add_child(UITheme.art_box(
+            GameArt.portrait_texture(GameArt.cast_for_role(role), "thinking"), Vector2(34, 46),
+        ))
         var info := UITheme.label("%s · %s Lv.%d · 日薪 %d · 招聘 %d" % [
             String(template.get("name", "雇员")),
-            _role_label(String(template.get("role", "clerk"))),
+            _role_label(role),
             int(template.get("level", 1)),
             int(template.get("wage", 0)),
             int(template.get("hire_cost", 0)),

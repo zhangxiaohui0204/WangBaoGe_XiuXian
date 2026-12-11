@@ -70,3 +70,14 @@ static func separator() -> Control:
     style.thickness = 1
     line.add_theme_stylebox_override("separator", style)
     return line
+
+
+## 立绘 / 图标通用容器：按给定尺寸缩放、等比居中、不拦截鼠标。
+static func art_box(texture: Texture2D, size: Vector2) -> TextureRect:
+    var rect := TextureRect.new()
+    rect.texture = texture
+    rect.custom_minimum_size = size
+    rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+    rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+    rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    return rect

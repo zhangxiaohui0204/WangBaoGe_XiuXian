@@ -1,7 +1,7 @@
 # 万宝阁 · M4-8 验证版
 
 Web 版（`code/web/`）：多件交易 + 店铺等级 + 九类 45 件货品 + 修为分层客群 + 行商易物 + 时辰接待/雇员 + 炼丹阁/炼器阁 + 宗门税赋/豁免/支持 + 骚扰事件/修为威慑 + 拍卖/委托/寄卖 + 三地区经营 + 手动突破 + Q 版立绘动效。
-Godot 版（`code/scripts/`）：G0~G4 已全部落地（基础 / M1 补货升级 / M2 篮子 / M3 行商进货 / M4 时辰雇员、炼丹炼器、宗门税、骚扰事件、拍卖委托、三地区、突破），灰盒 UI，方案见 `docs/GODOT_PORT_PLAN.md`。
+Godot 版（`code/scripts/`）：G0~G4 已全部落地（基础 / M1 补货升级 / M2 篮子 / M3 行商进货 / M4 时辰雇员、炼丹炼器、宗门税、骚扰事件、拍卖委托、三地区、突破），并接入正式 UI：运行时 SVG 立绘、店铺舞台与货品图标，方案见 `docs/GODOT_PORT_PLAN.md`。
 
 ## 运行
 
@@ -67,7 +67,7 @@ build\tools\godot\Godot_v4.4-stable_win64_console.exe --headless --path code res
 | `web/host/Program.cs` | 单文件 exe 外壳（内嵌资源 + 托盘） |
 | `scripts/core/` | Godot 单例：`EventBus` / `Data` / `SaveManager` / `GameState` / `Rules` |
 | `scripts/systems/` | Godot 纯逻辑：`Economy` / `CustomerAI` / `Trade` |
-| `scripts/ui/` | Godot 面板组件：`main` 编排 + 顶栏 / 客流 / 柜台 / 货架 / 底栏 / 主题 |
+| `scripts/ui/` | Godot 面板组件：`main` 编排 + 顶栏 / 客流 / 柜台 / 货架 / 底栏 / 主题 / `art` 立绘与图标 |
 | `tests/godot/` | Godot headless 冒烟测试场景与用例 |
 | `data/*.json` | 货品 / 顾客 / 店铺等级 / 行商 / 雇员 / 建筑 / 配方 / 宗门 / 事件 / 拍品 / 委托 / 地区配置，改数值不用改代码 |
 
@@ -110,11 +110,12 @@ build\tools\godot\Godot_v4.4-stable_win64_console.exe --headless --path code res
 - **G2（M2）**：多件篮子、整单报价/还价、补货规则提示。
 - **G3（M3）**：手动进货、修为分层客群、行商买/砍/换、45 货品/9 类。
 - **G4（M4）**：时辰/排队/雇员/工资、炼丹炼器、宗门税/豁免/供货、骚扰事件、拍卖/委托/寄卖、三地区迁店、手动突破。
-- 验证：headless 190 项断言 + 100 天全系统模拟。
+- **G4-UI（正式界面）**：`ui/art.gd` 运行时生成 SVG 立绘（6 套 × 5 表情）、店铺 5 档背景、9 类 × 5 稀有度货品图标；柜台舞台、客流头像、管理面板头像与心情联动。
+- 验证：headless 200 项断言 + 100 天全系统模拟。
 
 ## 尚未实现
 
-外部 PNG 立绘接入（待样板素材）、装修、Godot 导出预设与正式 UI 美术。
+外部 PNG 立绘替换、装修系统、Godot 导出预设。
 
 ## 工程约束
 

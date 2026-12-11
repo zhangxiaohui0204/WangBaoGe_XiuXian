@@ -122,6 +122,11 @@ func _rebuild_shelf() -> void:
         var btn := UITheme.button("", UITheme.C_PANEL_2)
         btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
         btn.custom_minimum_size = Vector2(0, 46)
+        var item: Dictionary = Data.get_goods(key)
+        btn.icon = GameArt.goods_icon_texture(
+            String(item.get("category", "")), String(item.get("rarity", "common")),
+        )
+        btn.add_theme_constant_override("icon_max_width", 26)
         btn.pressed.connect(func(): goods_pressed.emit(key))
         _list.add_child(btn)
         _buttons[key] = btn
@@ -174,6 +179,12 @@ func _rebuild_restock() -> void:
 
         var row := HBoxContainer.new()
         row.add_theme_constant_override("separation", 6)
+        row.add_child(UITheme.art_box(
+            GameArt.goods_icon_texture(
+                String(item.get("category", "")), String(item.get("rarity", "common")),
+            ),
+            Vector2(24, 24),
+        ))
         var title := UITheme.label("%s  %d/%d  单价 %d" % [
             String(item.get("name", key)), stock, cap, unit_cost,
         ], 13, UITheme.C_TEXT)

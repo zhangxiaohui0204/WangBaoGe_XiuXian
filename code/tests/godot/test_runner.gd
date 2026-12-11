@@ -40,6 +40,7 @@ func _ready() -> void:
     _test_ui_basket()
     _test_ui_peddler()
     _test_ui_manage()
+    _test_art()
 
     if failures == 0:
         print("GODOT TESTS PASS (%d checks)" % passed)
@@ -731,3 +732,40 @@ func _test_ui_manage() -> void:
     main.manage_panel._on_tab_requested("sect")
     main._on_manage_close()
     main.queue_free()
+
+
+func _test_art() -> void:
+    var casts := ["owner", "scattered", "alchemist", "sword", "artificer", "yao"]
+    var portraits_ok := true
+    for cast_key in casts:
+        for mood in GameArt.MOODS:
+            var tex := GameArt.portrait_texture(String(cast_key), String(mood), 1.0)
+            if tex == null or tex.get_width() != 240 or tex.get_height() != 300:
+                portraits_ok = false
+    _check(portraits_ok, "6 套立绘 × 5 表情应都能渲染为 240×300")
+
+    var shops_ok := true
+    for level in range(1, 6):
+        var tex := GameArt.shop_texture(level, 1.0)
+        if tex == null or tex.get_width() != 720 or tex.get_height() != 300:
+            shops_ok = false
+    _check(shops_ok, "店铺 5 档背景应都能渲染为 720×300")
+
+    var categories := ["pill", "talisman", "weapon", "artifact", "manual", "puppet", "herb", "material", "beast"]
+    var rarities := ["common", "fine", "rare", "epic", "legend"]
+    var icons_ok := true
+    for category in categories:
+        for rarity in rarities:
+            var tex := GameArt.goods_icon_texture(String(category), String(rarity), 1.0)
+            if tex == null or tex.get_width() != 40 or tex.get_height() != 40:
+                icons_ok = false
+    _check(icons_ok, "9 类 × 5 稀有度货品图标应都能渲染为 40×40")
+
+    _check(GameArt.goods_icon_texture("unknown", "unknown", 1.0) != null, "未知品类/稀有度应回退到默认图标")
+    _check(GameArt.portrait_texture("owner", "happy", 1.0) == GameArt.portrait_texture("owner", "happy", 1.0),
+        "立绘纹理应命中缓存并复用同一实例")
+    _check(GameArt.has_cached("portrait"), "缓存应按类型记录")
+    _check(GameArt.cast_for_role("guard") == "sword", "护卫应映射剑修立绘")
+    _check(GameArt.cast_for_role("alchemist") == "alchemist", "炼丹师应用丹师立绘")
+    _check(GameArt.portrait_svg("owner", "happy").contains("</svg>"), "立绘 SVG 应完整闭合")
+    _check(GameArt.shop_svg(5).contains("#D9A441"), "5 级店铺应用金色招牌")
