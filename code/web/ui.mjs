@@ -1546,8 +1546,8 @@ function openFactionPicker(forCurrentState = false) {
   const head = el("div", "modal-head");
   head.append(el("h2", "modal-title", forCurrentState ? "补选道途" : "选择道途"));
   head.append(
-    miniButton("稍后", "", () => {
-      if (forCurrentState) {
+    miniButton(forCurrentState || state ? "稍后" : "取消", "", () => {
+      if (state) {
         closeModal();
         render();
       } else {
