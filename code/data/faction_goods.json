@@ -1,17 +1,17 @@
 {
     "pill_xuanqing_1": {
         "id": "pill_xuanqing_1", "name": "玄清丹", "category": "pill", "rarity": "common",
-        "base_price": 42, "cost": 24, "unlock_level": 1, "factions": ["faction_immortal"],
+        "base_price": 48, "cost": 26, "unlock_level": 1, "factions": ["faction_immortal"],
         "desc": "玄清道入门丹，清心定神，散修也买得起。"
     },
     "talisman_jingchen_1": {
         "id": "talisman_jingchen_1", "name": "净尘符", "category": "talisman", "rarity": "fine",
-        "base_price": 190, "cost": 120, "unlock_level": 2, "factions": ["faction_immortal"],
+        "base_price": 220, "cost": 135, "unlock_level": 2, "factions": ["faction_immortal"],
         "desc": "拂去尘秽与低阶邪气，入秘境前常备。"
     },
     "artifact_yuqing_1": {
         "id": "artifact_yuqing_1", "name": "玉清铃", "category": "artifact", "rarity": "rare",
-        "base_price": 620, "cost": 390, "unlock_level": 3, "factions": ["faction_immortal"],
+        "base_price": 700, "cost": 430, "unlock_level": 3, "factions": ["faction_immortal"],
         "desc": "铃声清越，可安神定魄，玄清道弟子随身之物。"
     },
     "weapon_duangu_1": {
@@ -32,18 +32,18 @@
     },
     "talisman_yinhun_1": {
         "id": "talisman_yinhun_1", "name": "引魂符", "category": "talisman", "rarity": "common",
-        "base_price": 58, "cost": 34, "unlock_level": 1, "factions": ["faction_ghost"],
+        "base_price": 83, "cost": 45, "unlock_level": 1, "factions": ["faction_ghost"],
         "desc": "引一缕残魂问路，幽都道最常用的入门符。"
     },
     "puppet_zhiren_1": {
         "id": "puppet_zhiren_1", "name": "纸人替身", "category": "puppet", "rarity": "fine",
-        "base_price": 300, "cost": 190, "unlock_level": 2, "secondary_use": "guard",
+        "base_price": 430, "cost": 255, "unlock_level": 2, "secondary_use": "guard",
         "factions": ["faction_ghost"],
         "desc": "薄纸一张，替主挡一次灾；用完即焚。"
     },
     "beast_guimian_1": {
         "id": "beast_guimian_1", "name": "鬼面枭", "category": "beast", "rarity": "rare",
-        "base_price": 980, "cost": 620, "unlock_level": 3, "factions": ["faction_ghost"],
+        "base_price": 1400, "cost": 850, "unlock_level": 3, "factions": ["faction_ghost"],
         "desc": "夜行无声，能替主人盯梢；养熟了只认一个主。"
     }
 }
