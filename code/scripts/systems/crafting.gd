@@ -1,6 +1,6 @@
 class_name Crafting
 extends RefCounted
-## 炼丹阁 / 炼器阁：建造升级、岗位分配、配方排队、日结出炉。
+## 炼丹房 / 炼器房：建造升级、岗位分配、配方排队、日结出炉。
 
 
 static func building_def(buildings: Array, building_id: String) -> Dictionary:
