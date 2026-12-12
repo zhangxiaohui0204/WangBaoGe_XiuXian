@@ -181,3 +181,32 @@ queue 空 & 无客人 ──结账收店──▶ 日结 → idle（新一天）
 1. PowerShell 5.1 会把无 BOM 的 `.ps1` 按 ANSI 解码 → 打包脚本必须纯 ASCII。
 2. `csc` 默认按系统代码页读源码 → 中文注释与字面量必须加 `/codepage:65001`。
 3. 探测用 `HEAD` 时，服务端返回非零 `Content-Length` 却没有 body，客户端会判为异常 → 改用 `GET`。
+
+---
+
+## 十一、追加：Web 接入外部 PNG 美术（2026-12-12）
+
+**目标**：Web 验证版与 Godot 共用 `code/assets/art/` 的新 PNG 素材；立绘、店铺背景、货品图标优先用 PNG，缺失时逐张回退现有 SVG，保证不空图、不报错。
+
+| 项 | 方案 |
+|---|---|
+| 资源服务 | `serve.mjs` 增加 `/assets/` → `code/assets/`；exe 外壳与打包脚本递归嵌入 `assets/art/**/*.png`，逻辑名 `art_<相对路径用下划线>` |
+| 渲染 | `art.mjs` 生成 PNG URL；`ui.mjs` 用 `<img>`，`onerror` 回退 SVG |
+| 立绘 | 目前只有 6 套 `happy` PNG；其他表情继续用 SVG（与 Godot 一致） |
+| 店铺 | PNG 背景 + 叠加「万宝阁」招牌，按 Godot `SIGN_ANCHORS` 的图像坐标换算 cover 位置 |
+| 图标 | 45 个货品图标优先 PNG，缺失回退 SVG |
+| 验证 | Node 服务与 exe 的 `/assets/art/...` 均返回 200；截图走查；`smoke_web.mjs` 数值不变 |
+
+**自检**：
+
+- 不改 `game.mjs` 的任何数值或存档字段；
+- 素材单一来源 `code/assets/art/`，不复制第二份；
+- PNG 缺失时自动回退 SVG，离线 exe 仍可玩；
+- 打包脚本仍保持 ASCII，新增逻辑不引入外部依赖。
+
+**实现结果（2026-12-12）**：
+
+- 开发态 `/assets/` 与 exe 内嵌资源均可用；exe 资源数 17 → 73，体积 250 KB → 6.5 MB。
+- 立绘/店铺/图标优先 PNG，`onerror` 逐张回退 SVG；店铺 PNG 招牌按 `SIGN_ANCHORS` 叠加。
+- 验证截图见 `build/web_cdp.png`、`build/web_guest.png`、`build/web_exe_preview.png`；
+  详细问题与证据见 `docs/reviews/REVIEW-2026-12-12-web-png-art.md`。

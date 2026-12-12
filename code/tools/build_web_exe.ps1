@@ -27,8 +27,24 @@ $webAssets = Get-ChildItem -Path $webRoot -File | Where-Object {
     $_.Extension -in @('.html', '.css', '.mjs')
 }
 $dataAssets = Get-ChildItem -Path $dataRoot -File -Filter '*.json'
+# PNG art is shared with the Godot project. Flatten its relative path into the
+# assembly resource name so the exe server can map /assets/art/... to art_....
+$artRoot = Join-Path $codeRoot 'assets\art'
+$artAssets = @()
+if (Test-Path $artRoot) {
+    $artAssets = Get-ChildItem -Path $artRoot -Recurse -File -Filter '*.png'
+}
 
-$assets = @($webAssets) + @($dataAssets)
+$assets = @()
+foreach ($asset in @($webAssets) + @($dataAssets)) {
+    $assets += [pscustomobject]@{ FullName = $asset.FullName; Name = $asset.Name }
+}
+foreach ($asset in $artAssets) {
+    $relative = $asset.FullName.Substring($artRoot.Length).TrimStart('\', '/')
+    $logical = 'art_' + $relative.Replace('\', '_').Replace('/', '_')
+    $assets += [pscustomobject]@{ FullName = $asset.FullName; Name = $logical }
+}
+
 if ($assets.Count -eq 0) { throw "no assets found under $webRoot or $dataRoot" }
 
 $names = @{}
@@ -39,7 +55,7 @@ foreach ($asset in $assets) {
     $names[$asset.Name] = $true
 }
 
-foreach ($required in @('index.html', 'ui.mjs', 'game.mjs', 'art.mjs', 'goods.json', 'customers.json', 'shop_levels.json')) {
+foreach ($required in @('index.html', 'ui.mjs', 'game.mjs', 'art.mjs', 'goods.json', 'customers.json', 'shop_levels.json', 'art_portraits_owner_happy.png', 'art_shop_lv1.png')) {
     if (-not $names.ContainsKey($required)) { throw "missing required asset: $required" }
 }
 
