@@ -55,6 +55,52 @@ static func is_unlocked(goods: Dictionary, shop_level: int) -> bool:
     return int(goods.get("unlock_level", 1)) <= shop_level
 
 
+static func faction_id_of(state) -> String:
+    var info = state.faction
+    if info is Dictionary:
+        return String((info as Dictionary).get("id", ""))
+    return ""
+
+
+static func faction_allows(goods: Dictionary, faction_id: String) -> bool:
+    var list = goods.get("factions", [])
+    if not (list is Array) or (list as Array).is_empty():
+        return true
+    return (list as Array).has(faction_id)
+
+
+## 可售判定：等级解锁 + 本道途专属。共享货无 factions 字段，任何道途都可用。
+static func is_available(state, goods: Dictionary) -> bool:
+    if goods.is_empty():
+        return false
+    return is_unlocked(goods, int(state.shop_level)) and faction_allows(goods, faction_id_of(state))
+
+
+static func available_goods(state, goods_list: Array) -> Array:
+    var result: Array = []
+    for goods in goods_list:
+        if goods is Dictionary and is_available(state, goods):
+            result.append(goods)
+    return result
+
+
+static func unlocked_goods(state, goods_list: Array) -> Array:
+    return available_goods(state, goods_list)
+
+
+static func locked_goods(state, goods_list: Array) -> Array:
+    var result: Array = []
+    var faction_id := faction_id_of(state)
+    for goods in goods_list:
+        if not (goods is Dictionary):
+            continue
+        if not faction_allows(goods, faction_id):
+            continue
+        if not is_unlocked(goods, int(state.shop_level)):
+            result.append(goods)
+    return result
+
+
 # ────────────────────────── 补货 ──────────────────────────
 
 static func restock_needs(state, goods_list: Array, shop_levels: Array) -> Dictionary:
@@ -65,7 +111,7 @@ static func restock_needs(state, goods_list: Array, shop_levels: Array) -> Dicti
         if not (goods is Dictionary):
             continue
         var goods_id := String(goods.get("id", ""))
-        if not is_unlocked(goods, int(state.shop_level)):
+        if not is_available(state, goods):
             continue
         var have: int = min(int(state.stock_of(goods_id)), cap)
         var gap := cap - have
@@ -149,7 +195,7 @@ static func plan_auto_restock(state, goods_list: Array, shop_levels: Array) -> D
     for goods in goods_list:
         if not (goods is Dictionary):
             continue
-        if not is_unlocked(goods, int(state.shop_level)):
+        if not is_available(state, goods):
             continue
         var category := String(goods.get("category", "other"))
         if not groups.has(category):
@@ -218,7 +264,7 @@ static func restock_manual(state, plan: Dictionary, goods_list: Array, shop_leve
     var spent := 0
     for goods_id in plan.keys():
         var goods: Dictionary = Data.get_goods(String(goods_id))
-        if goods.is_empty() or not is_unlocked(goods, int(state.shop_level)):
+        if goods.is_empty() or not is_available(state, goods):
             continue
         var unit_cost: int = max(0, int(goods.get("cost", 0)))
         var room: int = max(0, cap - int(state.stock_of(String(goods_id))))
@@ -243,7 +289,7 @@ static func shortage_ids(state, goods_list: Array, shop_levels: Array) -> Array:
     for goods in goods_list:
         if not (goods is Dictionary):
             continue
-        if not is_unlocked(goods, int(state.shop_level)):
+        if not is_available(state, goods):
             continue
         var goods_id := String(goods.get("id", ""))
         if int(state.stock_of(goods_id)) <= 0:

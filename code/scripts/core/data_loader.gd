@@ -15,9 +15,13 @@ const TABLE_PATHS := {
     "auctions": "res://data/auctions.json",
     "commissions": "res://data/commissions.json",
     "regions": "res://data/regions.json",
+    "factions": "res://data/factions.json",
+    "faction_goods": "res://data/faction_goods.json",
 }
 
 var goods: Dictionary = {}
+var faction_goods: Dictionary = {}
+var factions: Array = []
 var customers: Array = []
 var shop_levels: Array = []
 var peddlers: Array = []
@@ -38,6 +42,11 @@ func _ready() -> void:
 
 func reload() -> void:
     goods = _read_dict(TABLE_PATHS["goods"])
+    faction_goods = _read_dict(TABLE_PATHS["faction_goods"])
+    for goods_id in faction_goods.keys():
+        var item = faction_goods[goods_id]
+        if item is Dictionary:
+            goods[String(goods_id)] = item
     customers = _read_array(TABLE_PATHS["customers"])
     shop_levels = _read_array(TABLE_PATHS["shop_levels"])
     peddlers = _read_array(TABLE_PATHS["peddlers"])
@@ -49,6 +58,7 @@ func reload() -> void:
     auctions = _read_array(TABLE_PATHS["auctions"])
     commissions = _read_array(TABLE_PATHS["commissions"])
     regions = _read_array(TABLE_PATHS["regions"])
+    factions = _read_array(TABLE_PATHS["factions"])
     loaded = true
 
 
@@ -112,6 +122,21 @@ func get_recipe(recipe_id: String) -> Dictionary:
 
 func get_sect(sect_id: String) -> Dictionary:
     return find_by_id(sects, "id", sect_id)
+
+
+func get_faction(faction_id: String) -> Dictionary:
+    return find_by_id(factions, "id", faction_id)
+
+
+func faction_goods_for(faction_id: String) -> Array:
+    var result: Array = []
+    for item in faction_goods.values():
+        if not (item is Dictionary):
+            continue
+        var list = (item as Dictionary).get("factions", [])
+        if list is Array and (list as Array).has(faction_id):
+            result.append(item)
+    return result
 
 
 func get_region(region_id: String) -> Dictionary:

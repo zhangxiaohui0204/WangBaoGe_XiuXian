@@ -1,6 +1,6 @@
 # M5 方案：多存档槽与势力（道途）系统
 
-> 版本 v0.7 · 2026-12-12 · 状态：M5-1（多存档）、M5-2（势力核心）、M5-3（正式平衡与势力 PNG）已实现并 Review；M5-4 Godot 待实施
+> 版本 v0.8 · 2026-12-12 · 状态：M5-1（多存档）、M5-2（势力核心）、M5-3（正式平衡与势力 PNG）、M5-4（Godot 移植）已实现并 Review
 > 需求来源：用户「用户可以选择存档/势力功能；势力可以更改玩家角色形象和售卖的商品；暂时定位修仙、修魔、修鬼宗门势力，名称未定」
 > 约束：`docs/DEV_CONVENTIONS.md`；Web 先行验证，规则冻结后移植 Godot。
 
@@ -544,3 +544,62 @@ $env:FACTION='faction_ghost';    node code/tests/sim_full.mjs
 - 现金标准差 27k~34k，势力差异约 1~2 个标准误，按方向性平衡验收，不继续过度拟合。
 
 **Review**：`docs/reviews/REVIEW-2026-12-12-m5-3-balance.md`
+
+---
+
+## 十八、M5-4 Godot 移植（多存档 + 三势力）
+
+**目标**：把 Web 已验收的 M5-1/M5-2 规则移植到 Godot，规则与数据结构保持一致，存档互不通用。
+
+### 18.1 存档 v3
+
+| 项 | 实现 |
+|---|---|
+| 槽位 | `auto` + `slot_1` / `slot_2` / `slot_3`，文件 `user://save_auto.json`、`user://save_slot_N.json` |
+| 写入 | 先写 `.tmp` → 回读解析校验 → 旧档改名 `.bak` → 替换正式文件（原子写） |
+| 读取 | 主档解析失败时自动回退 `.bak`；坏档在槽位面板标记「损坏」 |
+| 迁移 | 旧单槽 `user://save_slot1.json` → `slot_1`；`slot_1` 已存在时只备份为 `save_slot1.legacy.json`，不覆盖 |
+| 兼容 | `has_save/save_game/load_game/delete_save` 保留为自动槽包装；`GameState.from_payload` 接受 v1~v3 |
+| 自动存档 | 日结必存 + 空闲 5 分钟 Timer + 关窗保存；标题/道途/槽位面板打开时不写 |
+| 手动存档 | 底栏「存档」打开槽位面板，只能写 1~3 号手动槽；自动槽只读 |
+
+### 18.2 势力（道途）
+
+- `data_loader.gd` 新增 `factions.json`、`faction_goods.json`，启动时把 9 件专属货合并进 `Data.goods`（共享 45 + 专属 9 = 54）。
+- `GameState` 新增 `faction: {id, chosen}`；`new_game(seed, faction_id, chosen)`、`faction_id()`、`has_faction()`、`owner_cast()`。
+- `Economy` 新增 `faction_id_of / faction_allows / is_available / available_goods / locked_goods`；共享货无 `factions` 字段，任何道途可用。
+- 统一过滤点：新档铺货、货架顺序、补货计划/手动补货/缺货、行商货池与易物、拍卖拍品、委托需求、炼制产出、寄卖、店员自动代接。
+- 宗门七折供货保持「等级已解锁即可」，只做 `faction_allows`，避免旧宗门支持货因等级判定被误过滤。
+- 店主立绘：`CounterPanel.set_owner_cast` 按 `owner_cast` 切换 `owner_immortal / owner_demon / owner_ghost`，回退 `owner`。
+- 势力选择后不可改投；旧档 `faction` 缺失时读档流程先弹「补选道途」，补选后写自动档。
+
+### 18.3 UI
+
+- 新增 `title_screen.gd`（继续上次 / 选择存档 / 新游戏）、`save_slot_panel.gd`（4 槽读写删 + 摘要）、`faction_picker.gd`（三张道途卡 + 专属货清单）。
+- 管理面板新增「道途」页：店主立绘、描述、专属货；未选道途时显示「补选道途」。
+- 顶栏新增道途名；`main.gd` 增加 `_session_active`、标题/槽位/道途流程与自动存档 Timer。
+- 标题层叠加显示，不阻断既有 `_test_ui_*` 直接调用；后台先构建一份无道途新档作背景。
+
+### 18.4 验证
+
+- Godot headless：**247 项断言通过**（新增势力、v2/v3 读档、多槽读写删、`.bak` 回退、单槽迁移、UI 新游戏→道途→手动存档→旧档补选流程）。
+- Godot 100 天模拟（5 种子 777~781，`FACTION`/`SEED`）：
+
+| 势力 | 现金均值 | 相对无势力 | 标准差 | 元婴初期 |
+|---|---:|---:|---:|---:|
+| 无势力 | 89,389 | — | 9,329 | 5 / 5 |
+| 玄清道 | 107,660 | +20.4% | 7,684 | 5 / 5 |
+| 血河道 | 113,365 | +26.8% | 17,448 | 5 / 5 |
+| 幽都道 | 109,453 | +22.4% | 12,157 | 5 / 5 |
+
+- 方向与 Web 一致（三势力均正收益、血河波动最大、玄清最稳）；绝对值高于 Web（Godot 模拟策略与补货节奏不同），按方向性验收，不在 M5-4 调数值。
+- Web 冒烟、`node --check`、JSON 解析、`git diff --check` 全部通过；Web exe 与 Godot exe 重新打包验证。
+
+### 18.5 已知限制
+
+- 两端存档结构不同、版本号独立，不互通。
+- 专属货已进货架/补货/行商/拍卖/委托/炼制/寄卖，但尚未进入顾客品类权重与配方材料，后续可单独扩展。
+- 势力立绘仍为本地重着色 PNG，图片服务恢复后可覆盖同名文件升级。
+- Godot 势力收益高于 Web，若要严格对齐需复跑两端同策略模拟，列为后续平衡项。
+
+**Review**：`docs/reviews/REVIEW-2026-12-12-m5-4-godot.md`

@@ -9,12 +9,14 @@ var failures := 0
 
 func _ready() -> void:
     _test_data()
+    _test_faction()
     _test_new_game()
     _test_deal()
     _test_realm()
     _test_end_day()
     _test_save_roundtrip()
     _test_v1_migration()
+    _test_save_slots()
     _test_market_deterministic()
     _test_rng_parity()
     _test_auto_restock()
@@ -40,6 +42,8 @@ func _ready() -> void:
     _test_ui_basket()
     _test_ui_peddler()
     _test_ui_manage()
+    _test_ui_faction()
+    _test_ui_faction_flow()
     _test_art()
 
     if failures == 0:
@@ -60,13 +64,47 @@ func _check(condition: bool, message: String) -> void:
 
 func _test_data() -> void:
     _check(Data.loaded, "数据表应已加载")
-    _check(Data.goods.size() == 45, "货品应为 45 件，实际 %d" % Data.goods.size())
+    _check(Data.goods.size() == 54, "货品应为 45 共享 + 9 专属 = 54 件，实际 %d" % Data.goods.size())
     _check(Data.customers.size() == 7, "顾客模板应为 7 个，实际 %d" % Data.customers.size())
     _check(Data.shop_levels.size() == 5, "店铺等级应为 5 级")
     _check(Data.employees.size() == 10, "雇员模板应为 10 名")
     _check(Data.regions.size() == 3, "地区应为 3 个")
     _check(Data.recipes.size() == 6, "配方应为 6 个")
     _check(Data.sects.size() == 3, "宗门应为 3 家")
+    _check(Data.factions.size() == 3, "道途应为 3 个")
+    _check(Data.faction_goods.size() == 9, "专属货应为 9 件")
+
+
+func _test_faction() -> void:
+    GameState.new_game(70003, "faction_immortal", true)
+    _check(GameState.faction_id() == "faction_immortal", "新档应记录玄清道")
+    _check(GameState.has_faction(), "新档应标记道途已选")
+    _check(GameState.owner_cast() == "owner_immortal", "玄清道店主形象应为 owner_immortal")
+    _check(GameState.stock_of("pill_xuanqing_1") == 3, "本道途 Lv.1 专属货应铺满库存")
+    _check(GameState.stock_of("weapon_duangu_1") == 0, "他道途专属货不应有库存")
+
+    var available := Economy.available_goods(GameState, Data.goods.values())
+    var has_immortal := false
+    var has_demon := false
+    for item in available:
+        if not (item is Dictionary):
+            continue
+        var goods_id := String((item as Dictionary).get("id", ""))
+        if goods_id == "pill_xuanqing_1":
+            has_immortal = true
+        if goods_id == "weapon_duangu_1":
+            has_demon = true
+    _check(has_immortal, "玄清道货架应包含本道途专属货")
+    _check(not has_demon, "玄清道货架不应包含血河道专属货")
+    _check(Economy.is_available(GameState, Data.get_goods("pill_huiling_1")), "共享货应对任何道途可用")
+
+    var legacy_payload := {
+        "version": 2,
+        "state": {"day": 3, "money": 1000, "inventory": {"pill_huiling_1": 2}},
+    }
+    _check(GameState.from_payload(legacy_payload), "v2 无道途旧档应能读取")
+    _check(not GameState.has_faction(), "v2 旧档不应自动获得道途")
+    _check(GameState.faction_id() == "", "v2 旧档道途应留空等待补选")
 
 
 func _test_new_game() -> void:
@@ -172,6 +210,117 @@ func _test_v1_migration() -> void:
     _check(GameState.time_left == 4, "v1 旧档默认 4 时辰")
 
 
+func _test_save_slots() -> void:
+    var snapshot := _snapshot_saves()
+    for slot in SaveManager.ALL_SLOTS:
+        SaveManager.delete_slot(String(slot))
+    _remove_raw(SaveManager.LEGACY_PATH)
+    _remove_raw(SaveManager.LEGACY_BACKUP_PATH)
+
+    GameState.new_game(71001, "faction_ghost", true)
+    GameState.day = 4
+    GameState.money = 1234
+    _check(SaveManager.save_slot("slot_1", GameState.to_dict()), "手动槽应能写入")
+
+    GameState.day = 6
+    GameState.money = 2345
+    _check(SaveManager.save_slot("slot_1", GameState.to_dict()), "手动槽应能覆盖写入")
+
+    var meta := SaveManager.slot_meta("slot_1")
+    _check(not bool(meta.get("empty", true)), "写入后槽位应为非空")
+    _check(int(meta.get("day", 0)) == 6, "槽位摘要应显示最新天数")
+    _check(String(meta.get("faction_id", "")) == "faction_ghost", "槽位摘要应带道途")
+    _check(SaveManager.list_slots().size() == 4, "应列出自动档 + 3 个手动槽")
+
+    var payload := SaveManager.load_slot("slot_1")
+    _check(not payload.is_empty(), "手动槽应能读取")
+    var loaded_state: Dictionary = payload.get("state", {})
+    _check(int(loaded_state.get("day", 0)) == 6, "读取状态天数应为 6")
+    var ok := GameState.from_payload(payload)
+    _check(ok, "手动槽状态应能恢复到 GameState")
+    _check(GameState.faction_id() == "faction_ghost", "读档应恢复道途")
+
+    # 主文件损坏时回退 .bak（第二次写入会保留 day=4 的备份）。
+    var path := SaveManager.slot_path("slot_1")
+    var file := FileAccess.open(path, FileAccess.WRITE)
+    if file != null:
+        file.store_string("{broken")
+        file.close()
+    var fallback := SaveManager.load_slot("slot_1")
+    var fallback_state: Dictionary = fallback.get("state", {})
+    _check(int(fallback_state.get("day", 0)) == 4, "主档损坏时应回退 .bak")
+
+    SaveManager.delete_slot("slot_1")
+    _check(bool(SaveManager.slot_meta("slot_1").get("empty", false)), "删除后槽位应为空")
+
+    # v2 单槽迁移 → slot_1。
+    var legacy_payload := {
+        "version": 2,
+        "saved_at": "2026-01-01T00:00:00",
+        "state": {"day": 7, "money": 900, "inventory": {"pill_huiling_1": 2}},
+    }
+    _check(_write_raw(SaveManager.LEGACY_PATH, JSON.stringify(legacy_payload)), "应能写入旧版单槽存档")
+    var migration := SaveManager.migrate_legacy()
+    _check(bool(migration.get("migrated", false)), "v2 单槽应迁移到 slot_1")
+    var migrated := SaveManager.load_slot("slot_1")
+    var migrated_state: Dictionary = migrated.get("state", {})
+    _check(int(migrated_state.get("day", 0)) == 7, "迁移后应保留旧档天数")
+    _check(not FileAccess.file_exists(SaveManager.LEGACY_PATH), "迁移成功后旧文件应删除")
+
+    for slot in SaveManager.ALL_SLOTS:
+        SaveManager.delete_slot(String(slot))
+    _remove_raw(SaveManager.LEGACY_PATH)
+    _remove_raw(SaveManager.LEGACY_BACKUP_PATH)
+    _restore_saves(snapshot)
+
+
+func _snapshot_saves() -> Dictionary:
+    var paths: Array = ["user://save_slot1.json", "user://save_slot1.legacy.json"]
+    for slot in SaveManager.ALL_SLOTS:
+        var path := SaveManager.slot_path(String(slot))
+        paths.append(path)
+        paths.append(path + ".bak")
+        paths.append(path + ".tmp")
+    var snapshot := {}
+    for path in paths:
+        snapshot[String(path)] = _read_raw(String(path))
+    return snapshot
+
+
+func _restore_saves(snapshot: Dictionary) -> void:
+    for path in snapshot.keys():
+        var text = snapshot[path]
+        if text == null:
+            _remove_raw(String(path))
+        else:
+            _write_raw(String(path), String(text))
+
+
+func _read_raw(path: String):
+    if not FileAccess.file_exists(path):
+        return null
+    var file := FileAccess.open(path, FileAccess.READ)
+    if file == null:
+        return null
+    var text := file.get_as_text()
+    file.close()
+    return text
+
+
+func _write_raw(path: String, text: String) -> bool:
+    var file := FileAccess.open(path, FileAccess.WRITE)
+    if file == null:
+        return false
+    file.store_string(text)
+    file.close()
+    return true
+
+
+func _remove_raw(path: String) -> void:
+    if FileAccess.file_exists(path):
+        DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
 func _test_market_deterministic() -> void:
     var first := Economy.market_price("pill_huiling_1", 10, 777)
     var second := Economy.market_price("pill_huiling_1", 10, 777)
@@ -268,7 +417,7 @@ func _test_restock_quote() -> void:
     GameState.money = 50
     for goods_id in Data.goods_ids():
         var key := String(goods_id)
-        if Economy.is_unlocked(Data.get_goods(key), 1):
+        if Economy.is_available(GameState, Data.get_goods(key)):
             GameState.inventory[key] = 0
     var quote := Economy.restock_quote(GameState, Data.goods.values(), Data.shop_levels)
     _check(int(quote.get("cost", -1)) <= 50, "预算不足时报价不应超过现金")
@@ -734,8 +883,63 @@ func _test_ui_manage() -> void:
     main.queue_free()
 
 
+func _test_ui_faction() -> void:
+    var scene = load("res://scenes/main.tscn")
+    var main = scene.instantiate()
+    add_child(main)
+    _check(main.title_screen.visible, "启动后应显示标题界面")
+    main._on_title_new_game()
+    _check(main.faction_picker.visible, "新游戏应打开道途选择")
+    _check(not main.title_screen.visible, "新游戏后标题应隐藏")
+    main.faction_picker.close()
+    main.manage_panel._tab = "faction"
+    main._on_manage()
+    _check(main.manage_panel.visible, "道途页应能打开")
+    main._on_manage_close()
+    main.save_slot_panel.open("save")
+    _check(main.save_slot_panel.visible, "手动存档槽面板应能打开")
+    main.save_slot_panel.close()
+    main.queue_free()
+
+
+func _test_ui_faction_flow() -> void:
+    var snapshot := _snapshot_saves()
+    var scene = load("res://scenes/main.tscn")
+    var main = scene.instantiate()
+    add_child(main)
+
+    main._on_title_new_game()
+    main._on_faction_chosen("faction_demon")
+    _check(GameState.faction_id() == "faction_demon", "新游戏选择血河道后应写入状态")
+    _check(main._session_active, "选择道途后应进入正式游戏")
+    _check(not main.title_screen.visible, "选择道途后标题应隐藏")
+    _check(SaveManager.has_slot(SaveManager.AUTO_SLOT), "正式开局应写自动档")
+
+    main.save_slot_panel.mode = "save"
+    main._on_slot_selected("slot_2")
+    _check(SaveManager.has_slot("slot_2"), "手动存档应写入所选槽位")
+
+    GameState.new_game(2, "", false)
+    GameState.day = 12
+    SaveManager.save_slot("slot_3", GameState.to_dict())
+    main._on_load_slot_requested("slot_3")
+    _check(main.faction_picker.visible, "旧档缺道途时应弹出补选")
+    main._on_faction_chosen("faction_ghost")
+    _check(GameState.faction_id() == "faction_ghost", "补选后应写入幽都道")
+    _check(GameState.day == 12, "补选后应保留旧档天数")
+    _check(GameState.owner_cast() == "owner_ghost", "补选后店主形象应刷新")
+
+    main.queue_free()
+    for slot in SaveManager.ALL_SLOTS:
+        SaveManager.delete_slot(String(slot))
+    _remove_raw(SaveManager.LEGACY_PATH)
+    _remove_raw(SaveManager.LEGACY_BACKUP_PATH)
+    _restore_saves(snapshot)
+
+
 func _test_art() -> void:
-    var casts := ["owner", "scattered", "alchemist", "sword", "artificer", "yao"]
+    var casts := ["owner", "scattered", "alchemist", "sword", "artificer", "yao",
+        "owner_immortal", "owner_demon", "owner_ghost"]
     var portraits_ok := true
     for cast_key in casts:
         for mood in GameArt.MOODS:
@@ -748,7 +952,7 @@ func _test_art() -> void:
                 ok = tex.get_width() == 240 and tex.get_height() == 300
             if not ok:
                 portraits_ok = false
-    _check(portraits_ok, "6 套立绘 × 5 表情都应取到纹理（外部 PNG 或 SVG 回退 240×300）")
+    _check(portraits_ok, "9 套立绘 × 5 表情都应取到纹理（外部 PNG 或 SVG 回退 240×300）")
 
     var shops_ok := true
     for level in range(1, 6):

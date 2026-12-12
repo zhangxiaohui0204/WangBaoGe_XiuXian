@@ -7,10 +7,16 @@ extends Node
 var travels := 0
 var traveled_yunhai := false
 var traveled_chisha := false
+var faction_id := ""
+var seed_value := 777
 
 
 func _ready() -> void:
-    GameState.new_game(777)
+    faction_id = String(OS.get_environment("FACTION")).strip_edges()
+    var seed_env := String(OS.get_environment("SEED")).strip_edges()
+    if seed_env.is_valid_int():
+        seed_value = int(seed_env)
+    GameState.new_game(seed_value, faction_id, not faction_id.is_empty())
     var deals := 0
     var walked := 0
     var served_by_clerk := 0
@@ -52,7 +58,7 @@ func _ready() -> void:
             for goods_id in Data.goods_ids():
                 var key := String(goods_id)
                 var item: Dictionary = Data.get_goods(key)
-                if not Economy.is_unlocked(item, GameState.shop_level):
+                if not Economy.is_available(GameState, item):
                     continue
                 if GameState.stock_of(key) <= 0:
                     continue
@@ -94,6 +100,8 @@ func _ready() -> void:
 
     var summary := {
         "day": GameState.day,
+        "faction": faction_id if not faction_id.is_empty() else "none",
+        "seed": seed_value,
         "money": GameState.money,
         "level": GameState.shop_level,
         "realm": GameState.realm_name(),
@@ -229,6 +237,8 @@ func _try_craft() -> void:
                     continue
                 if int(recipe.get("level", 1)) > level:
                     continue
+                if not Economy.is_available(GameState, Data.get_goods(String(recipe.get("output", "")))):
+                    continue
                 if GameState.stock_of(String(recipe.get("output", ""))) >= GameState.cap_for():
                     continue
                 candidates.append(recipe)
@@ -339,6 +349,8 @@ func _handle_consignment() -> void:
     var candidates: Array = []
     for goods_id in Data.goods_ids():
         var key := String(goods_id)
+        if not Economy.is_available(GameState, Data.get_goods(key)):
+            continue
         if crafting_inputs.has(key):
             continue
         if GameState.stock_of(key) < 3:

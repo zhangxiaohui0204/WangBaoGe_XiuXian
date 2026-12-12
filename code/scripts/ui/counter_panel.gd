@@ -40,6 +40,7 @@ var _stage: Control
 var _shop_bg: TextureRect
 var _sign: Label
 var _owner_art: TextureRect
+var _owner_cast := "owner"
 var _guest_art: TextureRect
 var _stage_level := 0
 var _guest_cast := ""
@@ -158,6 +159,16 @@ func _make_actor() -> TextureRect:
     actor.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
     actor.mouse_filter = Control.MOUSE_FILTER_IGNORE
     return actor
+
+
+## 店主立绘按道途切换：owner / owner_immortal / owner_demon / owner_ghost。
+func set_owner_cast(cast_key: String) -> void:
+    var key := cast_key if not cast_key.is_empty() else "owner"
+    if key == _owner_cast:
+        return
+    _owner_cast = key
+    if _owner_art != null:
+        _owner_art.texture = GameArt.portrait_texture(key, "happy")
 
 
 ## 舞台刷新：店铺背景随等级换档；guest_cast 为空时隐藏顾客（店主常驻）。
@@ -315,7 +326,7 @@ func _rebuild_barter_options(peddler: Dictionary) -> void:
     for goods_id in Data.goods_ids():
         var key := String(goods_id)
         var item: Dictionary = Data.get_goods(key)
-        if not Economy.is_unlocked(item, GameState.shop_level):
+        if not Economy.is_available(GameState, item):
             continue
         if GameState.stock_of(key) <= 0:
             continue

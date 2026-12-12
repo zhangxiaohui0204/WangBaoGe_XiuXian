@@ -9,6 +9,7 @@ signal breakthrough_pressed
 var lbl_day: Label
 var lbl_time: Label
 var lbl_region: Label
+var lbl_faction: Label
 var lbl_money: Label
 var lbl_cultivation: Label
 var lbl_reputation: Label
@@ -26,6 +27,7 @@ func _init() -> void:
     lbl_day = UITheme.label("第 1 天 · 待开场", 16, UITheme.C_TEXT)
     lbl_time = UITheme.label("时辰 4/4", 15, UITheme.C_JADE)
     lbl_region = UITheme.label("落霞坊市", 13, UITheme.C_JADE)
+    lbl_faction = UITheme.label("未择道途", 13, UITheme.C_GOLD)
     lbl_money = UITheme.label("灵石 500", 16, UITheme.C_GOLD)
     lbl_cultivation = UITheme.label("修为 0 / 100 · 练气一层", 14, UITheme.C_TEXT)
     lbl_reputation = UITheme.label("声望 10", 14, UITheme.C_TEXT)
@@ -33,6 +35,7 @@ func _init() -> void:
     row.add_child(lbl_day)
     row.add_child(lbl_time)
     row.add_child(lbl_region)
+    row.add_child(lbl_faction)
     var spacer := Control.new()
     spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     row.add_child(spacer)
@@ -66,6 +69,8 @@ func refresh(shop_state_text: String) -> void:
     ]
     lbl_time.text = "时辰 %d/%d" % [GameState.time_left, GameState.time_slots_for()]
     lbl_region.text = String(Regions.info(GameState, Data.regions).get("name", "落霞坊市"))
+    var faction_info := Data.get_faction(GameState.faction_id())
+    lbl_faction.text = String(faction_info.get("name", "未择道途")) if not faction_info.is_empty() else "未择道途"
     lbl_money.text = "灵石 %d" % GameState.money
     lbl_cultivation.text = "修为 %d / %d · %s" % [
         GameState.cultivation, GameState.next_realm_need(), GameState.realm_name(),

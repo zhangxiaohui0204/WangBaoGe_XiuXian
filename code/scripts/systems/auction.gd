@@ -41,7 +41,7 @@ static func refresh_auctions(state, auction_pool: Array, goods_list: Array, shop
             continue
         if int(item.get("min_shop_level", 1)) > int(state.shop_level):
             continue
-        if Data.get_goods(String(item.get("goodsId", ""))).is_empty():
+        if not Economy.is_available(state, Data.get_goods(String(item.get("goodsId", "")))):
             continue
         pool.append(item)
     var rng := Rules.rng_for("auction|%d|%d" % [int(state.day), int(state.seed_value)])
@@ -117,7 +117,17 @@ static func refresh_commissions(state, templates: Array, shop_levels: Array) -> 
         return state.commissions.get("available", [])
     var pool: Array = []
     for item in templates:
-        if item is Dictionary and int(item.get("min_shop_level", 1)) <= int(state.shop_level):
+        if not (item is Dictionary):
+            continue
+        if int(item.get("min_shop_level", 1)) > int(state.shop_level):
+            continue
+        var need: Dictionary = item.get("need", {})
+        var available := true
+        for goods_id in need.keys():
+            if not Economy.is_available(state, Data.get_goods(String(goods_id))):
+                available = false
+                break
+        if available:
             pool.append(item)
     var rng := Rules.rng_for("commission|%d|%d" % [int(state.day), int(state.seed_value)])
     var picks := _pick_weighted_unique(pool, int(Rules.RULES["commissionOffers"]), rng)

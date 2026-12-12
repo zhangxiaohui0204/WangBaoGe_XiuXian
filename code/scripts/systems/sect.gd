@@ -52,7 +52,8 @@ static func refresh_support(state, goods_list: Array, sects: Array) -> Dictionar
         return {}
     var pool: Array = []
     for goods_id in sect_def.get("support_goods", []):
-        if not Data.get_goods(String(goods_id)).is_empty():
+        var goods := Data.get_goods(String(goods_id))
+        if not goods.is_empty() and Economy.faction_allows(goods, Economy.faction_id_of(state)):
             pool.append(String(goods_id))
     if pool.is_empty():
         sect["supportOffer"] = null

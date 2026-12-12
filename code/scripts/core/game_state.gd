@@ -19,6 +19,7 @@ var time_left := 0
 var employees: Array = []
 var production: Dictionary = {}
 var craft_seq := 0
+var faction: Dictionary = {}
 var sect: Dictionary = {}
 var events: Dictionary = {}
 var auction: Dictionary = {}
@@ -67,6 +68,10 @@ func _default_sect() -> Dictionary:
     }
 
 
+func _default_faction() -> Dictionary:
+    return {"id": "", "chosen": false}
+
+
 func _default_region() -> Dictionary:
     return {
         "current": "region_luoxia", "unlocked": ["region_luoxia"],
@@ -91,6 +96,7 @@ func _apply_defaults(new_seed: int) -> void:
     employees = []
     production = _default_production()
     craft_seq = 0
+    faction = _default_faction()
     sect = _default_sect()
     events = {"pending": [], "history": []}
     auction = {"nextDay": 30, "lots": []}
@@ -105,15 +111,32 @@ func _apply_defaults(new_seed: int) -> void:
     time_left = time_slots_for()
 
 
-func new_game(new_seed: int = 0) -> void:
+func new_game(new_seed: int = 0, faction_id: String = "", faction_chosen: bool = false) -> void:
     if new_seed == 0:
         new_seed = int(Time.get_unix_time_from_system())
     _apply_defaults(new_seed)
+    var chosen := faction_chosen or not faction_id.is_empty()
+    faction = {"id": String(faction_id), "chosen": chosen}
     var cap := cap_for()
     for goods_id in Data.goods_ids():
         var item: Dictionary = Data.get_goods(String(goods_id))
-        inventory[String(goods_id)] = cap if Economy.is_unlocked(item, shop_level) else 0
+        inventory[String(goods_id)] = cap if Economy.is_available(self, item) else 0
     time_left = time_slots_for()
+
+
+func faction_id() -> String:
+    return String(faction.get("id", ""))
+
+
+func has_faction() -> bool:
+    return bool(faction.get("chosen", false)) and not faction_id().is_empty()
+
+
+func owner_cast() -> String:
+    var info := Data.get_faction(faction_id())
+    if info.is_empty():
+        return "owner"
+    return String(info.get("owner_cast", "owner"))
 
 
 # ────────────────────────── 等级与时辰 ──────────────────────────
@@ -441,6 +464,7 @@ func to_dict() -> Dictionary:
         "employees": employees.duplicate(true),
         "production": production.duplicate(true),
         "craft_seq": craft_seq,
+        "faction": faction.duplicate(true),
         "sect": sect.duplicate(true),
         "events": events.duplicate(true),
         "auction": auction.duplicate(true),
@@ -459,7 +483,7 @@ func from_payload(payload: Dictionary) -> bool:
     if payload.is_empty():
         return false
     var version := _to_int(payload.get("version", 0), 0)
-    if version != 1 and version != int(SaveManager.SAVE_VERSION):
+    if version < 1 or version > int(SaveManager.SAVE_VERSION):
         return false
     var raw = payload.get("state", {})
     if not (raw is Dictionary) or (raw as Dictionary).is_empty():
@@ -482,6 +506,8 @@ func from_payload(payload: Dictionary) -> bool:
 
     if version >= 2:
         shop_level = max(1, _to_int(raw_dict.get("shop_level", 1), 1))
+
+    faction = _sanitize_faction(raw_dict.get("faction", {}))
 
     var raw_inv = raw_dict.get("inventory", {})
     inventory = {}
@@ -626,6 +652,15 @@ func _sanitize_int_map(source) -> Dictionary:
             var value := _to_int((source as Dictionary)[key], 0)
             if value > 0:
                 result[String(key)] = value
+    return result
+
+
+func _sanitize_faction(source) -> Dictionary:
+    var result := _default_faction()
+    if source is Dictionary:
+        var raw_id := String((source as Dictionary).get("id", ""))
+        result["id"] = raw_id
+        result["chosen"] = bool((source as Dictionary).get("chosen", false)) or not raw_id.is_empty()
     return result
 
 
