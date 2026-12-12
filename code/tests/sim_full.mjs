@@ -17,7 +17,10 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DATA_ROOT = path.resolve(HERE, "..", "data");
 const read = (name) => JSON.parse(readFileSync(path.join(DATA_ROOT, name), "utf8"));
 
-const goods = Object.values(read("goods.json"));
+const baseGoods = Object.values(read("goods.json"));
+const factionGoods = Object.values(read("faction_goods.json"));
+const factionId = String(process.env.FACTION ?? "").trim();
+const goods = factionId ? [...baseGoods, ...factionGoods] : baseGoods;
 const byId = new Map(goods.map((item) => [item.id, item]));
 const customers = read("customers.json");
 const shopLevels = read("shop_levels.json");
@@ -31,7 +34,7 @@ const auctions = read("auctions.json");
 const commissions = read("commissions.json");
 const regions = read("regions.json");
 
-const state = Game.newGame(goods, shopLevels, 777);
+const state = Game.newGame(goods, shopLevels, 777, factionId, Boolean(factionId));
 const metrics = { deals: 0, autoServed: 0, left: 0, travel: 0, craftedOk: 0, craftedFail: 0 };
 let traveledYunhai = false;
 let traveledChisha = false;
@@ -298,3 +301,26 @@ console.log("累计：", {
 console.log("节点：");
 for (const item of checkpoints) console.log(item);
 console.log("日现金流：", days.map((item) => item.money));
+console.log("FACTION_SUMMARY " + JSON.stringify({
+  faction: factionId || "none",
+  day: state.day,
+  money: state.money,
+  level: state.shopLevel,
+  realm: Game.realmName(state),
+  cultivation: state.cultivation,
+  deals: metrics.deals,
+  left: state.totals.left,
+  autoServed: state.totals.autoServed,
+  revenue: state.totals.revenue,
+  cost: state.totals.cost,
+  restock: state.totals.restock,
+  wages: state.totals.wages,
+  tax: state.totals.tax,
+  rent: state.totals.rent,
+  crafted: state.totals.crafted,
+  auctionSpend: state.totals.auctionSpend,
+  consignment: state.totals.consignment,
+  commissionReward: state.totals.commissionReward,
+  events: state.events.history.length,
+  region: state.region.current,
+}));
