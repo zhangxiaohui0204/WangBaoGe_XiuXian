@@ -7,7 +7,7 @@
  */
 
 import * as Game from "./game.mjs";
-import { shopSvg, portraitSvg, goodsIconSvg } from "./art.mjs";
+import { shopSvg, portraitSvg, goodsIconSvg, shopPng, portraitPng, goodsIconPng } from "./art.mjs";
 
 const MOOD_TEXT = {
   happy: "（眉开眼笑）",
@@ -18,6 +18,16 @@ const MOOD_TEXT = {
 };
 
 const SAVE_KEY = "tobegod_shop_save_v1";
+
+// 店铺 PNG（1440×600）空白牌匾的中心坐标，与 Godot counter_panel.gd 的 SIGN_ANCHORS 一致。
+const SHOP_SIGN_ANCHORS = {
+  1: [857, 128],
+  2: [967, 95],
+  3: [862, 98],
+  4: [852, 162],
+  5: [897, 102],
+};
+const SHOP_IMG_SIZE = [1440, 600];
 
 const dom = {
   topbar: document.getElementById("topbar"),
@@ -79,6 +89,7 @@ let appraised = new Set();
 
 let guestNode = null;
 let guestKey = "";
+let guestRenderedMood = "";
 let ownerNode = null;
 let lastShopLevel = -1;
 let lastDialogue = "";
@@ -1332,8 +1343,10 @@ function reportText(report) {
 
 function ensureOwnerNode() {
   if (ownerNode && ownerNode.isConnected) return;
-  dom.ownerArt.innerHTML = portraitSvg("owner", "happy");
-  ownerNode = dom.ownerArt.querySelector("svg");
+  dom.ownerArt.replaceChildren(
+    artBox(portraitPng("owner", "happy"), portraitSvg("owner", "happy"), "actor-art"),
+  );
+  ownerNode = dom.ownerArt.querySelector("svg, img");
 }
 
 function ensureGuestNode() {
@@ -1342,14 +1355,18 @@ function ensureGuestNode() {
       guestNode.remove();
       guestNode = null;
       guestKey = "";
+      guestRenderedMood = "";
     }
     return;
   }
   const key = current.identity_key ?? "scattered";
-  if (guestKey !== key || !guestNode || !guestNode.isConnected) {
-    dom.guestArt.innerHTML = portraitSvg(key, guestMood);
-    guestNode = dom.guestArt.querySelector("svg");
+  if (guestKey !== key || guestRenderedMood !== guestMood || !guestNode || !guestNode.isConnected) {
+    dom.guestArt.replaceChildren(
+      artBox(portraitPng(key, guestMood), portraitSvg(key, guestMood), "actor-art"),
+    );
+    guestNode = dom.guestArt.querySelector("svg, img");
     guestKey = key;
+    guestRenderedMood = guestMood;
   }
   if (guestNode) guestNode.dataset.mood = guestMood;
 }
@@ -1410,6 +1427,42 @@ function svgBox(markup, extraClass) {
   const holder = el("div", `svg-holder ${extraClass}`.trim());
   holder.innerHTML = markup;
   return holder;
+}
+
+function artBox(src, fallbackMarkup, extraClass, onError) {
+  if (!src) return svgBox(fallbackMarkup, extraClass);
+  const holder = el("div", `svg-holder ${extraClass}`.trim());
+  const img = document.createElement("img");
+  img.className = "art art-img";
+  img.alt = "";
+  img.decoding = "async";
+  img.addEventListener(
+    "error",
+    () => {
+      img.remove();
+      holder.innerHTML = fallbackMarkup;
+      if (onError) onError();
+    },
+    { once: true },
+  );
+  img.src = src;
+  holder.append(img);
+  return holder;
+}
+
+function positionShopSign() {
+  const sign = dom.shopScene.querySelector(".shop-sign");
+  if (!sign) return;
+  const width = dom.shopScene.clientWidth;
+  const height = dom.shopScene.clientHeight;
+  if (!width || !height) return;
+  const anchor = SHOP_SIGN_ANCHORS[state.shopLevel] ?? SHOP_SIGN_ANCHORS[1];
+  const [imageWidth, imageHeight] = SHOP_IMG_SIZE;
+  const scale = Math.max(width / imageWidth, height / imageHeight);
+  const offsetX = (imageWidth * scale - width) / 2;
+  const offsetY = (imageHeight * scale - height) / 2;
+  sign.style.left = `${anchor[0] * scale - offsetX}px`;
+  sign.style.top = `${anchor[1] * scale - offsetY}px`;
 }
 
 function render() {
@@ -1528,7 +1581,7 @@ function renderQueueList() {
 
   if (state.peddler && !current) {
     const peddlerCard = el("div", "queue-item peddler");
-    peddlerCard.append(svgBox(portraitSvg("scattered", "thinking"), "queue-avatar"));
+    peddlerCard.append(artBox(portraitPng("scattered", "thinking"), portraitSvg("scattered", "thinking"), "queue-avatar"));
     const body = el("div", "queue-body");
     body.append(
       el("span", "queue-name", `行商 · ${state.peddler.name}`),
@@ -1550,7 +1603,7 @@ function renderQueueList() {
 
   queue.forEach((guest, index) => {
     const item = el("div", index === 0 ? "queue-item next" : "queue-item");
-    item.append(svgBox(portraitSvg(guest.identity_key, "happy"), "queue-avatar"));
+    item.append(artBox(portraitPng(guest.identity_key, "happy"), portraitSvg(guest.identity_key, "happy"), "queue-avatar"));
 
     const body = el("div", "queue-body");
     const name = el("span", "queue-name", guest.name ?? "客人");
@@ -1599,11 +1652,19 @@ function resolveHarassment(eventUid, choice) {
 
 function renderStage() {
   if (lastShopLevel !== state.shopLevel) {
-    dom.shopScene.replaceChildren(svgBox(shopSvg(state.shopLevel), "stage-shop-art"));
+    const shopSrc = shopPng(state.shopLevel);
+    dom.shopScene.replaceChildren(
+      artBox(shopSrc, shopSvg(state.shopLevel), "stage-shop-art", () => {
+        const sign = dom.shopScene.querySelector(".shop-sign");
+        if (sign) sign.remove();
+      }),
+    );
+    if (shopSrc) dom.shopScene.append(el("span", "shop-sign", "万宝阁"));
     lastShopLevel = state.shopLevel;
   }
   ensureOwnerNode();
   ensureGuestNode();
+  positionShopSign();
 }
 
 function renderCounterInfo() {
@@ -1681,7 +1742,7 @@ function renderPeddlerPanel() {
     if (!goods) return;
 
     const row = el("div", "peddler-item");
-    row.append(svgBox(goodsIconSvg(goods.category, goods.rarity), "goods-icon"));
+    row.append(artBox(goodsIconPng(goods.category, goods.rarity), goodsIconSvg(goods.category, goods.rarity), "goods-icon"));
 
     const main = el("div", "goods-main");
     const name = el("span", "goods-name", goods.name ?? goods.id);
@@ -1764,7 +1825,7 @@ function renderShelf() {
       const picked = basketCount(goods.id);
       const button = el("button", picked > 0 ? "goods picked" : "goods");
       button.type = "button";
-      button.append(svgBox(goodsIconSvg(goods.category, goods.rarity), "goods-icon"));
+      button.append(artBox(goodsIconPng(goods.category, goods.rarity), goodsIconSvg(goods.category, goods.rarity), "goods-icon"));
 
       const main = el("div", "goods-main");
       const meta = el("span", "goods-meta", `×${stock}　市价 ${Game.marketPrice(goods, state.day, state.seed)}`);
@@ -1791,7 +1852,7 @@ function renderShelf() {
   }
   for (const goods of locked) {
     const card = el("div", "goods locked");
-    card.append(svgBox(goodsIconSvg(goods.category, goods.rarity), "goods-icon locked-icon"));
+    card.append(artBox(goodsIconPng(goods.category, goods.rarity), goodsIconSvg(goods.category, goods.rarity), "goods-icon locked-icon"));
     const main = el("div", "goods-main");
     main.append(
       el("span", "goods-name", goods.name ?? goods.id),
@@ -1813,7 +1874,7 @@ function renderRestock() {
 
     const stock = Game.stockOf(state, goods.id);
     const row = el("div", "restock-row");
-    row.append(svgBox(goodsIconSvg(goods.category, goods.rarity), "goods-icon"));
+    row.append(artBox(goodsIconPng(goods.category, goods.rarity), goodsIconSvg(goods.category, goods.rarity), "goods-icon"));
 
     const main = el("div", "goods-main");
     const sold = Number(lastSales[goods.category] ?? 0);
@@ -1950,5 +2011,8 @@ function renderRules() {
 // 标签页切换：此前只写了 switchTab 却没绑定，导致点「进货」无反应
 dom.tabShelf.addEventListener("click", () => switchTab("shelf"));
 dom.tabRestock.addEventListener("click", () => switchTab("restock"));
+window.addEventListener("resize", () => {
+  if (state) positionShopSign();
+});
 
 boot();

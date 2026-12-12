@@ -119,6 +119,30 @@ body {
   height: 100%;
 }
 
+.stage-shop .svg-holder img,
+.stage-shop img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.shop-sign {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  color: #F7E3A8;
+  font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+  font-weight: 700;
+  font-size: 16px;
+  letter-spacing: 4px;
+  white-space: nowrap;
+  pointer-events: none;
+  text-shadow: 0 1px 0 #5A2A1E, 0 0 6px rgba(90, 42, 30, 0.7);
+  z-index: 2;
+}
+
 .stage-actors {
   position: absolute;
   inset: auto 0 0 0;
@@ -131,6 +155,8 @@ body {
 
 .actor { width: 132px; max-width: 34%; }
 .actor svg { display: block; width: 100%; height: auto; }
+.actor .svg-holder { width: 100%; }
+.actor img { display: block; width: 100%; height: auto; }
 .svg-holder { display: block; }
 
 /* ───────── 立绘动画 ───────── */
@@ -311,6 +337,7 @@ body {
 
 .queue-avatar { flex: 0 0 34px; width: 34px; height: 46px; overflow: hidden; }
 .queue-avatar svg { width: 100%; height: 100%; }
+.queue-avatar img { display: block; width: 100%; height: 100%; object-fit: contain; }
 
 .queue-body { display: flex; flex-direction: column; gap: 0; min-width: 0; }
 .queue-name { font-size: 13px; }
@@ -399,6 +426,7 @@ body {
 
 .goods-icon { flex: 0 0 30px; width: 30px; height: 30px; }
 .goods-icon svg { width: 100%; height: 100%; }
+.goods-icon img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .locked-icon svg { filter: grayscale(0.65); }
 
 .goods-main { display: flex; flex-direction: column; gap: 0; min-width: 0; }

@@ -42,6 +42,10 @@ namespace TobeGodShop
                 { ".js", "text/javascript; charset=utf-8" },
                 { ".json", "application/json; charset=utf-8" },
                 { ".txt", "text/plain; charset=utf-8" },
+                { ".png", "image/png" },
+                { ".jpg", "image/jpeg" },
+                { ".svg", "image/svg+xml" },
+                { ".ico", "image/x-icon" },
             };
 
         [STAThread]
@@ -247,6 +251,11 @@ namespace TobeGodShop
             else if (path.StartsWith("/data/", StringComparison.Ordinal))
             {
                 name = path.Substring("/data/".Length);
+            }
+            else if (path.StartsWith("/assets/art/", StringComparison.Ordinal))
+            {
+                // PNG art is embedded with a flattened logical name: art_<subdir>_<file>.png
+                name = "art_" + path.Substring("/assets/art/".Length).Replace('/', '_').Replace('\\', '_');
             }
             else
             {

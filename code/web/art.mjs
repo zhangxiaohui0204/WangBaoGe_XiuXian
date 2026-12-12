@@ -416,3 +416,27 @@ export function goodsIconSvg(category, rarity) {
     ${glyph}
   </svg>`;
 }
+
+// ────────────────────────── 外部 PNG 素材 ──────────────────────────
+//
+// 与 Godot 共用 code/assets/art/。只有 happy 立绘提供 PNG，其他表情继续走 SVG；
+// 店铺 5 档与 45 个图标全部有 PNG，缺失时由 ui.mjs 的 <img onerror> 回退。
+
+const ART_ROOT = "/assets/art";
+
+export function portraitPng(castKey, mood = "happy") {
+  if (mood !== "happy") return "";
+  const key = CAST[castKey] ? castKey : "scattered";
+  return `${ART_ROOT}/portraits/${key}_${mood}.png`;
+}
+
+export function shopPng(level) {
+  const lv = Math.min(5, Math.max(1, Math.floor(Number(level) || 1)));
+  return `${ART_ROOT}/shop/lv${lv}.png`;
+}
+
+export function goodsIconPng(category, rarity) {
+  const cat = CATEGORY_GLYPH[category] ? category : "material";
+  const rar = RARITY_BORDER[rarity] ? rarity : "common";
+  return `${ART_ROOT}/icons/${cat}_${rar}.png`;
+}

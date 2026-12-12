@@ -10,6 +10,7 @@
  * 路由：
  *   /            -> code/web/index.html
  *   /data/*      -> code/data/*   （与 Godot 工程共用同一份 JSON，不复制）
+ *   /assets/*    -> code/assets/* （与 Godot 工程共用同一份 PNG 素材）
  *   其余         -> code/web/*
  */
 
@@ -22,6 +23,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CODE_ROOT = path.resolve(HERE, "..");
 const WEB_ROOT = path.join(CODE_ROOT, "web");
 const DATA_ROOT = path.join(CODE_ROOT, "data");
+const ASSET_ROOT = path.join(CODE_ROOT, "assets");
 
 const MIME = new Map([
   [".html", "text/html; charset=utf-8"],
@@ -85,8 +87,13 @@ const server = http.createServer(async (req, res) => {
   }
 
   const isData = pathname.startsWith("/data/");
-  const root = isData ? DATA_ROOT : WEB_ROOT;
-  const relative = isData ? pathname.slice("/data/".length) : pathname.slice(1);
+  const isAsset = pathname.startsWith("/assets/");
+  const root = isData ? DATA_ROOT : isAsset ? ASSET_ROOT : WEB_ROOT;
+  const relative = isData
+    ? pathname.slice("/data/".length)
+    : isAsset
+      ? pathname.slice("/assets/".length)
+      : pathname.slice(1);
 
   if (!relative) {
     send(res, 400, "400 Bad Request");
@@ -129,5 +136,6 @@ server.listen(port, "127.0.0.1", () => {
   console.log(`  打开： http://127.0.0.1:${port}`);
   console.log(`  页面根目录： ${WEB_ROOT}`);
   console.log(`  数据目录：   ${DATA_ROOT}`);
+  console.log(`  素材目录：   ${ASSET_ROOT}`);
   console.log("  Ctrl+C 停止");
 });
