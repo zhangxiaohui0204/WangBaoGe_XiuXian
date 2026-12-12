@@ -448,7 +448,10 @@ export function goodsIconSvg(category, rarity) {
 
 const ART_ROOT = "/assets/art";
 // 已知有外部 PNG 的角色；势力店主暂用 SVG 配色，补图后把 owner_* 加进来即可。
-const EXTERNAL_CASTS = new Set(["owner", "scattered", "alchemist", "sword", "artificer", "yao"]);
+const EXTERNAL_CASTS = new Set([
+  "owner", "owner_immortal", "owner_demon", "owner_ghost",
+  "scattered", "alchemist", "sword", "artificer", "yao",
+]);
 
 export function portraitPng(castKey, mood = "happy") {
   if (mood !== "happy") return "";

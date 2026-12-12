@@ -1,6 +1,6 @@
 # M5 方案：多存档槽与势力（道途）系统
 
-> 版本 v0.5 · 2026-12-12 · 状态：M5-1（多存档）、M5-2（势力核心）已实现并 Review；M5-3 首轮 100 天平衡观察完成，正式调优/立绘与 M5-4 Godot 待实施
+> 版本 v0.6 · 2026-12-12 · 状态：M5-1（多存档）、M5-2（势力核心）已实现并 Review；M5-3 首轮平衡与 3 张势力店主 PNG 完成；M5-4 Godot 待实施
 > 需求来源：用户「用户可以选择存档/势力功能；势力可以更改玩家角色形象和售卖的商品；暂时定位修仙、修魔、修鬼宗门势力，名称未定」
 > 约束：`docs/DEV_CONVENTIONS.md`；Web 先行验证，规则冻结后移植 Godot。
 
@@ -494,3 +494,18 @@ $env:FACTION='faction_ghost';    node code/tests/sim_full.mjs
 3. 暂不调整玄清/血河，先保持三势力可达同一境界。
 
 **状态**：首轮观察完成；正式调优与三势力 Review 待 M5-3 收尾。
+
+---
+
+## 十六、势力店主 PNG（M5-3 资产）
+
+- AI 图片服务 `seedream-5.5` 与 `grok-imagine-image-2.0` 均返回 `Invalid credential`，无法直接生成。
+- 改用 `owner_happy.png` 本地重着色：保留脸型/头发/姿势/算盘，替换袍色、滚边、发带与腰带。
+- 产出：
+  - `assets/art/portraits/owner_immortal_happy.png` 480×600 RGBA（309,095 B）
+  - `assets/art/portraits/owner_demon_happy.png` 480×600 RGBA（307,189 B）
+  - `assets/art/portraits/owner_ghost_happy.png` 480×600 RGBA（305,839 B）
+- Web `EXTERNAL_CASTS` 已加入三个 cast；Godot `CAST` 与 `_props` 已加入，`.import` 已生成。
+- 验证：Godot 204 项断言通过；Web CDP 店主/选择卡均命中 PNG；Web exe assets 79，7,470 KB。
+- Review：`docs/reviews/REVIEW-2026-12-12-faction-portraits.md`
+- 限制：程序重着色，不是重新绘制；图片服务恢复后可覆盖同名 PNG 升级为正式 AI 立绘。
