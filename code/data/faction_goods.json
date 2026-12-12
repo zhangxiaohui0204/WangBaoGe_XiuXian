@@ -1,0 +1,49 @@
+{
+    "pill_xuanqing_1": {
+        "id": "pill_xuanqing_1", "name": "玄清丹", "category": "pill", "rarity": "common",
+        "base_price": 42, "cost": 24, "unlock_level": 1, "factions": ["faction_immortal"],
+        "desc": "玄清道入门丹，清心定神，散修也买得起。"
+    },
+    "talisman_jingchen_1": {
+        "id": "talisman_jingchen_1", "name": "净尘符", "category": "talisman", "rarity": "fine",
+        "base_price": 190, "cost": 120, "unlock_level": 2, "factions": ["faction_immortal"],
+        "desc": "拂去尘秽与低阶邪气，入秘境前常备。"
+    },
+    "artifact_yuqing_1": {
+        "id": "artifact_yuqing_1", "name": "玉清铃", "category": "artifact", "rarity": "rare",
+        "base_price": 620, "cost": 390, "unlock_level": 3, "factions": ["faction_immortal"],
+        "desc": "铃声清越，可安神定魄，玄清道弟子随身之物。"
+    },
+    "weapon_duangu_1": {
+        "id": "weapon_duangu_1", "name": "断骨刀", "category": "weapon", "rarity": "fine",
+        "base_price": 110, "cost": 70, "unlock_level": 1, "factions": ["faction_demon"],
+        "desc": "血河道入门刀，刀背带齿，专破护体罡气。"
+    },
+    "pill_xueshi_1": {
+        "id": "pill_xueshi_1", "name": "血食散", "category": "pill", "rarity": "fine",
+        "base_price": 260, "cost": 160, "unlock_level": 2, "factions": ["faction_demon"],
+        "desc": "服后气血翻涌，短时间力道大增；丹师不愿多炼。"
+    },
+    "material_shaxue_1": {
+        "id": "material_shaxue_1", "name": "煞血砂", "category": "material", "rarity": "rare",
+        "base_price": 460, "cost": 280, "unlock_level": 3, "secondary_use": "forge",
+        "factions": ["faction_demon"],
+        "desc": "淬炼血河道兵器的核心材料，腥气经久不散。"
+    },
+    "talisman_yinhun_1": {
+        "id": "talisman_yinhun_1", "name": "引魂符", "category": "talisman", "rarity": "common",
+        "base_price": 58, "cost": 34, "unlock_level": 1, "factions": ["faction_ghost"],
+        "desc": "引一缕残魂问路，幽都道最常用的入门符。"
+    },
+    "puppet_zhiren_1": {
+        "id": "puppet_zhiren_1", "name": "纸人替身", "category": "puppet", "rarity": "fine",
+        "base_price": 300, "cost": 190, "unlock_level": 2, "secondary_use": "guard",
+        "factions": ["faction_ghost"],
+        "desc": "薄纸一张，替主挡一次灾；用完即焚。"
+    },
+    "beast_guimian_1": {
+        "id": "beast_guimian_1", "name": "鬼面枭", "category": "beast", "rarity": "rare",
+        "base_price": 980, "cost": 620, "unlock_level": 3, "factions": ["faction_ghost"],
+        "desc": "夜行无声，能替主人盯梢；养熟了只认一个主。"
+    }
+}

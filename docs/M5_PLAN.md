@@ -1,6 +1,6 @@
 # M5 方案：多存档槽与势力（道途）系统
 
-> 版本 v0.1 · 2026-12-12 · 状态：**评估稿，待拍板**
+> 版本 v0.4 · 2026-12-12 · 状态：M5-1（多存档）与 M5-2（势力核心）已实现并 Review；M5-3 内容/平衡、M5-4 Godot 待实施
 > 需求来源：用户「用户可以选择存档/势力功能；势力可以更改玩家角色形象和售卖的商品；暂时定位修仙、修魔、修鬼宗门势力，名称未定」
 > 约束：`docs/DEV_CONVENTIONS.md`；Web 先行验证，规则冻结后移植 Godot。
 
@@ -368,3 +368,88 @@ user://save_slot1.json      ← 旧档，迁移后保留为 .bak
 | 是否引入不必要依赖 | ✅ 零新依赖；PNG 仍走现有 `/assets/` |
 | 是否有明确验收命令 | ✅ `smoke_web.mjs`、Godot headless、三势力 100 天模拟 |
 | 是否有明确待拍板项 | ✅ 见 §十 |
+
+---
+
+## 十二、执行前自检与修正（v0.2）
+
+| 发现 | 修正 |
+|---|---|
+| 接待中自动存档会丢当前客人/篮子 | 改为空闲安全点自动存档；接待中禁手动存档 |
+| 槽位 meta 重复存容易漂移 | payload 只存 state；列表字段读取时派生 |
+| 旧档迁移可能重复/覆盖新档 | 迁移后删除旧键；slot 1 已存在时旧档只备份 |
+| `factions.json` 与 `goods.json` 双份专属货清单 | 以数据表为唯一口径，派生势力特色 |
+| 未知势力 cast 会回退到散修 PNG | Web/Godot art 层都加 `owner_*` 配色 |
+| 店主节点缓存不随势力刷新 | Web `ownerFaction`；Godot `refresh_owner` |
+| 货品过滤散落在 8+ 调用点 | 统一 `availableGoods/is_available`，`isUnlocked` 只判等级 |
+| 专属货同时接入配方/拍卖/委托/供货 | MVP 专属货只进货架/进货/补货；其余系统不引用 |
+| 旧档没有 faction | 读取后弹出「补选道途」，可稍后 |
+| boot 立即开局 | 改为标题 → 继续/选档/新游戏 → 选势力 |
+| PR #1 合并后本地方案分叉 | 实现前同步 `main`（`4e54884`） |
+
+**结论**：按 v0.2 执行可行，无 P0/P1 设计阻塞。
+
+---
+
+## 十三、实现结果（M5-1 · Web 多存档）
+
+- 新增 `web/save_store.mjs`：auto + slot_1..3 读写/删除/列表/最近存档/旧档迁移。
+- `web/game.mjs`：`SAVE_VERSION 9 → 10`；`faction: { id, chosen }`；读取接受 v1~v10。
+- `web/ui.mjs`：标题面板、槽位面板、5 分钟空闲自动存档、日结自动存档、关闭前保存、接待中禁存档。
+- 验证：`node --check`、`smoke_web.mjs`、`sim_full.mjs` 通过；Edge CDP 走查标题→新游戏→存档→刷新→继续→接待拦截。
+- Review：`docs/reviews/REVIEW-2026-12-12-web-save-slots.md`
+- 提交：`4fff708 feat(web): 多存档槽与空闲自动存档`
+
+---
+
+## 十四、实现结果（M5-2 · Web 势力核心）
+
+**已落地**：
+
+- 名称采用：**玄清道 / 血河道 / 幽都道**（内部 ID `faction_immortal/demon/ghost`）。
+- 新增 `data/factions.json`；新增 `data/faction_goods.json`（9 件专属货）。
+- **数据拆分偏差**：专属货不写入共享 `goods.json`，避免 Godot 在 G6 前直接读到 54 件货；Web 启动时合并 `goods.json + faction_goods.json`，Godot 仍只读 45 件共享货。
+- `game.mjs`：
+  - 新增 `factionAllows / isAvailable / availableGoods`；
+  - `newGame` 按势力初始化库存；
+  - `unlockedGoods / lockedGoods / planAutoRestock / restockNeeds / restockManual / shortageIds / autoServeCustomer / rollPeddler / refreshAuctions` 全部接入势力过滤。
+- `art.mjs`：新增 `owner_immortal / owner_demon / owner_ghost` 配色 cast；`EXTERNAL_CASTS` 保证没有 PNG 时直接走 SVG 配色，不产生 404。
+- `ui.mjs`：
+  - 新游戏先选道途；旧档无道途时弹出「补选道途」；
+  - 顶栏显示势力名；
+  - 店主立绘按势力切换；
+  - 管理面板新增「势力」页（介绍 + 3 件专属货）；
+  - 货架/进货/缺货清单按势力过滤。
+- `index.html` / `styles.css`：势力选择卡、势力页样式。
+
+**验证**：
+
+```
+node --check（ui/art/game/smoke）→ 通过
+node code/tests/smoke_web.mjs → 通过
+新增用例：
+- 3 势力 / 每势力 3 件专属 / 至少 1 件 Lv.1
+- 玄清道新档含玄清丹、无断骨刀
+- 其他势力专属货不进货架/补货/缺货/手动进货
+
+Edge CDP：
+- 选择道途：玄清道/血河道/幽都道三卡正常
+- 玄清道：顶栏玄清道、店主绿白配色、丹药 2 种
+- 血河道：店主暗红配色、武器 2 种（青锋剑胚 + 断骨刀），无玄清丹
+- 势力页：显示势力介绍与 3 件专属货
+- 旧档（faction 为空）读取后弹出「补选道途」
+
+Web exe：assets 76，6,569 KB；/data/factions.json、/data/faction_goods.json 均 200
+截图：build/faction_picker.png、faction_game.png、faction_tab.png、
+      faction_demon.png、faction_old_save.png
+```
+
+**未落地/后续**：
+
+- 3 张势力店主 PNG（当前用 SVG 配色）。
+- 势力专属客群权重、专属配方/拍卖/委托（M5-3）。
+- 势力中途切换（当前不可）。
+- 三势力 100 天模拟与平衡（M5-3）。
+- Godot 势力与多存档移植（M5-4）。
+
+**Review**：`docs/reviews/REVIEW-2026-12-12-web-factions.md`

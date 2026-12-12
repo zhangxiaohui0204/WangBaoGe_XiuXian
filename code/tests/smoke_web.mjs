@@ -19,6 +19,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DATA_ROOT = path.resolve(HERE, "..", "data");
 
 const goodsJson = JSON.parse(readFileSync(path.join(DATA_ROOT, "goods.json"), "utf8"));
+const factionGoodsJson = JSON.parse(readFileSync(path.join(DATA_ROOT, "faction_goods.json"), "utf8"));
 const customers = JSON.parse(readFileSync(path.join(DATA_ROOT, "customers.json"), "utf8"));
 const shopLevels = JSON.parse(readFileSync(path.join(DATA_ROOT, "shop_levels.json"), "utf8"));
 const employeeTemplates = JSON.parse(readFileSync(path.join(DATA_ROOT, "employees.json"), "utf8"));
@@ -29,8 +30,10 @@ const eventTemplates = JSON.parse(readFileSync(path.join(DATA_ROOT, "events.json
 const auctionPool = JSON.parse(readFileSync(path.join(DATA_ROOT, "auctions.json"), "utf8"));
 const commissionTemplates = JSON.parse(readFileSync(path.join(DATA_ROOT, "commissions.json"), "utf8"));
 const regions = JSON.parse(readFileSync(path.join(DATA_ROOT, "regions.json"), "utf8"));
-const goodsList = Object.values(goodsJson);
+const goodsList = [...Object.values(goodsJson), ...Object.values(factionGoodsJson)];
 const goodsById = new Map(goodsList.map((goods) => [goods.id, goods]));
+const factions = JSON.parse(readFileSync(path.join(DATA_ROOT, "factions.json"), "utf8"));
+const sharedGoods = goodsList.filter((goods) => !Array.isArray(goods.factions) || goods.factions.length === 0);
 
 const failures = [];
 function check(condition, message) {
@@ -38,7 +41,7 @@ function check(condition, message) {
 }
 
 // 1. 数据完整性
-check(goodsList.length === 45, `货品应为 45 种，实际 ${goodsList.length}`);
+check(goodsList.length === 54, `货品应为 54 种，实际 ${goodsList.length}`);
 check(new Set(goodsList.map((goods) => goods.id)).size === goodsList.length, "货品 id 不应重复");
 check(customers.length === 7, `顾客身份应为 7 类，实际 ${customers.length}`);
 check(shopLevels.length === 5, `店铺等级应为 5 级，实际 ${shopLevels.length}`);
@@ -58,12 +61,38 @@ for (const sect of sects) {
 }
 
 const expectedCategories = {
-  pill: 7, talisman: 5, weapon: 6, artifact: 4, manual: 5, puppet: 5, herb: 5, material: 5, beast: 3,
+  pill: 9, talisman: 7, weapon: 7, artifact: 5, manual: 5, puppet: 6, herb: 5, material: 6, beast: 4,
 };
 for (const [category, count] of Object.entries(expectedCategories)) {
   const actual = goodsList.filter((goods) => goods.category === category).length;
   check(actual === count, `${category} 应有 ${count} 件，实际 ${actual}`);
 }
+
+check(factions.length === 3, `势力应为 3 个，实际 ${factions.length}`);
+for (const faction of factions) {
+  check(Boolean(faction.id && faction.name && faction.owner_cast), `${faction.id} 势力字段缺失`);
+  const exclusive = goodsList.filter((goods) => (goods.factions ?? []).includes(faction.id));
+  check(exclusive.length === 3, `${faction.id} 应有 3 件专属货，实际 ${exclusive.length}`);
+  check(exclusive.some((goods) => Number(goods.unlock_level) === 1), `${faction.id} 缺少 Lv.1 专属货`);
+  for (const goods of exclusive) {
+    check(goods.factions.length === 1, `${goods.id} 不应同时属于多个势力`);
+  }
+}
+
+const immortalGame = Game.newGame(goodsList, shopLevels, 777, "faction_immortal", true);
+check(immortalGame.faction.id === "faction_immortal" && immortalGame.faction.chosen, "新档应记录势力");
+check(Game.stockOf(immortalGame, "pill_xuanqing_1") > 0, "本势力 Lv.1 专属货应有初始库存");
+check(Game.stockOf(immortalGame, "weapon_duangu_1") === 0, "其他势力专属货不应有库存");
+check(Game.isAvailable(immortalGame, goodsById.get("pill_xuanqing_1")), "本势力专属货应可用");
+check(!Game.isAvailable(immortalGame, goodsById.get("weapon_duangu_1")), "其他势力专属货应不可用");
+check(Game.unlockedGoods(immortalGame, goodsList).some((goods) => goods.id === "pill_xuanqing_1"), "货架应包含本势力专属货");
+check(!Game.unlockedGoods(immortalGame, goodsList).some((goods) => goods.id === "weapon_duangu_1"), "货架不应包含其他势力专属货");
+const immortalPlan = Game.planAutoRestock(immortalGame, goodsList, shopLevels).plan;
+check(!immortalPlan.weapon_duangu_1, "自动补货不应补其他势力专属货");
+check(!Game.shortageIds(immortalGame, goodsList, shopLevels).has("weapon_duangu_1"), "缺货清单不应包含其他势力专属货");
+const beforeOther = Game.stockOf(immortalGame, "weapon_duangu_1");
+Game.restockManual(immortalGame, { weapon_duangu_1: 1 }, goodsList, shopLevels);
+check(Game.stockOf(immortalGame, "weapon_duangu_1") === beforeOther, "手动进货应拒绝其他势力专属货");
 check(employeeTemplates.some((item) => item.role === "alchemist"), "缺少炼丹师模板");
 check(employeeTemplates.some((item) => item.role === "forge"), "缺少炼器师模板");
 check(employeeTemplates.filter((item) => item.role === "guard").length >= 2, "护卫模板不足 2 名");
@@ -218,7 +247,7 @@ const upgrade = Game.upgradeShop(climber, goodsList, shopLevels);
 check(upgrade.ok, `条件满足时应升级成功：${upgrade.reason ?? ""}`);
 check(climber.shopLevel === 2, "升级后应为 2 级");
 check(climber.money < 50000, "升级应扣灵石");
-const l2Expected = goodsList.filter((goods) => Number(goods.unlock_level ?? 1) <= 2).length;
+const l2Expected = sharedGoods.filter((goods) => Number(goods.unlock_level ?? 1) <= 2).length;
 check(
   Game.unlockedGoods(climber, goodsList).length === l2Expected,
   `2 级铺子应解锁 ${l2Expected} 种货，实际 ${Game.unlockedGoods(climber, goodsList).length}`,
@@ -234,7 +263,7 @@ maxed.shopLevel = 5;
 maxed.money = 1e9;
 maxed.cultivation = 1e6;
 check(!Game.upgradeShop(maxed, goodsList, shopLevels).ok, "满级后不应再升级");
-check(Game.unlockedGoods(maxed, goodsList).length === goodsList.length, "5 级铺子应解锁全部货品");
+check(Game.unlockedGoods(maxed, goodsList).length === sharedGoods.length, "5 级铺子应解锁全部共享货品");
 
 // 7.5 按比例补货（修复"新货抢不到钱"）
 const thin = Game.newGame(goodsList, shopLevels, 46);
@@ -1431,7 +1460,7 @@ check(blocked.migrated === false && blocked.backup === true, "slot_1 已有档�
 check(backupMem.getItem("tobegod_shop_save_v1_backup") !== null, "旧档应保留为备份");
 
 // 10. 立绘结构（标签配对 + 表情组齐全，避免生成坏 SVG）
-const castKeys = ["owner", "scattered", "alchemist", "sword", "artificer", "yao"];
+const castKeys = ["owner", "owner_immortal", "owner_demon", "owner_ghost", "scattered", "alchemist", "sword", "artificer", "yao"];
 const moods = ["happy", "thinking", "angry", "confused", "ashamed"];
 
 for (const key of castKeys) {
