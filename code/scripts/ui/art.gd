@@ -61,6 +61,27 @@ const CAST := {
         "inner": "#EDE5F5", "trim": "#7B5CD6", "boot": "#4A3B62", "accent": "#B49BF0",
         "style": "ears",
     },
+    "owner_immortal": {
+        "skin": "#F9DFC6", "skinLight": "#FFEFDC",
+        "hair": "#2B2320", "hairLight": "#4A413C",
+        "robe": "#E7F0E4", "robeLight": "#F7FFF6", "robeDark": "#BFD2C2",
+        "inner": "#DCEAD8", "trim": "#4F8A72", "boot": "#2F3A32", "accent": "#E8B33D",
+        "style": "bun",
+    },
+    "owner_demon": {
+        "skin": "#F9DFC6", "skinLight": "#FFEFDC",
+        "hair": "#2B2320", "hairLight": "#4A413C",
+        "robe": "#3B2323", "robeLight": "#5A3333", "robeDark": "#221212",
+        "inner": "#5E2A2A", "trim": "#B23A2A", "boot": "#241617", "accent": "#D9A441",
+        "style": "long",
+    },
+    "owner_ghost": {
+        "skin": "#F9DFC6", "skinLight": "#FFEFDC",
+        "hair": "#2B2320", "hairLight": "#4A413C",
+        "robe": "#3A3348", "robeLight": "#524B63", "robeDark": "#221E2D",
+        "inner": "#2E293B", "trim": "#6E5A8C", "boot": "#1F1B28", "accent": "#9C8F82",
+        "style": "long",
+    },
 }
 
 const CATEGORY_GLYPH := {
@@ -362,6 +383,8 @@ static func _props(cast_key: String) -> String:
                 '<g><rect x="46" y="188" width="32" height="38" rx="7" fill="#87693F" stroke="{ink}" stroke-width="3"/>'
                 + '<path d="M46 192 q16 -13 32 0" fill="none" stroke="{ink}" stroke-width="3"/></g>'
             )
+        "owner_immortal", "owner_demon", "owner_ghost":
+            return _props("owner")
         _:
             return ""
 

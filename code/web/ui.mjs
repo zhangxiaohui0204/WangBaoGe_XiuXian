@@ -7,6 +7,7 @@
  */
 
 import * as Game from "./game.mjs";
+import * as SaveStore from "./save_store.mjs";
 import { shopSvg, portraitSvg, goodsIconSvg, shopPng, portraitPng, goodsIconPng } from "./art.mjs";
 
 const MOOD_TEXT = {
@@ -17,7 +18,19 @@ const MOOD_TEXT = {
   ashamed: "（摸了摸钱袋，脸有点红）",
 };
 
-const SAVE_KEY = "tobegod_shop_save_v1";
+function factionInfo(id) {
+  return factions.find((item) => item.id === id) ?? null;
+}
+
+function factionName(id) {
+  const info = factionInfo(id);
+  if (info) return info.name;
+  return id ? id : "未择道途";
+}
+
+function ownerCastFor(state) {
+  return factionInfo(state?.faction?.id)?.owner_cast ?? "owner";
+}
 
 // 店铺 PNG（1440×600）空白牌匾的中心坐标，与 Godot counter_panel.gd 的 SIGN_ANCHORS 一致。
 const SHOP_SIGN_ANCHORS = {
@@ -53,6 +66,7 @@ const dom = {
   restockView: document.getElementById("restock-view"),
   restockBody: document.getElementById("restock-body"),
   restockFoot: document.getElementById("restock-foot"),
+  modalLayer: document.getElementById("modal-layer"),
 };
 
 let goodsList = [];
@@ -68,6 +82,7 @@ let eventTemplates = [];
 let auctionPool = [];
 let commissionTemplates = [];
 let regions = [];
+let factions = [];
 
 let state = null;
 let queue = [];
@@ -91,8 +106,11 @@ let guestNode = null;
 let guestKey = "";
 let guestRenderedMood = "";
 let ownerNode = null;
+let ownerFaction = "";
 let lastShopLevel = -1;
 let lastDialogue = "";
+let autoSaveTimer = null;
+let lastSavedAt = "";
 
 // ────────────────────────── 启动 ──────────────────────────
 
@@ -111,16 +129,22 @@ async function boot() {
       fetch("/data/auctions.json", { cache: "no-store" }),
       fetch("/data/commissions.json", { cache: "no-store" }),
       fetch("/data/regions.json", { cache: "no-store" }),
+      fetch("/data/factions.json", { cache: "no-store" }),
+      fetch("/data/faction_goods.json", { cache: "no-store" }),
     ]);
     const [
       goodsResponse, customersResponse, levelsResponse, peddlersResponse,
       employeesResponse, buildingsResponse, recipesResponse, sectsResponse,
       eventsResponse, auctionsResponse, commissionsResponse, regionsResponse,
+      factionsResponse, factionGoodsResponse,
     ] = responses;
     if (responses.some((item) => !item.ok)) {
       throw new Error(`数据表请求失败（${responses.map((item) => item.status).join(" / ")}）`);
     }
-    goodsList = Object.values(await goodsResponse.json());
+    goodsList = [
+      ...Object.values(await goodsResponse.json()),
+      ...Object.values(await factionGoodsResponse.json()),
+    ];
     customers = await customersResponse.json();
     shopLevels = await levelsResponse.json();
     peddlers = await peddlersResponse.json();
@@ -132,26 +156,34 @@ async function boot() {
     auctionPool = await auctionsResponse.json();
     commissionTemplates = await commissionsResponse.json();
     regions = await regionsResponse.json();
+    factions = await factionsResponse.json();
     goodsById = new Map(goodsList.map((goods) => [goods.id, goods]));
     renderRules();
-    startNewGame();
+    const migration = SaveStore.migrateLegacy(undefined, goodsList, shopLevels);
+    showStartScreen(migration);
   } catch (error) {
     dialogueText = `加载失败：${error.message}\n请确认已启动服务： node code/tools/serve.mjs`;
     render();
   }
 }
 
-function startNewGame() {
-  state = Game.newGame(goodsList, shopLevels);
+function startNewGame(factionId = "") {
+  state = Game.newGame(goodsList, shopLevels, Date.now(), factionId, Boolean(factionId));
   queue = Game.buildQueue(customers, state.day, state.seed, state.shopLevel, shopLevels, Game.clerkCount(state), state.region);
   state.queue = queue;
   state.peddler = Game.rollPeddler(state, peddlers, goodsList, shopLevels);
   resetCounter();
   guestMood = "happy";
   restockPlan = {};
-  dialogueText =
-    "九洲坊市，落霞街尾。\n万宝阁的门板吱呀一声推开，祖传天机算盘挂在柜台上。\n\n点「下一位客人」开张。";
+  lastSavedAt = "";
+  lastShopLevel = -1;
+  ownerFaction = "";
+  dialogueText = factionId
+    ? `你以${factionName(factionId)}弟子的身份盘下这间铺子。\n九洲坊市，落霞街尾。\n\n点「下一位客人」开张。`
+    : "九洲坊市，落霞街尾。\n万宝阁的门板吱呀一声推开，祖传天机算盘挂在柜台上。\n\n点「下一位客人」开张。";
   hintText = "M4 验证版：时辰接待、雇员代接、按昨日销量补货、行商易物。";
+  closeModal();
+  startAutoSave();
   render();
 }
 
@@ -298,8 +330,10 @@ function addToBasket(goodsId) {
   const goods = goodsById.get(goodsId);
   if (!goods) return;
 
-  if (!Game.isUnlocked(goods, state.shopLevel)) {
-    hintText = `「${goods.name}」要 Lv.${goods.unlock_level} 才进得到货。`;
+  if (!Game.isAvailable(state, goods)) {
+    hintText = Game.factionAllows(goods, state.faction?.id ?? "")
+      ? `「${goods.name}」要 Lv.${goods.unlock_level} 才进得到货。`
+      : `「${goods.name}」是其他道途的专属货。`;
     render();
     return;
   }
@@ -502,16 +536,18 @@ function closeShop() {
   Game.refreshAuctions(state, auctionPool, goodsList, shopLevels);
   Game.refreshCommissions(state, commissionTemplates, shopLevels);
   dialogueText = reportText(report);
+  const autoSaved = saveAuto() !== null;
   hintText = state.events.pending.length > 0
-    ? `门外来了 ${state.events.pending.length} 件事，先处理再开门。`
-    : "日结完成，已自动存档（浏览器本地）。";
-  saveSilently();
+    ? `门外来了 ${state.events.pending.length} 件事，先处理再开门。${autoSaved ? "（已自动存档）" : ""}`
+    : autoSaved
+      ? "日结完成，已自动存档（自动槽）。"
+      : "日结完成；自动存档失败，检查浏览器本地存储。";
   render();
 }
 
 function resetGame() {
   if (!window.confirm("重开会清掉当前进度，确定吗？")) return;
-  startNewGame();
+  openFactionPicker(false);
 }
 
 function toggleRules() {
@@ -522,6 +558,7 @@ function toggleRules() {
 
 const PANEL_LABEL = {
   employees: "雇员",
+  faction: "势力",
   sect: "宗门",
   alchemy: "炼丹阁",
   forge: "炼器阁",
@@ -560,6 +597,11 @@ function renderShopPanel() {
 
   if (panelTab === "alchemy" || panelTab === "forge") {
     renderBuildingTab(panelTab);
+    return;
+  }
+
+  if (panelTab === "faction") {
+    renderFactionTab();
     return;
   }
 
@@ -806,6 +848,37 @@ function doStartRecipe(recipeId) {
 function realmNameByIndex(index) {
   const safe = Math.max(0, Math.min(Game.REALMS.length - 1, Math.floor(Number(index) || 0)));
   return Game.REALMS[safe]?.name ?? "—";
+}
+
+function renderFactionTab() {
+  const info = factionInfo(state.faction?.id);
+  if (!info) {
+    dom.shopPanel.append(el("p", "stat muted", "还没有选择道途；选择后店主形象与专属货品才会生效。"));
+    dom.shopPanel.append(mkButton("选择道途", "gold", () => openFactionPicker(true)));
+    return;
+  }
+
+  const card = el("div", "faction-info");
+  card.append(artBox(portraitPng(info.owner_cast, "happy"), portraitSvg(info.owner_cast, "happy"), "faction-art"));
+  const body = el("div", "faction-body");
+  body.append(el("h4", "panel-subtitle", info.name), el("p", "stat muted", info.desc ?? ""));
+  card.append(body);
+  dom.shopPanel.append(card);
+  dom.shopPanel.append(el("p", "stat muted", "道途决定店主形象与专属货品；当前版本选择后不可更改。"));
+
+  dom.shopPanel.append(el("h4", "panel-subtitle", "专属货品"));
+  const exclusive = goodsList.filter((goods) => (goods.factions ?? []).includes(info.id));
+  if (exclusive.length === 0) {
+    dom.shopPanel.append(el("p", "stat muted", "暂无专属货品。"));
+    return;
+  }
+  for (const goods of exclusive) {
+    const row = el("div", "faction-goods-row");
+    row.append(artBox(goodsIconPng(goods.category, goods.rarity), goodsIconSvg(goods.category, goods.rarity), "goods-icon"));
+    row.append(el("span", "goods-name", goods.name));
+    row.append(el("span", "goods-meta", `Lv.${goods.unlock_level} · 约 ${goods.base_price} 灵石`));
+    dom.shopPanel.append(row);
+  }
 }
 
 function renderSectTab() {
@@ -1237,35 +1310,175 @@ function consumePatience() {
   }
 }
 
-function saveSilently() {
-  try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify(Game.serialize(state)));
-    return true;
-  } catch {
-    return false;
-  }
+function formatSavedAt(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleString("zh-CN", {
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
-function saveGame() {
-  hintText = saveSilently()
-    ? `已存档：第 ${state.day} 天（浏览器本地存储）。`
-    : "存档失败：浏览器本地存储不可用。";
-  render();
+function saveStatusText() {
+  return lastSavedAt ? `上次存档 ${formatSavedAt(lastSavedAt)}` : "未存档";
 }
 
-function loadGame() {
-  let payload = null;
-  try {
-    payload = JSON.parse(localStorage.getItem(SAVE_KEY) ?? "null");
-  } catch {
-    payload = null;
+function updateSaveStatus() {
+  const node = dom.bottombar.querySelector(".save-status");
+  if (node) node.textContent = saveStatusText();
+}
+
+function canSaveNow() {
+  return Boolean(state) && !current && phase === "idle";
+}
+
+function saveAuto() {
+  if (!canSaveNow()) return null;
+  const payload = SaveStore.writeSlot(SaveStore.AUTO_SLOT, state);
+  if (!payload) return null;
+  lastSavedAt = payload.savedAt;
+  updateSaveStatus();
+  return payload;
+}
+
+function startAutoSave() {
+  if (autoSaveTimer) window.clearInterval(autoSaveTimer);
+  autoSaveTimer = window.setInterval(() => {
+    if (canSaveNow()) saveAuto();
+  }, 5 * 60 * 1000);
+}
+
+function openModal(panel) {
+  dom.modalLayer.replaceChildren(panel);
+  dom.modalLayer.classList.remove("hidden");
+}
+
+function closeModal() {
+  if (!dom.modalLayer) return;
+  dom.modalLayer.classList.add("hidden");
+  dom.modalLayer.replaceChildren();
+}
+
+function slotSummary(item) {
+  if (item.empty) return "空槽位";
+  if (item.corrupt) return "存档损坏";
+  const realm = Game.REALMS[item.realmIndex]?.name ?? "";
+  return `第 ${item.day} 天 · Lv.${item.shopLevel}${realm ? ` · ${realm}` : ""}`;
+}
+
+function slotTime(item) {
+  const parts = [`${item.money} 灵石`];
+  const time = formatSavedAt(item.savedAt);
+  if (time) parts.push(time);
+  return parts.join(" · ");
+}
+
+function slotCard(item, mode, fromTitle) {
+  const card = el("div", "slot-card");
+  const head = el("div", "slot-head");
+  head.append(el("span", "slot-name", item.label));
+  head.append(el("span", "slot-meta", slotSummary(item)));
+  card.append(head);
+
+  if (!item.empty && !item.corrupt) {
+    card.append(el("p", "slot-meta", slotTime(item)));
   }
-  const loaded = Game.deserialize(payload, goodsList, shopLevels);
-  if (!loaded) {
-    hintText = "没有可用存档，或存档格式不兼容。";
+
+  const actions = el("div", "slot-actions");
+  if (mode === "save") {
+    if (item.kind === "manual") {
+      const save = mkButton(item.empty ? "保存" : "覆盖", item.empty ? "gold" : "", () => {
+        if (!item.empty && !window.confirm(`覆盖「${item.label}」吗？`)) return;
+        saveToSlot(item.slot);
+      });
+      save.disabled = !canSaveNow();
+      actions.append(save);
+    } else {
+      actions.append(el("span", "slot-meta", "自动写入，不可手动保存"));
+    }
+  } else {
+    const load = mkButton("读取", "gold", () => loadFromSlot(item.slot));
+    load.disabled = item.empty || item.corrupt;
+    actions.append(load);
+  }
+
+  if (!item.empty) {
+    const remove = miniButton("删除", "", () => {
+      if (!window.confirm(`删除「${item.label}」吗？`)) return;
+      SaveStore.deleteSlot(item.slot);
+      openSlotPanel(mode, fromTitle);
+    });
+    actions.append(remove);
+  }
+
+  card.append(actions);
+  return card;
+}
+
+function openSlotPanel(mode, fromTitle = false) {
+  const panel = el("div", "modal slot-modal");
+  const head = el("div", "modal-head");
+  head.append(el("h2", "modal-title", mode === "save" ? "存档" : "读档"));
+  head.append(
+    miniButton("关闭", "", () => {
+      if (fromTitle) showStartScreen();
+      else closeModal();
+    }),
+  );
+  panel.append(head);
+
+  panel.append(
+    el(
+      "p",
+      "modal-sub",
+      mode === "save"
+        ? "选择要写入的槽位；自动槽只读。"
+        : "选择一个存档读取；读取会丢弃当前未保存的接待进度。",
+    ),
+  );
+
+  if (mode === "save" && !canSaveNow()) {
+    panel.append(
+      el("p", "modal-note", "当前正在接待，先送客或收店后再存档；自动存档也会跳过接待中的时段。"),
+    );
+  }
+
+  const list = el("div", "slot-list");
+  for (const item of SaveStore.listSlots()) list.append(slotCard(item, mode, fromTitle));
+  panel.append(list);
+  openModal(panel);
+}
+
+function openSavePanel() {
+  openSlotPanel("save");
+}
+
+function openLoadPanel() {
+  openSlotPanel("load", !state);
+}
+
+function saveToSlot(slot) {
+  if (!canSaveNow()) {
+    hintText = "接待中不能存档；先送客或收店。";
     render();
     return;
   }
+  const payload = SaveStore.writeSlot(slot, state);
+  if (!payload) {
+    hintText = "存档失败：浏览器本地存储不可用。";
+    render();
+    return;
+  }
+  lastSavedAt = payload.savedAt;
+  hintText = `已保存到「${SaveStore.slotLabel(slot)}」：第 ${state.day} 天。`;
+  closeModal();
+  render();
+}
+
+function applyLoadedState(loaded, savedAt) {
   state = loaded;
   queue = loaded.queue.length > 0
     ? loaded.queue
@@ -1275,9 +1488,129 @@ function loadGame() {
   Game.refreshAuctions(state, auctionPool, goodsList, shopLevels);
   Game.refreshCommissions(state, commissionTemplates, shopLevels);
   resetCounter();
+  appraised = new Set();
+  restockPlan = {};
+  guestMood = "happy";
+  lastSavedAt = savedAt ?? "";
+  lastShopLevel = -1;
+  guestNode = null;
+  guestKey = "";
+  guestRenderedMood = "";
+  ownerNode = null;
+  ownerFaction = "";
+  startAutoSave();
+}
+
+function loadFromSlot(slot) {
+  const payload = SaveStore.readSlot(slot);
+  const loaded = Game.deserialize(payload, goodsList, shopLevels);
+  if (!loaded) {
+    hintText = "存档损坏或版本不兼容。";
+    render();
+    return;
+  }
+  if (current || basket.length > 0) {
+    if (!window.confirm("当前接待进度未保存，确定读取吗？")) return;
+  }
+  applyLoadedState(loaded, payload?.savedAt);
   dialogueText = `读档完成：第 ${state.day} 天，Lv.${state.shopLevel}。`;
-  hintText = "存档来自浏览器本地存储，与 Godot 存档不互通。";
+  hintText = `已读取「${SaveStore.slotLabel(slot)}」：第 ${state.day} 天。`;
+  closeModal();
   render();
+  if (!state.faction?.chosen) openFactionPicker(true);
+}
+
+function factionCard(info, forCurrentState) {
+  const card = el("div", "faction-card");
+  card.append(
+    artBox(portraitPng(info.owner_cast, "happy"), portraitSvg(info.owner_cast, "happy"), "faction-art"),
+  );
+  const body = el("div", "faction-body");
+  body.append(el("h3", "faction-name", info.name), el("p", "faction-desc", info.desc ?? ""));
+  const exclusive = goodsList.filter((goods) => (goods.factions ?? []).includes(info.id));
+  body.append(
+    el("p", "faction-goods", `专属货品：${exclusive.map((goods) => goods.name).join("、") || "暂无"}`),
+  );
+  card.append(body);
+  card.append(
+    mkButton("选择此道", "gold", () => {
+      if (forCurrentState) assignFaction(info.id);
+      else startNewGame(info.id);
+    }),
+  );
+  return card;
+}
+
+function openFactionPicker(forCurrentState = false) {
+  const panel = el("div", "modal faction-modal");
+  const head = el("div", "modal-head");
+  head.append(el("h2", "modal-title", forCurrentState ? "补选道途" : "选择道途"));
+  head.append(
+    miniButton(forCurrentState || state ? "稍后" : "取消", "", () => {
+      if (state) {
+        closeModal();
+        render();
+      } else {
+        showStartScreen();
+      }
+    }),
+  );
+  panel.append(head);
+  panel.append(
+    el(
+      "p",
+      "modal-sub",
+      forCurrentState
+        ? "旧存档还没有道途；选择后店主形象与货架会更新。"
+        : "道途决定店主形象与专属货品；当前版本选择后不可更改。",
+    ),
+  );
+  const list = el("div", "faction-list");
+  for (const info of factions) list.append(factionCard(info, forCurrentState));
+  panel.append(list);
+  openModal(panel);
+}
+
+function assignFaction(factionId) {
+  if (!state) return;
+  state.faction = { id: factionId, chosen: true };
+  ownerFaction = "";
+  lastShopLevel = -1;
+  restockPlan = {};
+  closeModal();
+  if (canSaveNow()) saveAuto();
+  render();
+}
+
+function showStartScreen(migration = null) {
+  const recent = SaveStore.mostRecentSlot();
+  const panel = el("div", "modal start-modal");
+  panel.append(el("h1", "modal-title", "万宝阁"));
+  panel.append(el("p", "modal-sub", "修仙售货铺 · 存档选择"));
+
+  const actions = el("div", "modal-actions");
+  if (recent) {
+    actions.append(mkButton("继续上次", "gold", () => loadFromSlot(recent.slot)));
+    panel.append(
+      el("p", "modal-note", `最近存档：${recent.label} · ${slotSummary(recent)} · ${formatSavedAt(recent.savedAt)}`),
+    );
+  }
+  actions.append(mkButton("选择存档", "", () => openSlotPanel("load", true)));
+  actions.append(
+    mkButton("新游戏", "jade", () => {
+      if (SaveStore.hasAnySave() && !window.confirm("已有存档。新游戏会在第一次自动存档时覆盖自动槽，手动槽不受影响。继续？")) {
+        return;
+      }
+      openFactionPicker(false);
+    }),
+  );
+  panel.append(actions);
+
+  if (migration?.migrated) panel.append(el("p", "modal-note", "旧版单槽存档已迁移到「存档 1」。"));
+  if (migration?.backup) panel.append(el("p", "modal-note", "「存档 1」已有新档，旧档已保留为备份。"));
+  if (!SaveStore.hasStorage()) panel.append(el("p", "modal-note", "浏览器本地存储不可用，本次游戏无法存档。"));
+
+  openModal(panel);
 }
 
 function shopStateText() {
@@ -1342,11 +1675,13 @@ function reportText(report) {
 // ────────────────────────── 立绘 ──────────────────────────
 
 function ensureOwnerNode() {
-  if (ownerNode && ownerNode.isConnected) return;
+  const cast = ownerCastFor(state);
+  if (ownerNode && ownerNode.isConnected && ownerFaction === cast) return;
   dom.ownerArt.replaceChildren(
-    artBox(portraitPng("owner", "happy"), portraitSvg("owner", "happy"), "actor-art"),
+    artBox(portraitPng(cast, "happy"), portraitSvg(cast, "happy"), "actor-art"),
   );
   ownerNode = dom.ownerArt.querySelector("svg, img");
+  ownerFaction = cast;
 }
 
 function ensureGuestNode() {
@@ -1496,6 +1831,7 @@ function renderTop() {
   left.append(
     el("span", "brand", "万宝阁"),
     el("span", "level-badge", `Lv.${info.level} ${info.name}`),
+    el("span", "stat gold", factionName(state.faction?.id)),
     el("span", "stat", `第 ${state.day} 天 · 第 ${state.month ?? 1} 月 · ${shopStateText()}`),
     el("span", "stat jade", `时辰 ${state.timeLeft ?? 0}/${Game.timeSlotsFor(state, shopLevels)}`),
     el("span", "stat muted",
@@ -1803,7 +2139,7 @@ function renderShelf() {
 
   const groups = new Map();
   for (const goods of goodsList) {
-    if (!Game.isUnlocked(goods, state.shopLevel)) continue;
+    if (!Game.isAvailable(state, goods)) continue;
     if (!groups.has(goods.category)) groups.set(goods.category, []);
     groups.get(goods.category).push(goods);
   }
@@ -1845,7 +2181,9 @@ function renderShelf() {
 
   dom.lockedShelf.replaceChildren();
   const nextTier = state.shopLevel + 1;
-  const locked = goodsList.filter((goods) => Number(goods.unlock_level) === nextTier);
+  const locked = goodsList.filter(
+    (goods) => Game.factionAllows(goods, state.faction?.id ?? "") && Number(goods.unlock_level) === nextTier,
+  );
   if (locked.length === 0) {
     dom.lockedShelf.append(el("p", "stat muted", "已无更高阶货品。"));
     return;
@@ -1870,7 +2208,7 @@ function renderRestock() {
   const lastSales = state.lastSales ?? {};
 
   for (const goods of goodsList) {
-    if (!Game.isUnlocked(goods, state.shopLevel)) continue;
+    if (!Game.isAvailable(state, goods)) continue;
 
     const stock = Game.stockOf(state, goods.id);
     const row = el("div", "restock-row");
@@ -1918,9 +2256,10 @@ function renderActions() {
     dom.bottombar.append(
       mkButton("送客", "", leaveCustomer),
       el("span", "spacer"),
+      el("span", "save-status", saveStatusText()),
       mkButton("店铺", "", toggleShopPanel),
-      mkButton("存档", "", saveGame),
-      mkButton("读档", "", loadGame),
+      mkButton("存档", "", openSavePanel),
+      mkButton("读档", "", openLoadPanel),
     );
     return;
   }
@@ -1966,10 +2305,11 @@ function renderActions() {
     clearButton,
     leaveButton,
     el("span", "spacer"),
+    el("span", "save-status", saveStatusText()),
     closeButton,
     mkButton("店铺", "", toggleShopPanel),
-    mkButton("存档", "", saveGame),
-    mkButton("读档", "", loadGame),
+    mkButton("存档", "", openSavePanel),
+    mkButton("读档", "", openLoadPanel),
     mkButton("重开", "", resetGame),
   );
 }
@@ -2003,6 +2343,7 @@ function renderRules() {
     "库存上限随店铺等级提高：3 / 5 / 8 / 12 / 16。",
     "一次可以卖多件：点货品加进篮子，最后报整单价。",
     "行商不定期上门，带的是来路不明的货——鉴真能辨赝品，辨不出赃物。",
+    "新游戏先选道途（玄清/血河/幽都）：决定店主形象与 3 件专属货；当前版本不可改投。",
   ].forEach((text) => list.append(el("li", "", text)));
   dom.rules.append(list);
   dom.rules.append(mkButton("知道了", "", toggleRules));
@@ -2013,6 +2354,9 @@ dom.tabShelf.addEventListener("click", () => switchTab("shelf"));
 dom.tabRestock.addEventListener("click", () => switchTab("restock"));
 window.addEventListener("resize", () => {
   if (state) positionShopSign();
+});
+window.addEventListener("beforeunload", () => {
+  if (canSaveNow()) saveAuto();
 });
 
 boot();

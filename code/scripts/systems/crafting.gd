@@ -117,6 +117,8 @@ static func can_start_recipe(state, recipe: Dictionary, goods_list: Array, build
     var output := String(recipe.get("output", ""))
     if Data.get_goods(output).is_empty():
         return {"ok": false, "reason": "产出货品不存在"}
+    if not Economy.is_available(state, Data.get_goods(output)):
+        return {"ok": false, "reason": "产出货品不属于当前道途"}
 
     var inputs: Dictionary = recipe.get("inputs", {})
     for goods_id in inputs.keys():

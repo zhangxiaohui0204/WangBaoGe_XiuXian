@@ -17,7 +17,11 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DATA_ROOT = path.resolve(HERE, "..", "data");
 const read = (name) => JSON.parse(readFileSync(path.join(DATA_ROOT, name), "utf8"));
 
-const goods = Object.values(read("goods.json"));
+const baseGoods = Object.values(read("goods.json"));
+const factionGoods = Object.values(read("faction_goods.json"));
+const factionId = String(process.env.FACTION ?? "").trim();
+const seed = Number(process.env.SEED ?? 777);
+const goods = factionId ? [...baseGoods, ...factionGoods] : baseGoods;
 const byId = new Map(goods.map((item) => [item.id, item]));
 const customers = read("customers.json");
 const shopLevels = read("shop_levels.json");
@@ -31,11 +35,19 @@ const auctions = read("auctions.json");
 const commissions = read("commissions.json");
 const regions = read("regions.json");
 
-const state = Game.newGame(goods, shopLevels, 777);
+const state = Game.newGame(goods, shopLevels, seed, factionId, Boolean(factionId));
 const metrics = { deals: 0, autoServed: 0, left: 0, travel: 0, craftedOk: 0, craftedFail: 0 };
+const goodsStats = new Map();
 let traveledYunhai = false;
 let traveledChisha = false;
 const days = [];
+
+function recordSale(goodsId, price) {
+  const current = goodsStats.get(goodsId) ?? { count: 0, revenue: 0 };
+  current.count += 1;
+  current.revenue += Number(price);
+  goodsStats.set(goodsId, current);
+}
 
 const stock = (id) => Game.stockOf(state, id);
 const canPay = (cost, reserve = 0) => state.money >= cost + reserve;
@@ -219,9 +231,11 @@ function sellDay() {
     const result = Game.evaluate(customer, pick, price, state.reputation);
     if (result.outcome === "accept") {
       Game.recordDeal(state, pick, price);
+      recordSale(pick.id, price);
       metrics.deals += 1;
     } else if (result.outcome === "counter") {
       Game.recordDeal(state, pick, result.counter);
+      recordSale(pick.id, result.counter);
       metrics.deals += 1;
     }
   }
@@ -298,3 +312,33 @@ console.log("累计：", {
 console.log("节点：");
 for (const item of checkpoints) console.log(item);
 console.log("日现金流：", days.map((item) => item.money));
+console.log("FACTION_SUMMARY " + JSON.stringify({
+  faction: factionId || "none",
+  seed,
+  day: state.day,
+  money: state.money,
+  level: state.shopLevel,
+  realm: Game.realmName(state),
+  cultivation: state.cultivation,
+  deals: metrics.deals,
+  left: state.totals.left,
+  autoServed: state.totals.autoServed,
+  revenue: state.totals.revenue,
+  cost: state.totals.cost,
+  restock: state.totals.restock,
+  wages: state.totals.wages,
+  tax: state.totals.tax,
+  rent: state.totals.rent,
+  crafted: state.totals.crafted,
+  auctionSpend: state.totals.auctionSpend,
+  consignment: state.totals.consignment,
+  commissionReward: state.totals.commissionReward,
+  events: state.events.history.length,
+  region: state.region.current,
+}));
+if (process.env.GOODS_STATS) {
+  const rows = [...goodsStats.entries()]
+    .map(([id, value]) => ({ id, count: value.count, revenue: value.revenue }))
+    .sort((a, b) => b.revenue - a.revenue);
+  console.log("GOODS_STATS " + JSON.stringify(rows));
+}

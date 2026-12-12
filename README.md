@@ -3,7 +3,7 @@
 > 修仙售货铺经营模拟。你是一个五行缺灵根的散修，靠一间破杂货铺"以财证道"——
 > 赚灵石换修为，升境界换更大的生意，在九洲坊市里把买卖做成修行。
 
-**当前状态**：Web 验证版 M4-8 全功能可玩；Godot 4 移植版（G0~G4）灰盒 UI 已落地。详细的运行方式、系统清单与操作说明见 [`code/README.md`](code/README.md)。
+**当前状态**：Web 验证版 M5 全功能可玩；Godot 4 移植版（G0~G4 + M5-4 多存档/三势力）已落地。详细的运行方式、系统清单与操作说明见 [`code/README.md`](code/README.md)。
 
 ## 一分钟上手
 
@@ -21,7 +21,7 @@ node code/tests/smoke_web.mjs      # 冒烟测试
 node code/tests/sim_full.mjs       # 全系统 100 天模拟
 ```
 
-**Godot 版**：Godot 4.4 打开 `code/project.godot`，F5 运行；headless 测试见 `code/README.md`。
+**Godot 版**：Godot 4.4 打开 `code/project.godot`，F5 运行；或双击 `build/TobeGodShopGodot.exe`。headless 测试见 `code/README.md`。
 
 ## 目录
 
@@ -29,7 +29,7 @@ node code/tests/sim_full.mjs       # 全系统 100 天模拟
 code/
 ├─ web/        Web 验证版（纯逻辑 game.mjs / 立绘 art.mjs / 渲染 ui.mjs / exe 外壳 host/）
 ├─ scripts/    Godot 4 工程（core 单例 / systems 纯逻辑 / ui 面板）
-├─ data/       12 张 JSON 配置表：货品、顾客、等级、行商、雇员、建筑、配方、宗门、事件、拍品、委托、地区
+├─ data/       14 张 JSON 配置表：货品、势力专属货、势力、顾客、等级、行商、雇员、建筑、配方、宗门、事件、拍品、委托、地区
 ├─ tests/      Web 冒烟 + 全系统模拟；Godot headless 测试
 ├─ tools/      静态服务器、exe 打包脚本
 docs/
@@ -37,13 +37,13 @@ docs/
 ├─ M1~M4_PLAN.md          里程碑方案（含方案自检）
 ├─ GODOT_PORT_PLAN.md     Godot 移植方案
 ├─ DEV_CONVENTIONS.md     工程约定（每次编码后必须 CodeReview）
-└─ reviews/               19 份 CodeReview 报告
+└─ reviews/               20 份 CodeReview 报告
 build/                    交付产物（不入库）
 ```
 
 ## 系统一览
 
-45 种货品 / 9 类 · 7 类修为分层顾客 · 多件购物篮议价 · 手动进货（按昨日需求）·
+54 种货品 / 9 类 · 三势力（玄清道/血河道/幽都道）· 多存档（3 手动槽 + 自动槽）· 7 类修为分层顾客 · 多件购物篮议价 · 手动进货（按昨日需求）·
 行商易物（赝品/赃物）· 雇员与时辰接待 · 炼丹阁/炼器阁 · 宗门税赋/豁免/供货 ·
 骚扰事件与修为威慑 · 拍卖/委托/寄卖 · 三地区迁店 · 手动突破至元婴中期。
 

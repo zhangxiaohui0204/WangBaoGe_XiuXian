@@ -13,7 +13,7 @@
  * M4-7 新增：三地区经营、迁店、地区税金/租金/风险/客流修正、存档 v9。
  */
 
-export const SAVE_VERSION = 9;
+export const SAVE_VERSION = 10;
 
 export const RULES = Object.freeze({
   startMoney: 500,
@@ -190,14 +190,18 @@ export function capFor(state, shopLevels) {
   return Math.max(1, Number(levelInfo(state, shopLevels).stock_cap ?? 3));
 }
 
-export function newGame(goodsList, shopLevels, seedValue = Date.now()) {
+export function newGame(goodsList, shopLevels, seedValue = Date.now(), factionId = "", factionChosen = false) {
   const level = RULES.startShopLevel;
   const first = Array.isArray(shopLevels) ? shopLevels[0] : null;
   const cap = Math.max(1, Number(first?.stock_cap ?? 3));
+  const faction = {
+    id: String(factionId ?? ""),
+    chosen: Boolean(factionChosen || factionId),
+  };
 
   const inventory = {};
   for (const goods of goodsList) {
-    inventory[goods.id] = isUnlocked(goods, level) ? cap : 0;
+    inventory[goods.id] = isUnlocked(goods, level) && factionAllows(goods, faction.id) ? cap : 0;
   }
 
   return {
@@ -220,6 +224,7 @@ export function newGame(goodsList, shopLevels, seedValue = Date.now()) {
       forge: { level: 0, queue: [], employeeId: null },
     },
     craftSeq: 0,
+    faction,
     sect: {
       id: "sect_taixu",
       favor: 0,
@@ -258,12 +263,26 @@ export function isUnlocked(goods, shopLevel) {
   return Number(goods.unlock_level ?? 1) <= Number(shopLevel);
 }
 
+export function factionAllows(goods, factionId) {
+  const list = goods?.factions;
+  if (!Array.isArray(list) || list.length === 0) return true;
+  return list.includes(String(factionId ?? ""));
+}
+
+export function isAvailable(state, goods) {
+  return Boolean(state) && isUnlocked(goods, state.shopLevel) && factionAllows(goods, state.faction?.id ?? "");
+}
+
+export function availableGoods(state, goodsList) {
+  return goodsList.filter((goods) => isAvailable(state, goods));
+}
+
 export function unlockedGoods(state, goodsList) {
-  return goodsList.filter((goods) => isUnlocked(goods, state.shopLevel));
+  return goodsList.filter((goods) => factionAllows(goods, state.faction?.id ?? "") && isUnlocked(goods, state.shopLevel));
 }
 
 export function lockedGoods(state, goodsList) {
-  return goodsList.filter((goods) => !isUnlocked(goods, state.shopLevel));
+  return goodsList.filter((goods) => factionAllows(goods, state.faction?.id ?? "") && !isUnlocked(goods, state.shopLevel));
 }
 
 // ────────────────────────── 地区 ──────────────────────────
@@ -427,7 +446,7 @@ function autoServeCustomer(state, customer, goodsList) {
   const budget = Number(customer.budget ?? 0);
   const candidates = [];
   for (const goods of goodsList) {
-    if (!isUnlocked(goods, state.shopLevel)) continue;
+    if (!isAvailable(state, goods)) continue;
     if (!wants(customer, goods)) continue;
     if (stockOf(state, goods.id) <= 0) continue;
     if (Number(state.suspect?.[goods.id] ?? 0) > 0) continue; // 嫌疑货不走代接，避免绕过赝品风险
@@ -1148,7 +1167,7 @@ export function refreshAuctions(state, auctionPool, goodsList, shopLevels) {
 
   const level = Number(state.shopLevel);
   const pool = (Array.isArray(auctionPool) ? auctionPool : []).filter(
-    (item) => Number(item.min_shop_level ?? 1) <= level && goodsList.some((goods) => goods.id === item.goodsId),
+    (item) => Number(item.min_shop_level ?? 1) <= level && goodsList.some((goods) => goods.id === item.goodsId && isAvailable(state, goods)),
   );
   const rng = createRng(`auction|${state.day}|${state.seed}`);
   const picks = pickWeightedUnique(pool, RULES.auctionLots, rng);
@@ -1361,7 +1380,7 @@ function restockNeeds(state, goodsList, shopLevels) {
   let fullCost = 0;
 
   for (const goods of goodsList) {
-    if (!isUnlocked(goods, state.shopLevel)) continue;
+    if (!isAvailable(state, goods)) continue;
 
     const have = Math.min(stockOf(state, goods.id), cap);
     const gap = cap - have;
@@ -1448,7 +1467,7 @@ export function planAutoRestock(state, goodsList, shopLevels) {
   const groups = new Map();
 
   for (const goods of goodsList) {
-    if (!isUnlocked(goods, state.shopLevel)) continue;
+    if (!isAvailable(state, goods)) continue;
     const category = goods.category ?? "other";
     if (!groups.has(category)) groups.set(category, []);
     groups.get(category).push(goods);
@@ -1510,7 +1529,7 @@ export function restockManual(state, plan, goodsList, shopLevels) {
 
   for (const [goodsId, rawCount] of Object.entries(plan ?? {})) {
     const goods = byId.get(goodsId);
-    if (!goods || !isUnlocked(goods, state.shopLevel)) continue;
+    if (!goods || !isAvailable(state, goods)) continue;
 
     const unitCost = Math.max(0, Number(goods.cost ?? 0));
     const room = Math.max(0, cap - stockOf(state, goodsId));
@@ -1532,7 +1551,7 @@ export function shortageIds(state, goodsList, shopLevels) {
   const cap = capFor(state, shopLevels);
   const result = new Set();
   for (const goods of goodsList) {
-    if (!isUnlocked(goods, state.shopLevel)) continue;
+    if (!isAvailable(state, goods)) continue;
     if (stockOf(state, goods.id) <= 0 && cap > 0) result.add(goods.id);
   }
   return result;
@@ -1955,7 +1974,7 @@ export function rollPeddler(state, peddlers, goodsList, shopLevels) {
   const byId = new Map(goodsList.map((goods) => [goods.id, goods]));
   const available = (template.goods_pool ?? [])
     .map((id) => byId.get(id))
-    .filter((goods) => goods && isUnlocked(goods, state.shopLevel));
+    .filter((goods) => goods && isAvailable(state, goods));
   if (available.length === 0) return null;
 
   const count = Math.min(available.length, 1 + Math.floor(rng() * 2));
@@ -2101,7 +2120,7 @@ export function deserialize(payload, goodsList, shopLevels) {
   if (!payload || typeof payload !== "object") return null;
 
   const version = Number(payload.version);
-  if (![1, 2, 3, 4, 5, 6, 7, 8, SAVE_VERSION].includes(version)) return null;
+  if (!Number.isInteger(version) || version < 1 || version > SAVE_VERSION) return null;
 
   const raw = payload.state;
   if (!raw || typeof raw !== "object") return null;
@@ -2179,6 +2198,10 @@ export function deserialize(payload, goodsList, shopLevels) {
     employees,
     production: sanitizeProduction(raw.production),
     craftSeq: Math.max(0, Math.floor(toNumber(raw.craftSeq, 0))),
+    faction: {
+      id: String(raw.faction?.id ?? ""),
+      chosen: raw.faction?.chosen === true || Boolean(raw.faction?.id),
+    },
     sect: sanitizeSect(raw.sect),
     events: sanitizeEvents(raw.events),
     auction: sanitizeAuction(raw.auction),

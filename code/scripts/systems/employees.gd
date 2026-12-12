@@ -101,7 +101,7 @@ static func _auto_serve_customer(state, customer: Dictionary, goods_list: Array)
         if not (goods is Dictionary):
             continue
         var goods_id := String(goods.get("id", ""))
-        if not Economy.is_unlocked(goods, int(state.shop_level)):
+        if not Economy.is_available(state, goods):
             continue
         if not Trade.wants(customer, goods_id):
             continue

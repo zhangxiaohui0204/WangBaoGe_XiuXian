@@ -69,6 +69,26 @@ const CAST = {
   },
 };
 
+// 势力店主：沿用 owner 的体型与道具，只换袍色/饰色。
+CAST.owner_immortal = {
+  ...CAST.owner,
+  robe: "#E7F0E4", robeLight: "#F7FFF6", robeDark: "#BFD2C2",
+  inner: "#DCEAD8", trim: "#4F8A72", accent: "#E8B33D", boot: "#2F3A32",
+  style: "bun",
+};
+CAST.owner_demon = {
+  ...CAST.owner,
+  robe: "#3B2323", robeLight: "#5A3333", robeDark: "#221212",
+  inner: "#5E2A2A", trim: "#B23A2A", accent: "#D9A441", boot: "#241617",
+  style: "long",
+};
+CAST.owner_ghost = {
+  ...CAST.owner,
+  robe: "#3A3348", robeLight: "#524B63", robeDark: "#221E2D",
+  inner: "#2E293B", trim: "#6E5A8C", accent: "#9C8F82", boot: "#1F1B28",
+  style: "long",
+};
+
 // ────────────────────────── 五官 ──────────────────────────
 
 const EYE_L = 102;
@@ -226,6 +246,10 @@ function propsFor(key, c, id) {
         <rect x="46" y="188" width="32" height="38" rx="7" fill="#87693F" stroke="${INK}" stroke-width="3"/>
         <path d="M46 192 q16 -13 32 0" fill="none" stroke="${INK}" stroke-width="3"/>
       </g>`;
+    case "owner_immortal":
+    case "owner_demon":
+    case "owner_ghost":
+      return propsFor("owner", c, id);
     default:
       return "";
   }
@@ -423,10 +447,16 @@ export function goodsIconSvg(category, rarity) {
 // 店铺 5 档与 45 个图标全部有 PNG，缺失时由 ui.mjs 的 <img onerror> 回退。
 
 const ART_ROOT = "/assets/art";
+// 已知有外部 PNG 的角色；势力店主暂用 SVG 配色，补图后把 owner_* 加进来即可。
+const EXTERNAL_CASTS = new Set([
+  "owner", "owner_immortal", "owner_demon", "owner_ghost",
+  "scattered", "alchemist", "sword", "artificer", "yao",
+]);
 
 export function portraitPng(castKey, mood = "happy") {
   if (mood !== "happy") return "";
   const key = CAST[castKey] ? castKey : "scattered";
+  if (!EXTERNAL_CASTS.has(key)) return "";
   return `${ART_ROOT}/portraits/${key}_${mood}.png`;
 }
 

@@ -37,7 +37,7 @@ static func roll(state, peddlers: Array, goods_list: Array, shop_levels: Array) 
         var goods: Dictionary = Data.get_goods(String(goods_id))
         if goods.is_empty():
             continue
-        if Economy.is_unlocked(goods, int(state.shop_level)):
+        if Economy.is_available(state, goods):
             available.append(goods)
     if available.is_empty():
         return {}

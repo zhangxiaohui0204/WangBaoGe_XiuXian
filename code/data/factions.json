@@ -1,0 +1,20 @@
+[
+    {
+        "id": "faction_immortal",
+        "name": "玄清道",
+        "desc": "守正清修，丹药符箓见长；客群多丹师、剑修。",
+        "owner_cast": "owner_immortal"
+    },
+    {
+        "id": "faction_demon",
+        "name": "血河道",
+        "desc": "以战养战，重器血丹横行；客群多剑修、散修。",
+        "owner_cast": "owner_demon"
+    },
+    {
+        "id": "faction_ghost",
+        "name": "幽都道",
+        "desc": "御魂养鬼，符傀通幽；客群多妖修、器师。",
+        "owner_cast": "owner_ghost"
+    }
+]

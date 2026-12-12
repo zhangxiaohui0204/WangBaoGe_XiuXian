@@ -23,6 +23,9 @@ var phase := "idle" # idle / serving / counter
 var guest_mood := "happy"
 var dialogue_text := ""
 var hint_text := ""
+var _session_active := false
+var _pending_load_payload: Dictionary = {}
+var _auto_save_timer: Timer
 
 # —— 面板组件 ——
 var top_bar: TopBar
@@ -31,12 +34,26 @@ var counter_panel: CounterPanel
 var shelf_panel: ShelfPanel
 var bottom_bar: BottomBar
 var manage_panel: ManagePanel
+var title_screen: TitleScreen
+var faction_picker: FactionPicker
+var save_slot_panel: SaveSlotPanel
 
 
 func _ready() -> void:
     UITheme.install_font()
     _build_ui()
+    if get_tree() != null:
+        get_tree().auto_accept_quit = false
     _start_new_game(false)
+    var migration := SaveManager.migrate_legacy()
+    title_screen.open(migration)
+
+    _auto_save_timer = Timer.new()
+    _auto_save_timer.wait_time = 300.0
+    _auto_save_timer.one_shot = false
+    _auto_save_timer.timeout.connect(_on_auto_save_tick)
+    add_child(_auto_save_timer)
+    _auto_save_timer.start()
 
 
 # ────────────────────────── 界面搭建 ──────────────────────────
@@ -108,6 +125,7 @@ func _build_ui() -> void:
     manage_panel.assign_requested.connect(_on_assign_employee)
     manage_panel.unassign_requested.connect(_on_unassign_employee)
     manage_panel.craft_requested.connect(_on_craft_recipe)
+    manage_panel.faction_pick_requested.connect(_on_faction_pick_requested)
     manage_panel.sect_switch_requested.connect(_on_switch_sect)
     manage_panel.sect_support_requested.connect(_on_buy_support)
     manage_panel.sect_pay_requested.connect(_on_pay_sect_debt)
@@ -119,23 +137,42 @@ func _build_ui() -> void:
     manage_panel.travel_requested.connect(_on_travel)
     add_child(manage_panel)
 
+    save_slot_panel = SaveSlotPanel.new()
+    save_slot_panel.slot_selected.connect(_on_slot_selected)
+    add_child(save_slot_panel)
+
+    title_screen = TitleScreen.new()
+    title_screen.new_game_requested.connect(_on_title_new_game)
+    title_screen.slots_requested.connect(_on_title_slots)
+    title_screen.load_slot_requested.connect(_on_load_slot_requested)
+    add_child(title_screen)
+
+    faction_picker = FactionPicker.new()
+    faction_picker.faction_chosen.connect(_on_faction_chosen)
+    faction_picker.cancelled.connect(_on_faction_cancelled)
+    add_child(faction_picker)
+
 
 # ────────────────────────── 开局 / 存读档 ──────────────────────────
 
 func _start_new_game(load_save: bool) -> void:
-    if load_save and SaveManager.has_save():
-        if GameState.from_payload(SaveManager.load_game()):
-            dialogue_text = "读档完成。第 %d 天，接着做生意。" % GameState.day
-        else:
-            GameState.new_game()
-            dialogue_text = "存档读不出来，已开新档。"
-    else:
-        GameState.new_game()
-        dialogue_text = "九洲坊市，落霞街尾。\n万宝阁的门板吱呀一声推开，祖传天机算盘挂在柜台上。\n\n点下方「下一位客人」开张。"
+    if load_save:
+        var recent := SaveManager.most_recent_slot()
+        if not recent.is_empty():
+            var payload := SaveManager.load_slot(String(recent.get("slot", "")))
+            if not payload.is_empty() and GameState.from_payload(payload):
+                _after_state_loaded()
+                _session_active = true
+                return
+    GameState.new_game()
+    dialogue_text = "九洲坊市，落霞街尾。\n万宝阁的门板吱呀一声推开，祖传天机算盘挂在柜台上。\n\n点下方「下一位客人」开张。"
+    _after_state_loaded()
 
+
+## 状态就绪后的统一收尾：货架、客流、行商、事件、拍卖与界面刷新。
+func _after_state_loaded() -> void:
     _rebuild_goods_order()
-
-    if load_save and not GameState.queue.is_empty():
+    if not GameState.queue.is_empty():
         queue = GameState.queue.duplicate(true)
     else:
         queue = CustomerAI.build_queue(
@@ -159,6 +196,127 @@ func _start_new_game(load_save: bool) -> void:
     Auction.refresh_auctions(GameState, Data.auctions, Data.goods.values(), Data.shop_levels)
     Auction.refresh_commissions(GameState, Data.commissions, Data.shop_levels)
     _refresh_all()
+
+
+# ────────────────────────── 标题 / 道途 / 存档槽 ──────────────────────────
+
+func _on_title_new_game() -> void:
+    title_screen.close()
+    faction_picker.open(false)
+
+
+func _on_title_slots() -> void:
+    save_slot_panel.open("load")
+
+
+func _on_load_slot_requested(slot: String) -> void:
+    _load_slot_payload(slot)
+
+
+func _on_faction_pick_requested() -> void:
+    manage_panel.close()
+    faction_picker.open(true)
+
+
+func _on_faction_cancelled() -> void:
+    faction_picker.close()
+    title_screen.open({})
+
+
+func _on_slot_selected(slot: String) -> void:
+    if save_slot_panel.mode == "save":
+        if SaveManager.save_slot(slot, GameState.to_dict()):
+            _toast("已写入%s：第 %d 天。" % [SaveManager.slot_label(slot), GameState.day])
+        else:
+            _toast("存档失败，看看控制台报错。")
+        _refresh_buttons()
+        return
+    _load_slot_payload(slot)
+
+
+func _load_slot_payload(slot: String) -> void:
+    var payload := SaveManager.load_slot(slot)
+    if payload.is_empty():
+        _toast("这个存档读不出来。")
+        return
+    var raw_state = payload.get("state", {})
+    var faction = raw_state.get("faction", {}) if raw_state is Dictionary else {}
+    var chosen := false
+    if faction is Dictionary:
+        chosen = bool((faction as Dictionary).get("chosen", false)) \
+            or not String((faction as Dictionary).get("id", "")).is_empty()
+    if chosen:
+        _apply_payload(payload)
+        return
+    _pending_load_payload = payload
+    title_screen.close()
+    faction_picker.open(true)
+
+
+func _apply_payload(payload: Dictionary) -> bool:
+    if not GameState.from_payload(payload):
+        _toast("存档读不出来，可能版本不兼容。")
+        return false
+    title_screen.close()
+    _after_state_loaded()
+    _session_active = true
+    _toast("读档完成：第 %d 天。" % GameState.day)
+    return true
+
+
+func _on_faction_chosen(faction_id: String) -> void:
+    faction_picker.close()
+    var faction_name := String(Data.get_faction(faction_id).get("name", "道途"))
+
+    if not _pending_load_payload.is_empty():
+        var payload := _pending_load_payload
+        _pending_load_payload = {}
+        if not GameState.from_payload(payload):
+            _toast("存档读不出来。")
+            title_screen.open({})
+            return
+        GameState.faction = {"id": faction_id, "chosen": true}
+        _after_state_loaded()
+        _session_active = true
+        SaveManager.save_slot(SaveManager.AUTO_SLOT, GameState.to_dict())
+        _toast("已补选%s，读档完成。" % faction_name)
+        return
+
+    GameState.new_game(0, faction_id, true)
+    dialogue_text = "你以%s弟子的身份盘下这间铺子。\n九洲坊市，落霞街尾。\n\n点下方「下一位客人」开张。" % faction_name
+    _after_state_loaded()
+    _session_active = true
+    SaveManager.save_slot(SaveManager.AUTO_SLOT, GameState.to_dict())
+    _toast("已入%s，开张。" % faction_name)
+
+
+# ────────────────────────── 自动存档 ──────────────────────────
+
+func _can_auto_save() -> bool:
+    if not _session_active:
+        return false
+    if title_screen == null or title_screen.visible:
+        return false
+    if faction_picker != null and faction_picker.visible:
+        return false
+    if save_slot_panel != null and save_slot_panel.visible:
+        return false
+    if not current.is_empty() or phase != "idle":
+        return false
+    return true
+
+
+func _on_auto_save_tick() -> void:
+    if _can_auto_save():
+        SaveManager.save_slot(SaveManager.AUTO_SLOT, GameState.to_dict())
+
+
+func _notification(what: int) -> void:
+    if what == NOTIFICATION_WM_CLOSE_REQUEST:
+        if _can_auto_save():
+            SaveManager.save_slot(SaveManager.AUTO_SLOT, GameState.to_dict())
+        if get_tree() != null:
+            get_tree().quit()
 
 
 # ────────────────────────── 营业流程 ──────────────────────────
@@ -530,7 +688,8 @@ func _on_close_shop() -> void:
         return
 
     var report := GameState.end_day()
-    SaveManager.save_game(GameState.to_dict())
+    if _session_active:
+        SaveManager.save_slot(SaveManager.AUTO_SLOT, GameState.to_dict())
     _rebuild_goods_order()
     queue = CustomerAI.build_queue(
         GameState.day, GameState.seed_value, GameState.shop_level, Data.shop_levels,
@@ -550,19 +709,11 @@ func _on_close_shop() -> void:
 
 
 func _on_save() -> void:
-    if SaveManager.save_game(GameState.to_dict()):
-        _toast("已存档：第 %d 天。" % GameState.day)
-    else:
-        _toast("存档失败，看看控制台报错。")
-    _refresh_buttons()
+    save_slot_panel.open("save")
 
 
 func _on_load() -> void:
-    if not SaveManager.has_save():
-        _toast("还没有存档。")
-        return
-    _start_new_game(true)
-    _toast("读档完成：第 %d 天。" % GameState.day)
+    save_slot_panel.open("load")
 
 
 func _on_resolve_event(event_uid: String, choice: String) -> void:
@@ -798,7 +949,7 @@ func _rebuild_goods_order() -> void:
     for goods_id in Data.goods_ids():
         var key := String(goods_id)
         var item: Dictionary = Data.get_goods(key)
-        if Economy.is_unlocked(item, GameState.shop_level):
+        if Economy.is_available(GameState, item):
             goods_order.append(key)
     shelf_panel.setup(goods_order)
 
@@ -847,6 +998,7 @@ func _refresh_all() -> void:
     elif not current.is_empty():
         stage_cast = String(current.get("identity_key", "scattered"))
         stage_mood = guest_mood
+    counter_panel.set_owner_cast(GameState.owner_cast())
     counter_panel.refresh_stage(GameState.shop_level, stage_cast, stage_mood)
     if phase == "peddler":
         counter_panel.show_peddler_guest(peddler)
@@ -871,7 +1023,7 @@ func _refresh_buttons() -> void:
     var can_close := not has_customer
     bottom_bar.set_state(
         has_customer, has_offer, phase, can_next, can_close,
-        SaveManager.has_save(), not peddler.is_empty(),
+        SaveManager.has_any_save(), not peddler.is_empty(),
     )
     bottom_bar.set_price(offered_price, has_offer)
 

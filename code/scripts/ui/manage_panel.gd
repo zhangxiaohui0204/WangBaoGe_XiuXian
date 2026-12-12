@@ -10,6 +10,7 @@ signal build_requested(building_id: String)
 signal assign_requested(employee_id: String, building_id: String)
 signal unassign_requested(building_id: String)
 signal craft_requested(recipe_id: String)
+signal faction_pick_requested
 signal sect_switch_requested(sect_id: String)
 signal sect_support_requested
 signal sect_pay_requested
@@ -66,6 +67,7 @@ func _init() -> void:
     col.add_child(tab_row)
     _add_tab(tab_row, "employees", "店员")
     _add_tab(tab_row, "crafting", "炼丹炼器")
+    _add_tab(tab_row, "faction", "道途")
     _add_tab(tab_row, "sect", "宗门")
     _add_tab(tab_row, "auction", "拍卖")
     _add_tab(tab_row, "map", "地图")
@@ -115,6 +117,8 @@ func refresh() -> void:
             _build_employees()
         "crafting":
             _build_crafting()
+        "faction":
+            _build_faction()
         "sect":
             _build_sect()
         "auction":
@@ -316,6 +320,55 @@ func _build_crafting() -> void:
         _body.add_child(UITheme.separator())
 
 
+func _build_faction() -> void:
+    var info := Data.get_faction(GameState.faction_id())
+    if info.is_empty():
+        _body.add_child(UITheme.label("还没有选择道途；选择后店主形象与专属货品才会生效。", 15, UITheme.C_TEXT))
+        var pick_btn := UITheme.button("补选道途", UITheme.C_GOLD)
+        pick_btn.custom_minimum_size = Vector2(0, 38)
+        pick_btn.pressed.connect(func(): faction_pick_requested.emit())
+        _body.add_child(pick_btn)
+        return
+
+    var card := HBoxContainer.new()
+    card.add_theme_constant_override("separation", 12)
+    card.add_child(UITheme.art_box(
+        GameArt.portrait_texture(String(info.get("owner_cast", "owner")), "happy"), Vector2(96, 120),
+    ))
+    var body := VBoxContainer.new()
+    body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    body.add_theme_constant_override("separation", 4)
+    body.add_child(UITheme.label(String(info.get("name", info.get("id", ""))), 20, UITheme.C_GOLD))
+    var desc := UITheme.label(String(info.get("desc", "")), 13, UITheme.C_MUTED)
+    desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    body.add_child(desc)
+    card.add_child(body)
+    _body.add_child(card)
+    _body.add_child(UITheme.label("道途决定店主形象与专属货品；当前版本选择后不可更改。", 13, UITheme.C_MUTED))
+    _body.add_child(UITheme.separator())
+
+    _body.add_child(UITheme.label("专属货品", 16, UITheme.C_GOLD))
+    var goods := Data.faction_goods_for(GameState.faction_id())
+    if goods.is_empty():
+        _body.add_child(UITheme.label("暂无专属货品。", 13, UITheme.C_MUTED))
+        return
+    for item in goods:
+        var row := HBoxContainer.new()
+        row.add_theme_constant_override("separation", 8)
+        row.add_child(UITheme.art_box(GameArt.goods_icon_texture(
+            String(item.get("category", "")), String(item.get("rarity", "common")),
+        ), Vector2(28, 28)))
+        var label := UITheme.label("%s · Lv.%d · 约 %d 灵石" % [
+            String(item.get("name", item.get("id", ""))),
+            int(item.get("unlock_level", 1)),
+            int(item.get("base_price", 0)),
+        ], 14, UITheme.C_TEXT)
+        label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        row.add_child(label)
+        _body.add_child(row)
+    _body.add_child(UITheme.separator())
+
+
 func _build_sect() -> void:
     var preview := Sect.tax_preview(GameState, Data.sects)
     var info: Dictionary = preview.get("sect", {})
@@ -493,7 +546,7 @@ func _build_auction() -> void:
     for goods_id in Data.goods_ids():
         var key := String(goods_id)
         var goods := Data.get_goods(key)
-        if not Economy.is_unlocked(goods, GameState.shop_level):
+        if not Economy.is_available(GameState, goods):
             continue
         if GameState.stock_of(key) <= 0:
             continue
