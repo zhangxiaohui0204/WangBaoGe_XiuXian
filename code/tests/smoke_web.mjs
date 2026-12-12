@@ -12,6 +12,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as Game from "../web/game.mjs";
+import * as SaveStore from "../web/save_store.mjs";
 import { portraitSvg, shopSvg, goodsIconSvg } from "../web/art.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -1391,6 +1392,43 @@ const dirty = Game.deserialize(
 check(dirty !== null && dirty.day >= 1 && dirty.money >= 0, "脏数据未做兜底");
 check(dirty.shopLevel >= 1 && dirty.shopLevel <= 5, "非法等级未夹取");
 if (dirty) check(dirty.inventory.pill_huiling_1 === 0, "负库存未归零");
+
+// 9b. 多存档槽 / auto / 旧档迁移
+const mem = SaveStore.createMemoryStorage();
+const slotState = Game.newGame(goodsList, shopLevels, 4242);
+slotState.day = 12;
+slotState.money = 3456;
+const written = SaveStore.writeSlot("slot_1", slotState, mem);
+check(written !== null && written.version === Game.SAVE_VERSION, "写入存档应返回 v10 payload");
+const slotList = SaveStore.listSlots(mem);
+const slot1 = slotList.find((item) => item.slot === "slot_1");
+check(slot1 && !slot1.empty && slot1.day === 12 && slot1.money === 3456, "槽位列表应读出手动档");
+check(slotList.filter((item) => item.empty).length === 3, "未写入的槽位应为空");
+const loadedSlot = Game.deserialize(SaveStore.readSlot("slot_1", mem), goodsList, shopLevels);
+check(loadedSlot !== null && loadedSlot.day === 12, "槽位存档应能反序列化");
+check(loadedSlot.faction?.id === "" && loadedSlot.faction?.chosen === false, "新档 faction 默认应为空");
+
+SaveStore.writeSlot("auto", slotState, mem);
+const recent = SaveStore.mostRecentSlot(mem);
+check(recent !== null && recent.slot === "auto", "最近存档应识别 auto 槽");
+check(SaveStore.hasAnySave(mem), "有存档时 hasAnySave 应为 true");
+SaveStore.deleteSlot("slot_1", mem);
+check(SaveStore.readSlot("slot_1", mem) === null, "删除槽位后应读不到");
+
+const legacyMem = SaveStore.createMemoryStorage();
+const legacyPayload = { version: 9, savedAt: new Date().toISOString(), state: JSON.parse(JSON.stringify(slotState)) };
+legacyMem.setItem("tobegod_shop_save_v1", JSON.stringify(legacyPayload));
+const migrated = SaveStore.migrateLegacy(legacyMem, goodsList, shopLevels);
+check(migrated.migrated === true && migrated.slot === "slot_1", "v9 旧档应迁移到 slot_1");
+check(legacyMem.getItem("tobegod_shop_save_v1") === null, "迁移后旧键应删除");
+check(SaveStore.readSlot("slot_1", legacyMem)?.version === Game.SAVE_VERSION, "迁移后应为 v10");
+
+const backupMem = SaveStore.createMemoryStorage();
+backupMem.setItem("tobegod_shop_save_v1", JSON.stringify(legacyPayload));
+SaveStore.writeSlot("slot_1", slotState, backupMem);
+const blocked = SaveStore.migrateLegacy(backupMem, goodsList, shopLevels);
+check(blocked.migrated === false && blocked.backup === true, "slot_1 已有档时应备份旧档而不覆盖");
+check(backupMem.getItem("tobegod_shop_save_v1_backup") !== null, "旧档应保留为备份");
 
 // 10. 立绘结构（标签配对 + 表情组齐全，避免生成坏 SVG）
 const castKeys = ["owner", "scattered", "alchemist", "sword", "artificer", "yao"];

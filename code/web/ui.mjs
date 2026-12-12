@@ -7,6 +7,7 @@
  */
 
 import * as Game from "./game.mjs";
+import * as SaveStore from "./save_store.mjs";
 import { shopSvg, portraitSvg, goodsIconSvg, shopPng, portraitPng, goodsIconPng } from "./art.mjs";
 
 const MOOD_TEXT = {
@@ -16,8 +17,6 @@ const MOOD_TEXT = {
   confused: "（一脸茫然）",
   ashamed: "（摸了摸钱袋，脸有点红）",
 };
-
-const SAVE_KEY = "tobegod_shop_save_v1";
 
 // 店铺 PNG（1440×600）空白牌匾的中心坐标，与 Godot counter_panel.gd 的 SIGN_ANCHORS 一致。
 const SHOP_SIGN_ANCHORS = {
@@ -53,6 +52,7 @@ const dom = {
   restockView: document.getElementById("restock-view"),
   restockBody: document.getElementById("restock-body"),
   restockFoot: document.getElementById("restock-foot"),
+  modalLayer: document.getElementById("modal-layer"),
 };
 
 let goodsList = [];
@@ -93,6 +93,8 @@ let guestRenderedMood = "";
 let ownerNode = null;
 let lastShopLevel = -1;
 let lastDialogue = "";
+let autoSaveTimer = null;
+let lastSavedAt = "";
 
 // ────────────────────────── 启动 ──────────────────────────
 
@@ -134,7 +136,8 @@ async function boot() {
     regions = await regionsResponse.json();
     goodsById = new Map(goodsList.map((goods) => [goods.id, goods]));
     renderRules();
-    startNewGame();
+    const migration = SaveStore.migrateLegacy(undefined, goodsList, shopLevels);
+    showStartScreen(migration);
   } catch (error) {
     dialogueText = `加载失败：${error.message}\n请确认已启动服务： node code/tools/serve.mjs`;
     render();
@@ -149,9 +152,13 @@ function startNewGame() {
   resetCounter();
   guestMood = "happy";
   restockPlan = {};
+  lastSavedAt = "";
+  lastShopLevel = -1;
   dialogueText =
     "九洲坊市，落霞街尾。\n万宝阁的门板吱呀一声推开，祖传天机算盘挂在柜台上。\n\n点「下一位客人」开张。";
   hintText = "M4 验证版：时辰接待、雇员代接、按昨日销量补货、行商易物。";
+  closeModal();
+  startAutoSave();
   render();
 }
 
@@ -502,10 +509,12 @@ function closeShop() {
   Game.refreshAuctions(state, auctionPool, goodsList, shopLevels);
   Game.refreshCommissions(state, commissionTemplates, shopLevels);
   dialogueText = reportText(report);
+  const autoSaved = saveAuto() !== null;
   hintText = state.events.pending.length > 0
-    ? `门外来了 ${state.events.pending.length} 件事，先处理再开门。`
-    : "日结完成，已自动存档（浏览器本地）。";
-  saveSilently();
+    ? `门外来了 ${state.events.pending.length} 件事，先处理再开门。${autoSaved ? "（已自动存档）" : ""}`
+    : autoSaved
+      ? "日结完成，已自动存档（自动槽）。"
+      : "日结完成；自动存档失败，检查浏览器本地存储。";
   render();
 }
 
@@ -1237,35 +1246,175 @@ function consumePatience() {
   }
 }
 
-function saveSilently() {
-  try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify(Game.serialize(state)));
-    return true;
-  } catch {
-    return false;
-  }
+function formatSavedAt(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleString("zh-CN", {
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
-function saveGame() {
-  hintText = saveSilently()
-    ? `已存档：第 ${state.day} 天（浏览器本地存储）。`
-    : "存档失败：浏览器本地存储不可用。";
-  render();
+function saveStatusText() {
+  return lastSavedAt ? `上次存档 ${formatSavedAt(lastSavedAt)}` : "未存档";
 }
 
-function loadGame() {
-  let payload = null;
-  try {
-    payload = JSON.parse(localStorage.getItem(SAVE_KEY) ?? "null");
-  } catch {
-    payload = null;
+function updateSaveStatus() {
+  const node = dom.bottombar.querySelector(".save-status");
+  if (node) node.textContent = saveStatusText();
+}
+
+function canSaveNow() {
+  return Boolean(state) && !current && phase === "idle";
+}
+
+function saveAuto() {
+  if (!canSaveNow()) return null;
+  const payload = SaveStore.writeSlot(SaveStore.AUTO_SLOT, state);
+  if (!payload) return null;
+  lastSavedAt = payload.savedAt;
+  updateSaveStatus();
+  return payload;
+}
+
+function startAutoSave() {
+  if (autoSaveTimer) window.clearInterval(autoSaveTimer);
+  autoSaveTimer = window.setInterval(() => {
+    if (canSaveNow()) saveAuto();
+  }, 5 * 60 * 1000);
+}
+
+function openModal(panel) {
+  dom.modalLayer.replaceChildren(panel);
+  dom.modalLayer.classList.remove("hidden");
+}
+
+function closeModal() {
+  if (!dom.modalLayer) return;
+  dom.modalLayer.classList.add("hidden");
+  dom.modalLayer.replaceChildren();
+}
+
+function slotSummary(item) {
+  if (item.empty) return "空槽位";
+  if (item.corrupt) return "存档损坏";
+  const realm = Game.REALMS[item.realmIndex]?.name ?? "";
+  return `第 ${item.day} 天 · Lv.${item.shopLevel}${realm ? ` · ${realm}` : ""}`;
+}
+
+function slotTime(item) {
+  const parts = [`${item.money} 灵石`];
+  const time = formatSavedAt(item.savedAt);
+  if (time) parts.push(time);
+  return parts.join(" · ");
+}
+
+function slotCard(item, mode, fromTitle) {
+  const card = el("div", "slot-card");
+  const head = el("div", "slot-head");
+  head.append(el("span", "slot-name", item.label));
+  head.append(el("span", "slot-meta", slotSummary(item)));
+  card.append(head);
+
+  if (!item.empty && !item.corrupt) {
+    card.append(el("p", "slot-meta", slotTime(item)));
   }
-  const loaded = Game.deserialize(payload, goodsList, shopLevels);
-  if (!loaded) {
-    hintText = "没有可用存档，或存档格式不兼容。";
+
+  const actions = el("div", "slot-actions");
+  if (mode === "save") {
+    if (item.kind === "manual") {
+      const save = mkButton(item.empty ? "保存" : "覆盖", item.empty ? "gold" : "", () => {
+        if (!item.empty && !window.confirm(`覆盖「${item.label}」吗？`)) return;
+        saveToSlot(item.slot);
+      });
+      save.disabled = !canSaveNow();
+      actions.append(save);
+    } else {
+      actions.append(el("span", "slot-meta", "自动写入，不可手动保存"));
+    }
+  } else {
+    const load = mkButton("读取", "gold", () => loadFromSlot(item.slot));
+    load.disabled = item.empty || item.corrupt;
+    actions.append(load);
+  }
+
+  if (!item.empty) {
+    const remove = miniButton("删除", "", () => {
+      if (!window.confirm(`删除「${item.label}」吗？`)) return;
+      SaveStore.deleteSlot(item.slot);
+      openSlotPanel(mode, fromTitle);
+    });
+    actions.append(remove);
+  }
+
+  card.append(actions);
+  return card;
+}
+
+function openSlotPanel(mode, fromTitle = false) {
+  const panel = el("div", "modal slot-modal");
+  const head = el("div", "modal-head");
+  head.append(el("h2", "modal-title", mode === "save" ? "存档" : "读档"));
+  head.append(
+    miniButton("关闭", "", () => {
+      if (fromTitle) showStartScreen();
+      else closeModal();
+    }),
+  );
+  panel.append(head);
+
+  panel.append(
+    el(
+      "p",
+      "modal-sub",
+      mode === "save"
+        ? "选择要写入的槽位；自动槽只读。"
+        : "选择一个存档读取；读取会丢弃当前未保存的接待进度。",
+    ),
+  );
+
+  if (mode === "save" && !canSaveNow()) {
+    panel.append(
+      el("p", "modal-note", "当前正在接待，先送客或收店后再存档；自动存档也会跳过接待中的时段。"),
+    );
+  }
+
+  const list = el("div", "slot-list");
+  for (const item of SaveStore.listSlots()) list.append(slotCard(item, mode, fromTitle));
+  panel.append(list);
+  openModal(panel);
+}
+
+function openSavePanel() {
+  openSlotPanel("save");
+}
+
+function openLoadPanel() {
+  openSlotPanel("load", !state);
+}
+
+function saveToSlot(slot) {
+  if (!canSaveNow()) {
+    hintText = "接待中不能存档；先送客或收店。";
     render();
     return;
   }
+  const payload = SaveStore.writeSlot(slot, state);
+  if (!payload) {
+    hintText = "存档失败：浏览器本地存储不可用。";
+    render();
+    return;
+  }
+  lastSavedAt = payload.savedAt;
+  hintText = `已保存到「${SaveStore.slotLabel(slot)}」：第 ${state.day} 天。`;
+  closeModal();
+  render();
+}
+
+function applyLoadedState(loaded, savedAt) {
   state = loaded;
   queue = loaded.queue.length > 0
     ? loaded.queue
@@ -1275,9 +1424,65 @@ function loadGame() {
   Game.refreshAuctions(state, auctionPool, goodsList, shopLevels);
   Game.refreshCommissions(state, commissionTemplates, shopLevels);
   resetCounter();
+  appraised = new Set();
+  restockPlan = {};
+  guestMood = "happy";
+  lastSavedAt = savedAt ?? "";
+  lastShopLevel = -1;
+  guestNode = null;
+  guestKey = "";
+  guestRenderedMood = "";
+  ownerNode = null;
+  startAutoSave();
+}
+
+function loadFromSlot(slot) {
+  const payload = SaveStore.readSlot(slot);
+  const loaded = Game.deserialize(payload, goodsList, shopLevels);
+  if (!loaded) {
+    hintText = "存档损坏或版本不兼容。";
+    render();
+    return;
+  }
+  if (current || basket.length > 0) {
+    if (!window.confirm("当前接待进度未保存，确定读取吗？")) return;
+  }
+  applyLoadedState(loaded, payload?.savedAt);
   dialogueText = `读档完成：第 ${state.day} 天，Lv.${state.shopLevel}。`;
-  hintText = "存档来自浏览器本地存储，与 Godot 存档不互通。";
+  hintText = `已读取「${SaveStore.slotLabel(slot)}」：第 ${state.day} 天。`;
+  closeModal();
   render();
+}
+
+function showStartScreen(migration = null) {
+  const recent = SaveStore.mostRecentSlot();
+  const panel = el("div", "modal start-modal");
+  panel.append(el("h1", "modal-title", "万宝阁"));
+  panel.append(el("p", "modal-sub", "修仙售货铺 · 存档选择"));
+
+  const actions = el("div", "modal-actions");
+  if (recent) {
+    actions.append(mkButton("继续上次", "gold", () => loadFromSlot(recent.slot)));
+    panel.append(
+      el("p", "modal-note", `最近存档：${recent.label} · ${slotSummary(recent)} · ${formatSavedAt(recent.savedAt)}`),
+    );
+  }
+  actions.append(mkButton("选择存档", "", () => openSlotPanel("load", true)));
+  actions.append(
+    mkButton("新游戏", "jade", () => {
+      if (SaveStore.hasAnySave() && !window.confirm("已有存档。新游戏会在第一次自动存档时覆盖自动槽，手动槽不受影响。继续？")) {
+        return;
+      }
+      startNewGame();
+    }),
+  );
+  panel.append(actions);
+
+  if (migration?.migrated) panel.append(el("p", "modal-note", "旧版单槽存档已迁移到「存档 1」。"));
+  if (migration?.backup) panel.append(el("p", "modal-note", "「存档 1」已有新档，旧档已保留为备份。"));
+  if (!SaveStore.hasStorage()) panel.append(el("p", "modal-note", "浏览器本地存储不可用，本次游戏无法存档。"));
+
+  openModal(panel);
 }
 
 function shopStateText() {
@@ -1918,9 +2123,10 @@ function renderActions() {
     dom.bottombar.append(
       mkButton("送客", "", leaveCustomer),
       el("span", "spacer"),
+      el("span", "save-status", saveStatusText()),
       mkButton("店铺", "", toggleShopPanel),
-      mkButton("存档", "", saveGame),
-      mkButton("读档", "", loadGame),
+      mkButton("存档", "", openSavePanel),
+      mkButton("读档", "", openLoadPanel),
     );
     return;
   }
@@ -1966,10 +2172,11 @@ function renderActions() {
     clearButton,
     leaveButton,
     el("span", "spacer"),
+    el("span", "save-status", saveStatusText()),
     closeButton,
     mkButton("店铺", "", toggleShopPanel),
-    mkButton("存档", "", saveGame),
-    mkButton("读档", "", loadGame),
+    mkButton("存档", "", openSavePanel),
+    mkButton("读档", "", openLoadPanel),
     mkButton("重开", "", resetGame),
   );
 }
@@ -2013,6 +2220,9 @@ dom.tabShelf.addEventListener("click", () => switchTab("shelf"));
 dom.tabRestock.addEventListener("click", () => switchTab("restock"));
 window.addEventListener("resize", () => {
   if (state) positionShopSign();
+});
+window.addEventListener("beforeunload", () => {
+  if (canSaveNow()) saveAuto();
 });
 
 boot();
