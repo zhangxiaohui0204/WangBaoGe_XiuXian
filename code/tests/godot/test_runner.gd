@@ -608,19 +608,58 @@ func _test_wages() -> void:
 
 
 func _test_crafting() -> void:
+    _check(String(Data.get_building("alchemy").get("name", "")) == "炼丹房", "炼丹建筑应命名为炼丹房")
+    _check(String(Data.get_building("forge").get("name", "")) == "炼器房", "炼器建筑应命名为炼器房")
+
     GameState.new_game(100001)
+    GameState.shop_level = 1
+    GameState.money = 20000
+    var blocked := Crafting.build(GameState, "alchemy", Data.buildings)
+    _check(not bool(blocked.get("ok", true)), "铺子 Lv.1 不应能建炼丹房")
+    _check(String(blocked.get("reason", "")).contains("Lv.2"), "铺子等级不足应提示所需等级")
+
     GameState.shop_level = 3
-    GameState.cultivation = 700
+    GameState.money = 100
+    var poor := Crafting.build(GameState, "alchemy", Data.buildings)
+    _check(not bool(poor.get("ok", true)), "灵石不足不应能建炼丹房")
+
     GameState.money = 20000
     var build := Crafting.build(GameState, "alchemy", Data.buildings)
-    _check(bool(build.get("ok", false)), "Lv.3 应能建炼丹阁")
-    _check(int(GameState.production["alchemy"].get("level", 0)) == 1, "炼丹阁应为 Lv.1")
-    _check(GameState.money == 19200, "建炼丹阁应扣 800")
+    _check(bool(build.get("ok", false)), "Lv.3 应能建炼丹房")
+    _check(int(GameState.production["alchemy"].get("level", 0)) == 1, "炼丹房应为 Lv.1")
+    _check(GameState.money == 19200, "建炼丹房应扣 800")
+
+    var juqi := Data.get_recipe("recipe_juqi_1")
+    var gate := Crafting.can_start_recipe(GameState, juqi, Data.goods.values(), Data.buildings)
+    _check(not bool(gate.get("ok", true)), "炼丹房 Lv.1 不应能炼聚气散")
+    _check(String(gate.get("reason", "")).contains("Lv.2"), "未解锁配方应提示所需等级")
+
+    var up2 := Crafting.build(GameState, "alchemy", Data.buildings)
+    _check(bool(up2.get("ok", false)), "炼丹房应能升到 Lv.2")
+    GameState.inventory["herb_lingzhi_1"] = 2
+    GameState.inventory["herb_qingxin_1"] = 2
+    var unlocked := Crafting.can_start_recipe(GameState, juqi, Data.goods.values(), Data.buildings)
+    _check(bool(unlocked.get("ok", false)), "炼丹房 Lv.2 应解锁聚气散")
+
+    GameState.money = 20000
+    var forge1 := Crafting.build(GameState, "forge", Data.buildings)
+    var forge2 := Crafting.build(GameState, "forge", Data.buildings)
+    _check(bool(forge1.get("ok", false)) and bool(forge2.get("ok", false)), "炼器房应能升到 Lv.2")
+    _check(int(GameState.production["forge"].get("level", 0)) == 2, "炼器房应记录 Lv.2")
+    var chitong := Data.get_recipe("recipe_chitong_1")
+    GameState.inventory["material_tongjing_1"] = 4
+    GameState.inventory["material_lingquan_1"] = 1
+    var artifact_check := Crafting.can_start_recipe(GameState, chitong, Data.goods.values(), Data.buildings)
+    _check(bool(artifact_check.get("ok", false)), "炼器房 Lv.2 应解锁赤铜小钟")
+    _check(
+        String(Data.get_goods(String(chitong.get("output", ""))).get("category", "")) == "artifact",
+        "赤铜小钟应属于法器（法宝）品类",
+    )
 
     var hire := Employees.hire(GameState, Data.get_employee("emp_alchemist_01"), Data.shop_levels)
     _check(bool(hire.get("ok", false)), "Lv.3 应能雇炼丹师")
     var assign := Crafting.assign_employee(GameState, "emp_alchemist_01", "alchemy", Data.buildings)
-    _check(bool(assign.get("ok", false)), "炼丹师应能派驻炼丹阁")
+    _check(bool(assign.get("ok", false)), "炼丹师应能派驻炼丹房")
 
     var recipe := {
         "id": "test_recipe", "name": "测试丹", "building": "alchemy", "level": 1,
@@ -875,12 +914,35 @@ func _test_ui_manage() -> void:
     GameState.cultivation = 700
     GameState.money = 20000
     main._on_build_crafting("alchemy")
-    _check(int(GameState.production["alchemy"].get("level", 0)) == 1, "UI 建造炼丹阁应生效")
+    _check(int(GameState.production["alchemy"].get("level", 0)) == 1, "UI 建造炼丹房应生效")
     main._on_manage()
-    main.manage_panel._on_tab_requested("crafting")
+    _check(main.manage_panel._tabs.has("alchemy"), "管理面板应有炼丹房标签")
+    _check(main.manage_panel._tabs.has("forge"), "管理面板应有炼器房标签")
+    _check(not main.manage_panel._tabs.has("crafting"), "不应再有炼丹炼器合并标签")
+    main.manage_panel._on_tab_requested("alchemy")
+    var alchemy_text := _panel_text(main.manage_panel)
+    _check(alchemy_text.contains("配方"), "炼丹房页应显示配方")
+    _check(alchemy_text.contains("【需 Lv.2】"), "未解锁配方应标注所需等级")
+    _check(alchemy_text.contains("下一级解锁：聚气散"), "升级区应提示下一级解锁内容")
+    main.manage_panel._on_tab_requested("forge")
+    var forge_text := _panel_text(main.manage_panel)
+    _check(forge_text.contains("青锋剑胚"), "炼器房页应显示炼器配方")
     main.manage_panel._on_tab_requested("sect")
     main._on_manage_close()
     main.queue_free()
+
+
+func _panel_text(panel) -> String:
+    var parts: Array = []
+    _collect_labels(panel._body, parts)
+    return "\n".join(parts)
+
+
+func _collect_labels(node: Node, parts: Array) -> void:
+    for child in node.get_children():
+        if child is Label:
+            parts.append((child as Label).text)
+        _collect_labels(child, parts)
 
 
 func _test_ui_faction() -> void:

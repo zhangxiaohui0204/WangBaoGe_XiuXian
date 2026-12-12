@@ -291,7 +291,7 @@ console.log("最终：", {
   修为: state.cultivation,
   地区: state.region.current,
   雇员: state.employees.map((item) => `${item.name}(${item.role})`).join("、"),
-  建筑: `炼丹阁 Lv.${state.production.alchemy.level} / 炼器阁 Lv.${state.production.forge.level}`,
+  建筑: `炼丹房 Lv.${state.production.alchemy.level} / 炼器房 Lv.${state.production.forge.level}`,
 });
 console.log("累计：", {
   成交: metrics.deals,

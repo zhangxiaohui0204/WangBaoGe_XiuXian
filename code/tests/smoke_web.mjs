@@ -497,18 +497,52 @@ for (let day = 0; day < 3; day += 1) quitReport = Game.endDay(brokeStaff, goodsL
 check(brokeStaff.employees.length === 0, "连续 3 天欠薪应离职");
 check(quitReport.quit.length === 1, "日结应报告离职");
 
-// 7.13 炼丹阁 / 炼器阁
+// 7.13 炼丹房 / 炼器房
 const craftState = Game.newGame(goodsList, shopLevels, 80);
+check(buildings.find((item) => item.id === "alchemy")?.name === "炼丹房", "炼丹建筑应命名为炼丹房");
+check(buildings.find((item) => item.id === "forge")?.name === "炼器房", "炼器建筑应命名为炼器房");
+
+craftState.shopLevel = 1;
+craftState.money = 50000;
+const levelBlocked = Game.buildCrafting(craftState, "alchemy", buildings);
+check(!levelBlocked.ok && levelBlocked.reason.includes("Lv.2"), "铺子 Lv.1 不应能建炼丹房");
+
 craftState.shopLevel = 4;
+craftState.money = 100;
+const moneyBlocked = Game.buildCrafting(craftState, "alchemy", buildings);
+check(!moneyBlocked.ok && moneyBlocked.reason.includes("灵石不足"), "灵石不足不应能建炼丹房");
+
 craftState.money = 50000;
 const alchemyBuild = Game.buildCrafting(craftState, "alchemy", buildings);
-check(alchemyBuild.ok && craftState.production.alchemy.level === 1, "应能建炼丹阁 Lv.1");
+check(alchemyBuild.ok && craftState.production.alchemy.level === 1, "应能建炼丹房 Lv.1");
 const forgeBuild = Game.buildCrafting(craftState, "forge", buildings);
-check(forgeBuild.ok && craftState.production.forge.level === 1, "应能建炼器阁 Lv.1");
+check(forgeBuild.ok && craftState.production.forge.level === 1, "应能建炼器房 Lv.1");
 check(Game.buildingSlots(craftState, "alchemy", buildings) === 1, "Lv.1 应有 1 个生产槽");
+
+const juqiRecipe = recipes.find((item) => item.id === "recipe_juqi_1");
+const juqiGate = Game.canStartRecipe(craftState, juqiRecipe, goodsList, buildings);
+check(!juqiGate.ok && juqiGate.reason.includes("Lv.2"), "炼丹房 Lv.2 前不应能炼聚气散");
+
 const alchemyUp2 = Game.buildCrafting(craftState, "alchemy", buildings);
-check(alchemyUp2.ok && craftState.production.alchemy.level === 2, "炼丹阁应能升到 Lv.2");
+check(alchemyUp2.ok && craftState.production.alchemy.level === 2, "炼丹房应能升到 Lv.2");
 check(Game.buildingSlots(craftState, "alchemy", buildings) === 2, "Lv.2 应有 2 个生产槽");
+
+craftState.inventory.herb_lingzhi_1 = 2;
+craftState.inventory.herb_qingxin_1 = 2;
+const juqiUnlocked = Game.canStartRecipe(craftState, juqiRecipe, goodsList, buildings);
+check(juqiUnlocked.ok, "炼丹房 Lv.2 应解锁聚气散");
+
+const forgeUp2 = Game.buildCrafting(craftState, "forge", buildings);
+check(forgeUp2.ok && craftState.production.forge.level === 2, "炼器房应能升到 Lv.2");
+const chitongRecipe = recipes.find((item) => item.id === "recipe_chitong_1");
+craftState.inventory.material_tongjing_1 = 4;
+craftState.inventory.material_lingquan_1 = 1;
+const chitongUnlocked = Game.canStartRecipe(craftState, chitongRecipe, goodsList, buildings);
+check(chitongUnlocked.ok, "炼器房 Lv.2 应解锁赤铜小钟");
+check(
+  goodsList.find((item) => item.id === chitongRecipe.output)?.category === "artifact",
+  "赤铜小钟应属于法器（法宝）品类",
+);
 
 const huilingRecipe = recipes.find((item) => item.id === "recipe_huiling_1");
 const missing = Game.canStartRecipe(craftState, huilingRecipe, goodsList, buildings);
@@ -586,7 +620,7 @@ check(hireAlchemist.ok, "应能雇炼丹师");
 const assignOk = Game.assignEmployee(assignState, hireAlchemist.employee.id, "alchemy", buildings);
 check(assignOk.ok && assignState.production.alchemy.employeeId === hireAlchemist.employee.id, "炼丹师应能驻店");
 const assignWrong = Game.assignEmployee(assignState, hireAlchemist.employee.id, "forge", buildings);
-check(!assignWrong.ok, "炼丹师不应能驻炼器阁");
+check(!assignWrong.ok, "炼丹师不应能驻炼器房");
 check(
   Game.craftSuccessChance(huilingRecipe, hireAlchemist.employee) > huilingRecipe.success,
   "驻店应提高成功率",

@@ -564,7 +564,7 @@ export function nextBuildingLevel(state, buildingId, buildings) {
   return (def?.levels ?? []).find((item) => Number(item.level) === current + 1) ?? null;
 }
 
-/** 建造/升级炼丹阁或炼器阁 */
+/** 建造/升级炼丹房或炼器房 */
 export function buildCrafting(state, buildingId, buildings) {
   const prod = ensureProduction(state);
   const def = buildingDef(buildings, buildingId);
@@ -1825,7 +1825,7 @@ export function endDay(state, goodsList, shopLevels, recipes = [], buildings = [
   // 收店前处理等候队列：伙计代接低阶客，剩下的直接离开（不扣声望）
   closeQueue(state, Array.isArray(state.queue) ? state.queue : [], goodsList);
 
-  // 炼丹阁/炼器阁日结推进
+  // 炼丹房/炼器房日结推进
   const crafted = advanceProduction(state, goodsList, shopLevels, recipes, buildings);
   const consignmentResults = processConsignments(state, goodsList, shopLevels);
   const commissionResults = processCommissions(state, sects);

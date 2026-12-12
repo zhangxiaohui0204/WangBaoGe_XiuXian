@@ -560,8 +560,8 @@ const PANEL_LABEL = {
   employees: "雇员",
   faction: "势力",
   sect: "宗门",
-  alchemy: "炼丹阁",
-  forge: "炼器阁",
+  alchemy: "炼丹房",
+  forge: "炼器房",
   auction: "拍卖",
   map: "地图",
 };
@@ -745,6 +745,18 @@ function renderBuildingTab(buildingId) {
     button.disabled = !levelOk || !moneyOk;
     button.title = !levelOk ? `需铺子 Lv.${next.shop_level}` : !moneyOk ? "灵石不足" : "建造/升级";
     dom.shopPanel.append(button);
+
+    const unlockNames = recipes
+      .filter((item) => item.building === buildingId && Number(item.level) === Number(next.level))
+      .map((item) => item.name);
+    const hint = !levelOk
+      ? `需铺子 Lv.${next.shop_level}`
+      : !moneyOk
+        ? `灵石不足：需 ${next.cost}，现有 ${state.money}`
+        : unlockNames.length > 0
+          ? `下一级解锁：${unlockNames.join("、")}`
+          : "下一级：+1 生产槽";
+    dom.shopPanel.append(el("p", "stat muted", hint));
   } else if (prod.level > 0) {
     dom.shopPanel.append(el("span", "stat muted", "已是最高等级"));
   }
@@ -796,14 +808,14 @@ function renderBuildingTab(buildingId) {
     const main = el("div", "emp-main");
     main.append(
       el("span", "emp-name", `${recipe.name} ×${recipe.output_count}`),
-      el("span", "emp-meta", `需 Lv.${recipe.level} · ${inputText} → ${output?.name ?? recipe.output}`),
+      el("span", "emp-meta", `需 ${name} Lv.${recipe.level} · ${inputText} → ${output?.name ?? recipe.output}`),
       el("span", "emp-meta", `成功率 ${chance}% · ${recipe.days} 天 · 工资 ${recipe.wage}`),
     );
     card.append(main);
 
     const start = miniButton("开工", "jade", () => doStartRecipe(recipe.id));
     start.disabled = !levelOk || !check.ok;
-    start.title = !levelOk ? `需建筑 Lv.${recipe.level}` : check.reason ?? "开工";
+    start.title = !levelOk ? `需${name} Lv.${recipe.level}` : check.reason ?? "开工";
     card.append(start);
     dom.shopPanel.append(card);
   }
@@ -2325,7 +2337,7 @@ function renderRules() {
     "修为满后需在顶栏消耗灵石「突破」；筑基中期之后每次突破费用递增。",
     "Lv.2 起可在「店铺 → 雇员」雇伙计：每天 +1 个时辰，收店时还能代接低阶客。",
     "雇员日薪在日结扣除；连续 3 天付不起工资，雇员会离职。",
-    "Lv.2 起可在「店铺 → 炼丹阁/炼器阁」建造；开工扣材料与工资，日结出炉，失败损失材料。",
+    "Lv.2 起可在「店铺 → 炼丹房/炼器房」建造；开工扣材料与工资，日结出炉，失败损失材料。",
     "炼丹师/炼器师驻店可提高成功率，并有机会多产一件。",
     "每 30 天按本月营收缴宗门税；修为到筑基后期豁免，金丹初期起每次缴税刷新一件七折供货。",
     "欠税会掉好感与声望；连续两月欠税停止宗门支持，补缴后恢复。",
