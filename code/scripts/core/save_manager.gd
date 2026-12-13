@@ -5,11 +5,12 @@ extends Node
 ## v7：雇员属性 realm_index / craft / sales / traits；
 ## v8：雇员培养 exp / level / base_wage / trainedToday；
 ## v9：成就 achievements 字段；
-## v10：成就阶段奖励 milestones 字段。旧单槽由 migrate_legacy 接管。
+## v10：成就阶段奖励 milestones 字段；
+## v11：每日任务 daily 字段。旧单槽由 migrate_legacy 接管。
 
 const EndingsSystem = preload("res://scripts/systems/endings.gd")
 
-const SAVE_VERSION := 10
+const SAVE_VERSION := 11
 const AUTO_SLOT := "auto"
 const MANUAL_SLOTS := ["slot_1", "slot_2", "slot_3"]
 const ALL_SLOTS := ["auto", "slot_1", "slot_2", "slot_3"]

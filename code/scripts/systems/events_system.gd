@@ -211,5 +211,6 @@ static func resolve(state, event_uid: String, choice: String, sects: Array, shop
     if history.size() > 50:
         history = history.slice(history.size() - 50, history.size())
     box["history"] = history
+    state.today["eventsHandled"] = int(state.today.get("eventsHandled", 0)) + 1
     EventBus.events_changed.emit(rest)
     return {"ok": true, "outcome": outcome, "detail": detail, "event": event}

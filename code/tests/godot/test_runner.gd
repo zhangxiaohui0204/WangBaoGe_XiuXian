@@ -7,6 +7,7 @@ const StorySystem = preload("res://scripts/systems/story.gd")
 const MarketSystem = preload("res://scripts/systems/market.gd")
 const EndingsSystem = preload("res://scripts/systems/endings.gd")
 const AchievementsSystem = preload("res://scripts/systems/achievements.gd")
+const DailySystem = preload("res://scripts/systems/daily_tasks.gd")
 
 var passed := 0
 var failures := 0
@@ -20,6 +21,7 @@ func _ready() -> void:
     _test_market()
     _test_endings()
     _test_achievements()
+    _test_daily_tasks()
     _test_deal()
     _test_realm()
     _test_end_day()
@@ -111,6 +113,7 @@ func _test_data() -> void:
     _check(Data.endings.size() == 3, "结局应为 3 个，实际 %d" % Data.endings.size())
     _check(Data.achievements.size() == 50, "成就应为 50 个，实际 %d" % Data.achievements.size())
     _check(Data.achievement_milestones.size() == 5, "成就阶段奖励应为 5 档，实际 %d" % Data.achievement_milestones.size())
+    _check(Data.daily_tasks.size() == 8, "每日任务模板应为 8 条，实际 %d" % Data.daily_tasks.size())
     var hidden_count := 0
     var achievement_ids: Dictionary = {}
     for achievement in Data.achievements:
@@ -406,6 +409,56 @@ func _test_achievements() -> void:
             if item is Dictionary and String((item as Dictionary).get("id", "")) == String(wanted):
                 found = true
         _check(found, "隐藏成就 %s 应解锁" % String(wanted))
+
+
+func _test_daily_tasks() -> void:
+    GameState.new_game(64001)
+    GameState.shop_level = 3
+    GameState.day = 5
+    var generated_a := DailySystem.generate(GameState, Data.daily_tasks)
+    var generated_b := DailySystem.generate(GameState, Data.daily_tasks)
+    _check((generated_a.get("tasks", []) as Array).size() == 3, "每日任务应生成 3 条")
+    var ids_a: Array = []
+    for item in generated_a.get("tasks", []):
+        if item is Dictionary:
+            ids_a.append(String((item as Dictionary).get("id", "")))
+    var unique := {}
+    for id in ids_a:
+        unique[id] = true
+    _check(unique.size() == 3, "每日任务不应重复")
+    var ids_b: Array = []
+    for item in generated_b.get("tasks", []):
+        if item is Dictionary:
+            ids_b.append(String((item as Dictionary).get("id", "")))
+    _check(ids_a == ids_b, "同一天同种子每日任务应一致")
+
+    GameState.daily = {"day": 5, "tasks": [{"id": "task_deals_8", "claimed": false}]}
+    GameState.today["deals"] = 8
+    GameState.money = 0
+    var claim := DailySystem.claim(GameState, "task_deals_8", Data.daily_tasks)
+    _check(bool(claim.get("ok", false)), "完成每日任务应能领取")
+    _check(GameState.money == 200, "每日任务奖励应为 200 灵石")
+    _check(not bool(DailySystem.claim(GameState, "task_deals_8", Data.daily_tasks).get("ok", true)), "每日任务不应重复领取")
+    GameState.daily["tasks"].append({"id": "task_revenue_3000", "claimed": false})
+    GameState.today["revenue"] = 100
+    _check(not bool(DailySystem.claim(GameState, "task_revenue_3000", Data.daily_tasks).get("ok", true)), "未完成任务不应领取")
+
+    GameState.end_day()
+    _check(int(GameState.daily.get("day", 0)) == int(GameState.day), "日结应生成次日任务")
+    _check((GameState.daily.get("tasks", []) as Array).size() == 3, "次日应重新生成 3 条任务")
+    var all_unclaimed := true
+    for item in GameState.daily.get("tasks", []):
+        if item is Dictionary and bool((item as Dictionary).get("claimed", false)):
+            all_unclaimed = false
+    _check(all_unclaimed, "次日任务应全部未领取")
+
+    var payload := {"version": SaveManager.SAVE_VERSION, "state": GameState.to_dict()}
+    GameState.new_game(64002)
+    _check(GameState.from_payload(payload), "带每日任务的存档应能读取")
+    _check((GameState.daily.get("tasks", []) as Array).size() == 3, "存档往返应保留每日任务")
+    var old_payload := {"version": 10, "state": {"day": 3, "money": 800}}
+    _check(GameState.from_payload(old_payload), "无每日任务旧档应能读取")
+    _check((GameState.daily.get("tasks", []) as Array).is_empty(), "无每日任务旧档应以空任务开始")
 
 
 func _test_market() -> void:

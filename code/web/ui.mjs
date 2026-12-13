@@ -11,6 +11,7 @@ import * as Story from "./story.mjs";
 import * as Market from "./market.mjs";
 import * as Endings from "./endings.mjs";
 import * as Achievements from "./achievements.mjs";
+import * as Daily from "./daily.mjs";
 import * as SaveStore from "./save_store.mjs";
 import { shopSvg, portraitSvg, goodsIconSvg, shopPng, portraitPng, goodsIconPng } from "./art.mjs";
 
@@ -94,6 +95,7 @@ let marketData = [];
 let endingData = [];
 let achievementData = [];
 let achievementMilestoneData = [];
+let dailyTaskData = [];
 
 let state = null;
 let queue = [];
@@ -149,13 +151,14 @@ async function boot() {
       fetch("/data/endings.json", { cache: "no-store" }),
       fetch("/data/achievements.json", { cache: "no-store" }),
       fetch("/data/achievement_milestones.json", { cache: "no-store" }),
+      fetch("/data/daily_tasks.json", { cache: "no-store" }),
     ]);
     const [
       goodsResponse, customersResponse, levelsResponse, peddlersResponse,
       employeesResponse, employeeTraitsResponse, employeeLevelsResponse, buildingsResponse, recipesResponse, sectsResponse,
       eventsResponse, auctionsResponse, commissionsResponse, regionsResponse,
       factionsResponse, factionGoodsResponse, storyResponse, rivalsResponse,
-      endingsResponse, achievementsResponse, achievementMilestonesResponse,
+      endingsResponse, achievementsResponse, achievementMilestonesResponse, dailyTasksResponse,
     ] = responses;
     if (responses.some((item) => !item.ok)) {
       throw new Error(`数据表请求失败（${responses.map((item) => item.status).join(" / ")}）`);
@@ -183,6 +186,7 @@ async function boot() {
     endingData = await endingsResponse.json();
     achievementData = await achievementsResponse.json();
     achievementMilestoneData = await achievementMilestonesResponse.json();
+    dailyTaskData = await dailyTasksResponse.json();
     goodsById = new Map(goodsList.map((goods) => [goods.id, goods]));
     renderRules();
     const migration = SaveStore.migrateLegacy(undefined, goodsList, shopLevels);
@@ -554,7 +558,7 @@ function closeShop() {
     if (!sure) return;
   }
   state.queue = queue;
-  const report = Game.endDay(state, goodsList, shopLevels, recipes, buildings, sects, storyData, marketData, endingData, employeeLevels, achievementData, achievementMilestoneData);
+  const report = Game.endDay(state, goodsList, shopLevels, recipes, buildings, sects, storyData, marketData, endingData, employeeLevels, achievementData, achievementMilestoneData, dailyTaskData);
   queue = Game.buildQueue(customers, state.day, state.seed, state.shopLevel, shopLevels, Game.queueWaitBonus(state), state.region, Game.salesBudgetBonus(state));
   state.queue = queue;
   state.peddler = Game.rollPeddler(state, peddlers, goodsList, shopLevels);
@@ -591,6 +595,7 @@ const PANEL_LABEL = {
   auction: "拍卖",
   map: "地图",
   achievements: "成就",
+  daily: "任务",
 };
 
 const PANEL_PHASE = {};
@@ -649,6 +654,11 @@ function renderShopPanel() {
 
   if (panelTab === "achievements") {
     renderAchievementTab();
+    return;
+  }
+
+  if (panelTab === "daily") {
+    renderDailyTab();
     return;
   }
 
@@ -1349,6 +1359,51 @@ function renderAchievementTab() {
       dom.shopPanel.append(card);
     }
   }
+}
+
+function renderDailyTab() {
+  const status = Daily.dailyStatus(state, dailyTaskData);
+  const summary = el("div", "emp-summary");
+  summary.append(
+    el("span", "stat", `第 ${status.day} 天任务`),
+    el("span", "stat muted", `已领取 ${status.claimedCount}/${status.tasks.length}`),
+  );
+  dom.shopPanel.append(summary);
+  if (status.tasks.length === 0) {
+    dom.shopPanel.append(el("p", "stat muted", "今天没有可接的任务。"));
+    return;
+  }
+  for (const task of status.tasks) {
+    const card = el("div", `ach-card${task.claimed ? " unlocked" : ""}`);
+    const main = el("div", "emp-main");
+    main.append(
+      el("span", "emp-name", task.name),
+      el("span", "emp-meta", task.desc),
+      el("span", "emp-meta",
+        `${Math.min(task.current, task.target)} / ${task.target} · 奖励 ${task.reward} 灵石`),
+    );
+    card.append(main);
+    const btn = miniButton(task.claimed ? "已领取" : `领取 ${task.reward}`, "gold", () => doClaimDaily(task.id));
+    btn.disabled = task.claimed || task.current < task.target;
+    btn.title = task.claimed ? "今天已经领过"
+      : task.current < task.target ? "任务尚未完成" : "领取奖励";
+    card.append(btn);
+    if (task.claimed) card.append(el("span", "ach-badge", "已领取"));
+    const bar = el("div", "ach-bar");
+    const fill = el("div", "ach-fill");
+    fill.style.width = `${task.claimed ? 100 : task.percent}%`;
+    bar.append(fill);
+    card.append(bar);
+    dom.shopPanel.append(card);
+  }
+}
+
+function doClaimDaily(taskId) {
+  const result = Daily.claimDailyTask(state, taskId, dailyTaskData);
+  hintText = result.ok
+    ? `任务完成：${result.task.name} · ${result.reward} 灵石。`
+    : `领取失败：${result.reason}`;
+  render();
 }
 
 function doTravel(regionId) {
@@ -2133,6 +2188,7 @@ function render() {
   if (grantedMilestones.length > 0) {
     hintText = `成就阶段奖励：${grantedMilestones.map((item) => `${item.count} 项 · ${item.money} 灵石`).join("、")}。`;
   }
+  Daily.ensureDaily(state, dailyTaskData);
   renderTop();
   renderQueueList();
   renderStage();

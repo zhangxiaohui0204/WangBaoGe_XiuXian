@@ -7,6 +7,7 @@ const MarketSystem = preload("res://scripts/systems/market.gd")
 const EndingsSystem = preload("res://scripts/systems/endings.gd")
 const EmployeesSystem = preload("res://scripts/systems/employees.gd")
 const AchievementsSystem = preload("res://scripts/systems/achievements.gd")
+const DailySystem = preload("res://scripts/systems/daily_tasks.gd")
 
 var day := 1
 var month := 1
@@ -42,6 +43,7 @@ var market: Dictionary = {}
 var ending: Dictionary = {}
 var legacy: Dictionary = {}
 var achievements: Dictionary = {}
+var daily: Dictionary = {}
 
 
 func _ready() -> void:
@@ -53,7 +55,8 @@ func _ready() -> void:
 func _default_today() -> Dictionary:
     return {
         "revenue": 0, "cost": 0, "deals": 0, "walked": 0,
-        "left": 0, "autoServed": 0, "byCategory": {},
+        "left": 0, "autoServed": 0, "crafted": 0, "eventsHandled": 0,
+        "byCategory": {},
     }
 
 
@@ -124,6 +127,7 @@ func _apply_defaults(new_seed: int) -> void:
     ending = EndingsSystem.default_ending()
     legacy = EndingsSystem.default_legacy()
     achievements = AchievementsSystem.default_achievements()
+    daily = DailySystem.empty_daily()
     time_left = time_slots_for()
 
 
@@ -464,6 +468,7 @@ func end_day() -> Dictionary:
     day += 1
     month = int(floor(float(day - 1) / 30.0)) + 1
     today = _default_today()
+    daily = DailySystem.generate(self, Data.daily_tasks)
     queue = []
     time_left = time_slots_for()
     for employee in employees:
@@ -518,6 +523,7 @@ func to_dict() -> Dictionary:
         "ending": ending.duplicate(true),
         "legacy": legacy.duplicate(true),
         "achievements": achievements.duplicate(true),
+        "daily": daily.duplicate(true),
     }
 
 
@@ -578,6 +584,7 @@ func from_payload(payload: Dictionary) -> bool:
     ending = EndingsSystem.sanitize_ending(raw_dict.get("ending", {}))
     legacy = EndingsSystem.sanitize_legacy(raw_dict.get("legacy", {}))
     achievements = AchievementsSystem.sanitize_achievements(raw_dict.get("achievements", {}))
+    daily = DailySystem.sanitize_daily(raw_dict.get("daily", {}))
 
     var slots := time_slots_for()
     time_left = clampi(_to_int(raw_dict.get("time_left", slots), slots), 0, slots)
@@ -588,7 +595,7 @@ func _sanitize_today(source) -> Dictionary:
     var result := _default_today()
     if not (source is Dictionary):
         return result
-    for key in ["revenue", "cost", "deals", "walked", "left", "autoServed"]:
+    for key in ["revenue", "cost", "deals", "walked", "left", "autoServed", "crafted", "eventsHandled"]:
         result[key] = max(0, _to_int((source as Dictionary).get(key, 0), 0))
     var raw_cat = (source as Dictionary).get("byCategory", {})
     var by_category := {}

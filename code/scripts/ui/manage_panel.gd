@@ -4,11 +4,13 @@ extends Control
 ## 每个标签按需构建，数据驱动；炼丹/炼器各自独立成页。
 
 const AchievementsSystem = preload("res://scripts/systems/achievements.gd")
+const DailySystem = preload("res://scripts/systems/daily_tasks.gd")
 
 signal close_pressed
 signal hire_requested(employee_id: String)
 signal fire_requested(employee_id: String)
 signal train_requested(employee_id: String)
+signal daily_claim_requested(task_id: String)
 signal build_requested(building_id: String)
 signal assign_requested(employee_id: String, building_id: String)
 signal unassign_requested(building_id: String)
@@ -76,6 +78,7 @@ func _init() -> void:
     _add_tab(tab_row, "auction", "拍卖")
     _add_tab(tab_row, "map", "地图")
     _add_tab(tab_row, "achievements", "成就")
+    _add_tab(tab_row, "daily", "任务")
     col.add_child(UITheme.separator())
 
     var scroll := ScrollContainer.new()
@@ -136,6 +139,8 @@ func refresh() -> void:
             _build_map()
         "achievements":
             _build_achievements()
+        "daily":
+            _build_daily()
         _:
             _placeholder("")
     var spacer := Control.new()
@@ -783,3 +788,43 @@ func _build_achievements() -> void:
             if unlocked:
                 col.add_child(UITheme.label("已解锁 · 第 %d 天" % int(item.get("day", 0)), 11, UITheme.C_GOLD))
             _body.add_child(card)
+
+
+func _build_daily() -> void:
+    var info := DailySystem.status(GameState, Data.daily_tasks)
+    _body.add_child(UITheme.label("第 %d 天任务 · 已领取 %d / %d" % [
+        int(info.get("day", 1)), int(info.get("claimedCount", 0)), (info.get("tasks", []) as Array).size(),
+    ], 16, UITheme.C_GOLD))
+    for raw in info.get("tasks", []):
+        if not (raw is Dictionary):
+            continue
+        var task: Dictionary = raw
+        var card := UITheme.make_panel(
+            UITheme.C_PANEL_2, UITheme.C_GOLD if bool(task.get("claimed", false)) else UITheme.C_LINE)
+        var col := VBoxContainer.new()
+        col.add_theme_constant_override("separation", 4)
+        card.add_child(col)
+        col.add_child(UITheme.label(String(task.get("name", "")), 14, UITheme.C_TEXT))
+        var desc := UITheme.label(String(task.get("desc", "")), 12, UITheme.C_MUTED)
+        desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+        col.add_child(desc)
+        col.add_child(UITheme.label("%d / %d · 奖励 %d 灵石" % [
+            mini(int(task.get("current", 0)), int(task.get("target", 1))),
+            int(task.get("target", 1)), int(task.get("reward", 0)),
+        ], 12, UITheme.C_TEXT))
+        var bar := ProgressBar.new()
+        bar.min_value = 0
+        bar.max_value = 100
+        bar.value = 100 if bool(task.get("claimed", false)) else int(task.get("percent", 0))
+        bar.show_percentage = false
+        bar.custom_minimum_size = Vector2(0, 8)
+        col.add_child(bar)
+        var claim := UITheme.button(
+            "已领取" if bool(task.get("claimed", false)) else "领取 %d" % int(task.get("reward", 0)),
+            UITheme.C_GOLD,
+        )
+        claim.custom_minimum_size = Vector2(0, 32)
+        claim.disabled = bool(task.get("claimed", false)) or int(task.get("current", 0)) < int(task.get("target", 1))
+        claim.pressed.connect(func(): daily_claim_requested.emit(String(task.get("id", ""))))
+        col.add_child(claim)
+        _body.add_child(card)

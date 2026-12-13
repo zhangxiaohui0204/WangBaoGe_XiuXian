@@ -13,6 +13,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as Game from "../web/game.mjs";
 import * as Endings from "../web/endings.mjs";
+import * as Daily from "../web/daily.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DATA_ROOT = path.resolve(HERE, "..", "data");
@@ -32,6 +33,7 @@ const employeeTraits = read("employee_traits.json");
 const employeeLevels = read("employee_levels.json");
 const achievements = read("achievements.json");
 const achievementMilestones = read("achievement_milestones.json");
+const dailyTasks = read("daily_tasks.json");
 const buildings = read("buildings.json");
 const recipes = read("recipes.json");
 const sects = read("sects.json");
@@ -197,7 +199,14 @@ function tryCraft() {
 function resolveEvents() {
   for (const event of [...(state.events.pending ?? [])]) {
     const cost = Game.eventPayCost(state, event);
-    if (canPay(cost, 300)) {
+    const score = Game.defenseScore(state, sects);
+    const difficulty = Game.RULES.eventDifficultyBase
+      + Number(event.severity ?? 1) * 3 + Number(state.shopLevel ?? 1) * 2;
+    if (score >= difficulty) {
+      Game.resolveEvent(state, event.uid, "stand", sects, shopLevels);
+    } else if (Game.guardCount(state) > 0 && score + Game.RULES.eventGuardBonus >= difficulty) {
+      Game.resolveEvent(state, event.uid, "guard", sects, shopLevels);
+    } else if (canPay(cost, 300)) {
       Game.resolveEvent(state, event.uid, "pay", sects, shopLevels);
     } else if (Game.guardCount(state) > 0) {
       Game.resolveEvent(state, event.uid, "guard", sects, shopLevels);
@@ -301,9 +310,17 @@ function sellDay() {
   }
 }
 
+function claimDaily() {
+  const status = Daily.dailyStatus(state, dailyTasks);
+  for (const task of status.tasks) {
+    if (task.claimed || task.current < task.target) continue;
+    Daily.claimDailyTask(state, task.id, dailyTasks);
+  }
+}
+
 for (let day = 1; day <= totalDays; day += 1) {
   if (tryTravel()) {
-    const report = Game.endDay(state, goods, shopLevels, recipes, buildings, sects, story, rivals, endingData, employeeLevels, achievements, achievementMilestones);
+    const report = Game.endDay(state, goods, shopLevels, recipes, buildings, sects, story, rivals, endingData, employeeLevels, achievements, achievementMilestones, dailyTasks);
     metrics.left += report.leftUnserved;
     metrics.craftedOk += report.crafted.filter((item) => item.ok).length;
     metrics.craftedFail += report.crafted.filter((item) => !item.ok).length;
@@ -324,8 +341,9 @@ for (let day = 1; day <= totalDays; day += 1) {
   handleAuction();
   handleConsignment();
   sellDay();
+  claimDaily();
 
-  const report = Game.endDay(state, goods, shopLevels, recipes, buildings, sects, story, rivals, endingData, employeeLevels, achievements, achievementMilestones);
+  const report = Game.endDay(state, goods, shopLevels, recipes, buildings, sects, story, rivals, endingData, employeeLevels, achievements, achievementMilestones, dailyTasks);
   metrics.left += report.leftUnserved;
   metrics.craftedOk += report.crafted.filter((item) => item.ok).length;
   metrics.craftedFail += report.crafted.filter((item) => !item.ok).length;
