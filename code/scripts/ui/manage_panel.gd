@@ -6,6 +6,7 @@ extends Control
 signal close_pressed
 signal hire_requested(employee_id: String)
 signal fire_requested(employee_id: String)
+signal train_requested(employee_id: String)
 signal build_requested(building_id: String)
 signal assign_requested(employee_id: String, building_id: String)
 signal unassign_requested(building_id: String)
@@ -191,9 +192,16 @@ func _build_employees() -> void:
                 GameArt.portrait_texture(GameArt.cast_for_role(role), "happy"), Vector2(34, 46),
             ))
             var traits := _trait_names(employee.get("traits", []))
-            var info := UITheme.label("%s · %s · %s · 炼制 %d · 售卖 %d · 日薪 %d · 欠薪 %d 天%s" % [
+            var level_info := Employees.level_info(employee, Data.employee_levels)
+            var exp_text := "Lv.%d %d/%d" % [
+                int(level_info.get("level", 1)), int(level_info.get("exp", 0)), int(level_info.get("nextExp", 0)),
+            ]
+            if level_info.get("nextExp", null) == null:
+                exp_text = "Lv.%d 满级" % int(level_info.get("level", 1))
+            var info := UITheme.label("%s · %s · %s · %s · 炼制 %d · 售卖 %d · 日薪 %d · 欠薪 %d 天%s" % [
                 String(employee.get("name", "雇员")),
                 _role_label(role),
+                exp_text,
                 Rules.realm_name_at(int(employee.get("realm_index", 0))),
                 int(employee.get("craft", 0)),
                 int(employee.get("sales", 0)),
@@ -203,6 +211,22 @@ func _build_employees() -> void:
             ], 14, UITheme.C_TEXT)
             info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
             row.add_child(info)
+            var train_cost := Employees.train_cost(employee, Data.employee_levels)
+            var train_stat := Employees.train_stat(employee)
+            var at_cap := not train_stat.is_empty() and int(employee.get(train_stat, 0)) >= int(level_info.get("attrCap", 5))
+            var train := UITheme.button("培养 %d" % train_cost, UITheme.C_JADE)
+            train.custom_minimum_size = Vector2(80, 30)
+            train.disabled = bool(employee.get("trainedToday", false)) or at_cap or GameState.money < train_cost
+            var train_tip := "培养 +1 主属性 / +10 经验"
+            if bool(employee.get("trainedToday", false)):
+                train_tip = "今天已经培养过了"
+            elif at_cap:
+                train_tip = "当前等级最多练到 %d" % int(level_info.get("attrCap", 5))
+            elif GameState.money < train_cost:
+                train_tip = "灵石不足"
+            train.tooltip_text = train_tip
+            train.pressed.connect(func(): train_requested.emit(String(employee.get("id", ""))))
+            row.add_child(train)
             var fire := UITheme.button("解雇", UITheme.C_RED)
             fire.custom_minimum_size = Vector2(64, 30)
             fire.pressed.connect(func(): fire_requested.emit(String(employee.get("id", ""))))

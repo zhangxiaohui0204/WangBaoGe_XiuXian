@@ -224,6 +224,8 @@ static func advance_production(state, goods_list: Array, shop_levels: Array, rec
                 var gained: int = max(0, after - before)
                 state.inventory[output] = after
                 state.totals["crafted"] = int(state.totals.get("crafted", 0)) + gained
+                if not employee.is_empty():
+                    EmployeesSystem.add_exp(employee, 2)
                 results.append({
                     "ok": true,
                     "building": String(def.get("name", building_id)),

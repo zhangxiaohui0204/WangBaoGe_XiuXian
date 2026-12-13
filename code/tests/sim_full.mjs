@@ -29,6 +29,7 @@ const shopLevels = read("shop_levels.json");
 const peddlers = read("peddlers.json");
 const employees = read("employees.json");
 const employeeTraits = read("employee_traits.json");
+const employeeLevels = read("employee_levels.json");
 const buildings = read("buildings.json");
 const recipes = read("recipes.json");
 const sects = read("sects.json");
@@ -100,6 +101,19 @@ function tryHire() {
   hireByRole("guard", 1);
   if ((state.production?.alchemy?.level ?? 0) > 0) hireByRole("alchemist", 1);
   if ((state.production?.forge?.level ?? 0) > 0) hireByRole("forge", 1);
+}
+
+function tryTrain() {
+  if (state.money < 6000) return;
+  for (const employee of state.employees ?? []) {
+    if (!employee || employee.trainedToday) continue;
+    const info = Game.employeeLevelInfo(employee, employeeLevels);
+    const stat = Game.employeeTrainStat(employee);
+    if (stat && Number(employee[stat] ?? 0) >= info.attrCap) continue;
+    const cost = Game.employeeTrainCost(employee, employeeLevels);
+    if (state.money < cost + 5000) continue;
+    Game.trainEmployee(state, employee.id, employeeLevels);
+  }
 }
 
 function tryBuild() {
@@ -287,7 +301,7 @@ function sellDay() {
 
 for (let day = 1; day <= totalDays; day += 1) {
   if (tryTravel()) {
-    const report = Game.endDay(state, goods, shopLevels, recipes, buildings, sects, story, rivals, endingData);
+    const report = Game.endDay(state, goods, shopLevels, recipes, buildings, sects, story, rivals, endingData, employeeLevels);
     metrics.left += report.leftUnserved;
     metrics.craftedOk += report.crafted.filter((item) => item.ok).length;
     metrics.craftedFail += report.crafted.filter((item) => !item.ok).length;
@@ -297,6 +311,7 @@ for (let day = 1; day <= totalDays; day += 1) {
   }
 
   tryHire();
+  tryTrain();
   tryBuild();
   state.events.pending = Game.rollDailyEvents(state, events, shopLevels, sects);
   resolveEvents();
@@ -308,7 +323,7 @@ for (let day = 1; day <= totalDays; day += 1) {
   handleConsignment();
   sellDay();
 
-  const report = Game.endDay(state, goods, shopLevels, recipes, buildings, sects, story, rivals, endingData);
+  const report = Game.endDay(state, goods, shopLevels, recipes, buildings, sects, story, rivals, endingData, employeeLevels);
   metrics.left += report.leftUnserved;
   metrics.craftedOk += report.crafted.filter((item) => item.ok).length;
   metrics.craftedFail += report.crafted.filter((item) => !item.ok).length;

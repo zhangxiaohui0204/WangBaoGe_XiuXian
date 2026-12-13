@@ -128,6 +128,7 @@ func _build_ui() -> void:
     manage_panel = ManagePanel.new()
     manage_panel.close_pressed.connect(_on_manage_close)
     manage_panel.hire_requested.connect(_on_hire_employee)
+    manage_panel.train_requested.connect(_on_train_employee)
     manage_panel.fire_requested.connect(_on_fire_employee)
     manage_panel.build_requested.connect(_on_build_crafting)
     manage_panel.assign_requested.connect(_on_assign_employee)
@@ -928,6 +929,20 @@ func _on_hire_employee(employee_id: String) -> void:
         ])
     else:
         _toast("招聘失败：" + String(result.get("reason", "")))
+    manage_panel.refresh()
+    _refresh_all()
+
+
+func _on_train_employee(employee_id: String) -> void:
+    var result := Employees.train(GameState, employee_id, Data.employee_levels)
+    if bool(result.get("ok", false)):
+        var promotions: Array = result.get("promotions", [])
+        var promotion_text := ""
+        if not promotions.is_empty():
+            promotion_text = "，升到 Lv.%d" % int((promotions[promotions.size() - 1] as Dictionary).get("level", 1))
+        _toast("培养完成，花费 %d 灵石%s。" % [int(result.get("cost", 0)), promotion_text])
+    else:
+        _toast("培养失败：" + String(result.get("reason", "")))
     manage_panel.refresh()
     _refresh_all()
 

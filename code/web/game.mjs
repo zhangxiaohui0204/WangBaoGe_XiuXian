@@ -19,7 +19,7 @@ import { defaultStory, sanitizeStory, syncStory } from "./story.mjs";
 import { defaultEnding, sanitizeEnding, defaultLegacy, sanitizeLegacy } from "./endings.mjs";
 import { emptyMarket, sanitizeMarket, recordMarketDay } from "./market.mjs";
 
-export const SAVE_VERSION = 14;
+export const SAVE_VERSION = 15;
 
 export const RULES = Object.freeze({
   startMoney: 500,
@@ -46,6 +46,9 @@ export const RULES = Object.freeze({
   autoServePriceFactor: 0.95,
   autoServeBudgetCap: 800,
   unpaidQuitDays: 3,
+  employeeDailyExp: 1,
+  employeeTrainExp: 10,
+  employeeTrainBaseCost: 30,
   sectSwitchCost: 500,
   sectSupportDiscount: 0.7,
   eventBaseChance: 0.15,
@@ -467,6 +470,100 @@ export function queueWaitBonus(state) {
   return clerkCount(state) + Math.floor(employeeSalesTotal(state) / 5);
 }
 
+function employeeLevelRows(levels) {
+  return (Array.isArray(levels) ? levels : [])
+    .filter((item) => item && Number.isFinite(Number(item.level)))
+    .slice()
+    .sort((a, b) => Number(a.level) - Number(b.level));
+}
+
+export function employeeLevelInfo(employee, levels) {
+  const rows = employeeLevelRows(levels);
+  const exp = Math.max(0, Math.floor(Number(employee?.exp ?? 0)));
+  let current = rows[0] ?? { level: 1, exp: 0, wage_mult: 1, attr_cap: 5 };
+  let next = null;
+  for (const row of rows) {
+    if (exp >= Math.max(0, Number(row.exp ?? 0))) current = row;
+    else if (next === null) next = row;
+  }
+  return {
+    level: Math.max(1, Math.floor(Number(current.level ?? 1))),
+    exp,
+    nextExp: next ? Math.max(0, Math.floor(Number(next.exp ?? 0))) : null,
+    attrCap: Math.max(0, Math.floor(Number(current.attr_cap ?? 5))),
+    wageMult: Math.max(0, Number(current.wage_mult ?? 1)),
+    maxLevel: rows.length > 0 ? Math.max(1, Math.floor(Number(rows[rows.length - 1].level ?? 1))) : 1,
+  };
+}
+
+export function employeeTrainStat(employee) {
+  if (employee?.role === "clerk") return "sales";
+  if (employee?.role === "alchemist" || employee?.role === "forge") return "craft";
+  return "";
+}
+
+export function employeeTrainCost(employee, levels) {
+  if (!employee) return 0;
+  const info = employeeLevelInfo(employee, levels);
+  const stat = employeeTrainStat(employee);
+  if (stat) {
+    return Math.max(0, Math.round(RULES.employeeTrainBaseCost * (Number(employee[stat] ?? 0) + 1) * info.level));
+  }
+  return Math.max(0, Math.round(RULES.employeeTrainBaseCost * info.level));
+}
+
+export function addEmployeeExp(employee, amount) {
+  if (!employee) return 0;
+  employee.exp = Math.min(9999, Math.max(0, Math.floor(Number(employee.exp ?? 0)) + Math.max(0, Math.floor(Number(amount ?? 0)))));
+  return employee.exp;
+}
+
+export function syncEmployeeLevels(state, levels) {
+  if (employeeLevelRows(levels).length === 0) return [];
+  const promotions = [];
+  for (const employee of Array.isArray(state.employees) ? state.employees : []) {
+    const before = Math.max(1, Math.floor(Number(employee.level ?? 1)));
+    const info = employeeLevelInfo(employee, levels);
+    if (!(Number(employee.base_wage) > 0)) employee.base_wage = Math.max(0, Number(employee.wage ?? 0));
+    employee.level = info.level;
+    employee.wage = Math.max(0, Math.round(Number(employee.base_wage ?? 0) * info.wageMult));
+    if (info.level > before) {
+      promotions.push({ id: String(employee.id ?? ""), name: String(employee.name ?? "雇员"), level: info.level });
+    }
+  }
+  return promotions;
+}
+
+/** 培养：伙计练售卖、炼丹/炼器练炼制、护卫操练；每人每天一次。 */
+export function trainEmployee(state, employeeId, levels) {
+  const employee = (Array.isArray(state.employees) ? state.employees : []).find(
+    (item) => String(item.id ?? "") === String(employeeId ?? ""),
+  );
+  if (!employee) return { ok: false, reason: "没有这名雇员" };
+  if (employee.trainedToday) return { ok: false, reason: "今天已经培养过了" };
+
+  const info = employeeLevelInfo(employee, levels);
+  const stat = employeeTrainStat(employee);
+  if (stat && Number(employee[stat] ?? 0) >= info.attrCap) {
+    return { ok: false, reason: `当前等级最多练到 ${info.attrCap}` };
+  }
+  const cost = employeeTrainCost(employee, levels);
+  if (state.money < cost) return { ok: false, reason: `灵石不足，需 ${cost}` };
+
+  state.money -= cost;
+  if (stat) employee[stat] = Math.max(0, Math.floor(Number(employee[stat] ?? 0)) + 1);
+  addEmployeeExp(employee, RULES.employeeTrainExp);
+  employee.trainedToday = true;
+  const promotions = syncEmployeeLevels(state, levels);
+  return { ok: true, cost, stat, employee, promotions };
+}
+
+export function guardLevelDefense(state) {
+  return (Array.isArray(state.employees) ? state.employees : [])
+    .filter((item) => item.role === "guard")
+    .reduce((sum, item) => sum + Math.max(0, Math.floor(Number(item.level ?? 1)) - 1), 0);
+}
+
 /** 招聘一名雇员：占用槽位、扣招聘费，伙计当天多 1 个时辰 */
 export function hireEmployee(state, template, shopLevels, traitsData = []) {
   if (!template || !template.id) return { ok: false, reason: "没有这名雇员" };
@@ -498,6 +595,10 @@ export function hireEmployee(state, template, shopLevels, traitsData = []) {
     wage: Math.max(0, Math.floor(Number(template.wage ?? 0))),
     auto_serve_limit: Math.max(0, Math.floor(Number(template.auto_serve_limit ?? 1))),
     traits: resolveTraits(template.traits, traitsData),
+    exp: 0,
+    level: 1,
+    base_wage: Math.max(0, Math.floor(Number(template.wage ?? 0))),
+    trainedToday: false,
     servedToday: 0,
     unpaidDays: 0,
   };
@@ -565,6 +666,7 @@ function autoServeCustomer(state, customer, goodsList) {
   const pick = candidates[0];
   recordDeal(state, pick.goods, pick.price);
   clerk.servedToday = Number(clerk.servedToday ?? 0) + 1;
+  addEmployeeExp(clerk, 1);
   state.today.autoServed = Number(state.today.autoServed ?? 0) + 1;
   state.totals.autoServed = Number(state.totals.autoServed ?? 0) + 1;
   return { clerk, goods: pick.goods, price: pick.price };
@@ -818,6 +920,7 @@ export function advanceProduction(state, goodsList, shopLevels, recipes, buildin
         const gained = Math.max(0, after - before);
         state.inventory[recipe.output] = after;
         state.totals.crafted = Number(state.totals.crafted ?? 0) + gained;
+        if (employee) addEmployeeExp(employee, 2);
         const outputGoods = goodsList.find((goods) => goods.id === recipe.output);
         results.push({
           ok: true,
@@ -1063,6 +1166,7 @@ export function defenseScore(state, sects) {
     Math.floor(Number(state.reputation ?? 0) / 10) +
     guardCount(state) * RULES.eventGuardDefense +
     guardTraitDefense(state) +
+    guardLevelDefense(state) +
     protect
   );
 }
@@ -1219,6 +1323,8 @@ export function resolveEvent(state, eventUid, choice, sects, shopLevels) {
       state.reputation = clamp(state.reputation + 2, -100, 100);
       outcome = choice === "guard" ? "guarded" : "stood";
       detail = { score, difficulty };
+      const guard = (Array.isArray(state.employees) ? state.employees : []).find((item) => item.role === "guard");
+      if (guard) addEmployeeExp(guard, 2);
     } else {
       detail = { ...applyEventLoss(state, event, sects, shopLevels), score, difficulty };
       outcome = "failed";
@@ -1945,7 +2051,7 @@ export function exposureCheck(state, goods) {
   return { exposed: false, left: count };
 }
 
-export function endDay(state, goodsList, shopLevels, recipes = [], buildings = [], sects = [], storyData = [], marketData = [], endingData = []) {
+export function endDay(state, goodsList, shopLevels, recipes = [], buildings = [], sects = [], storyData = [], marketData = [], endingData = [], employeeLevels = []) {
   addCultivation(state, RULES.meditateGain);
 
   // 收店前处理等候队列：伙计代接低阶客，剩下的直接离开（不扣声望）
@@ -1978,6 +2084,7 @@ export function endDay(state, goodsList, shopLevels, recipes = [], buildings = [
     wages: 0,
     wageShortfall: 0,
     quit: [],
+    employeePromotions: [],
     tax: 0,
     taxPaid: 0,
     taxDebt: 0,
@@ -2005,6 +2112,8 @@ export function endDay(state, goodsList, shopLevels, recipes = [], buildings = [
 
   // 工资：按顺序支付；付不起的累计欠薪，连续 3 天离职
   state.employees = Array.isArray(state.employees) ? state.employees : [];
+  for (const employee of state.employees) addEmployeeExp(employee, RULES.employeeDailyExp);
+  report.employeePromotions = syncEmployeeLevels(state, employeeLevels);
   const wageTotal = employeeWageTotal(state);
   let remaining = state.money;
   let paid = 0;
@@ -2047,7 +2156,10 @@ export function endDay(state, goodsList, shopLevels, recipes = [], buildings = [
   state.today = emptyToday();
   state.queue = [];
   state.timeLeft = timeSlotsFor(state, shopLevels);
-  for (const employee of state.employees) employee.servedToday = 0;
+  for (const employee of state.employees) {
+    employee.servedToday = 0;
+    employee.trainedToday = false;
+  }
 
   if (state.autoRestock !== false) {
     report.restock = restock(state, goodsList, shopLevels);
@@ -2403,14 +2515,19 @@ function sanitizeEmployees(rawEmployees, shopLevel, shopLevels) {
     .map((item) => {
       const legacyLevel = clamp(Math.floor(toNumber(item.level, 1)), 1, 9);
       const legacySkill = clamp(Math.floor(toNumber(item.skill, 0)), 0, 5);
+      const hasGrowth = item.exp !== undefined || item.base_wage !== undefined;
       return {
         id: String(item.id ?? "").slice(0, 64),
         name: String(item.name ?? "雇员").slice(0, 32),
         role: ["clerk", "guard", "alchemist", "forge"].includes(item.role) ? item.role : "clerk",
         realm_index: clamp(Math.floor(toNumber(item.realm_index, (legacyLevel - 1) * 2 + 2)), 0, 16),
-        craft: clamp(Math.floor(toNumber(item.craft, legacySkill)), 0, 5),
-        sales: clamp(Math.floor(toNumber(item.sales, legacySkill)), 0, 5),
+        craft: clamp(Math.floor(toNumber(item.craft, legacySkill)), 0, 8),
+        sales: clamp(Math.floor(toNumber(item.sales, legacySkill)), 0, 8),
         wage: Math.max(0, Math.floor(toNumber(item.wage, 0))),
+        base_wage: Math.max(0, Math.floor(toNumber(item.base_wage, toNumber(item.wage, 0)))),
+        exp: Math.max(0, Math.floor(toNumber(item.exp, 0))),
+        level: hasGrowth ? clamp(Math.floor(toNumber(item.level, 1)), 1, 5) : 1,
+        trainedToday: item.trainedToday === true,
         auto_serve_limit: Math.max(0, Math.floor(toNumber(item.auto_serve_limit, 1))),
         traits: sanitizeTraits(item.traits),
         servedToday: Math.max(0, Math.floor(toNumber(item.servedToday, 0))),
