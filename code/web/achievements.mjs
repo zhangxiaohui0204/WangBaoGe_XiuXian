@@ -58,6 +58,28 @@ function roleCount(state, role) {
   return asArray(state.employees).filter((employee) => employee?.role === role).length;
 }
 
+function uniqueRoleCount(state) {
+  return new Set(asArray(state.employees).map((employee) => String(employee?.role ?? ""))).size;
+}
+
+function uniqueTraitCount(state) {
+  const ids = new Set();
+  for (const employee of asArray(state.employees)) {
+    for (const trait of asArray(employee?.traits)) {
+      const id = String(typeof trait === "string" ? trait : trait?.id ?? "");
+      if (id) ids.add(id);
+    }
+  }
+  return ids.size;
+}
+
+function stockTotal(state) {
+  return Object.values(state.inventory ?? {}).reduce(
+    (sum, value) => sum + Math.max(0, Math.floor(num(value))),
+    0,
+  );
+}
+
 export function achievementValue(state, achievement) {
   const type = String(achievement?.type ?? "");
   switch (type) {
@@ -89,6 +111,14 @@ export function achievementValue(state, achievement) {
       return asArray(state.region?.unlocked).length;
     case "event_handled":
       return asArray(state.events?.history).length;
+    case "broke":
+      return num(state.money) <= 100 ? 1 : 0;
+    case "all_roles":
+      return uniqueRoleCount(state);
+    case "unique_traits":
+      return uniqueTraitCount(state);
+    case "stock_total":
+      return stockTotal(state);
     default:
       return Math.max(0, Math.floor(objectiveValue(state, achievement, [])));
   }

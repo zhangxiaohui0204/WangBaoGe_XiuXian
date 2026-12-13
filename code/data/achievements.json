@@ -326,5 +326,82 @@
         "category": "探索",
         "type": "sect_favor",
         "value": 20
+    },
+    {
+        "id": "ach_revenue_5m",
+        "name": "五百万流水",
+        "desc": "累计营业额达到 5,000,000",
+        "category": "经营",
+        "type": "total_revenue",
+        "value": 5000000
+    },
+    {
+        "id": "ach_deals_1000",
+        "name": "千单",
+        "desc": "累计成交 1,000 单",
+        "category": "经营",
+        "type": "total_deals",
+        "value": 1000
+    },
+    {
+        "id": "ach_crafted_500",
+        "name": "五百炉",
+        "desc": "累计炼出 500 件货",
+        "category": "经营",
+        "type": "crafted",
+        "value": 500
+    },
+    {
+        "id": "ach_auction_spend_30k",
+        "name": "拍卖豪客",
+        "desc": "拍卖累计支出 30,000",
+        "category": "商会",
+        "type": "auction_spend",
+        "value": 30000
+    },
+    {
+        "id": "ach_hidden_broke",
+        "name": "身无分文",
+        "desc": "灵石见底到 100 以下",
+        "category": "彩蛋",
+        "type": "broke",
+        "value": 1,
+        "hidden": true
+    },
+    {
+        "id": "ach_hidden_all_roles",
+        "name": "各司其职",
+        "desc": "同时拥有伙计、护卫、炼丹师、炼器师",
+        "category": "彩蛋",
+        "type": "all_roles",
+        "value": 4,
+        "hidden": true
+    },
+    {
+        "id": "ach_hidden_trait_collector",
+        "name": "奇人异士",
+        "desc": "雇员特性种类达到 6",
+        "category": "彩蛋",
+        "type": "unique_traits",
+        "value": 6,
+        "hidden": true
+    },
+    {
+        "id": "ach_hidden_stock_full",
+        "name": "仓廪充实",
+        "desc": "库存总数达到 60 件",
+        "category": "彩蛋",
+        "type": "stock_total",
+        "value": 60,
+        "hidden": true
+    },
+    {
+        "id": "ach_hidden_realm_max",
+        "name": "元婴老怪",
+        "desc": "境界达到元婴中期",
+        "category": "彩蛋",
+        "type": "realm_index",
+        "value": 16,
+        "hidden": true
     }
 ]

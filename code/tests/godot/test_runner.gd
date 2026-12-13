@@ -109,7 +109,8 @@ func _test_data() -> void:
     _check(Data.story.size() == 18, "主线目标应为 18 个（第一~五章），实际 %d" % Data.story.size())
     _check(Data.rivals.size() == 1, "万通商会配置应为 1 条，实际 %d" % Data.rivals.size())
     _check(Data.endings.size() == 3, "结局应为 3 个，实际 %d" % Data.endings.size())
-    _check(Data.achievements.size() == 41, "成就应为 41 个，实际 %d" % Data.achievements.size())
+    _check(Data.achievements.size() == 50, "成就应为 50 个，实际 %d" % Data.achievements.size())
+    var hidden_count := 0
     var achievement_ids: Dictionary = {}
     for achievement in Data.achievements:
         var id := String(achievement.get("id", ""))
@@ -118,6 +119,9 @@ func _test_data() -> void:
         _check(not String(achievement.get("name", "")).is_empty(), "成就 %s 缺少名称" % id)
         _check(not String(achievement.get("category", "")).is_empty(), "成就 %s 缺少分类" % id)
         _check(int(achievement.get("value", 0)) >= 1, "成就 %s 目标值异常" % id)
+        if bool(achievement.get("hidden", false)):
+            hidden_count += 1
+    _check(hidden_count == 5, "隐藏成就应为 5 个，实际 %d" % hidden_count)
 
 
 func _test_faction() -> void:
@@ -351,6 +355,31 @@ func _test_achievements() -> void:
     GameState.totals["deals"] = 1
     var report := GameState.end_day()
     _check((report.get("achievements", []) as Array).size() >= 1, "日结报告应包含新解锁成就")
+
+    GameState.new_game(63004)
+    GameState.money = 0
+    GameState.realm_index = 16
+    GameState.inventory = {"a": 30, "b": 30}
+    GameState.employees = [
+        {"id": "h1", "role": "clerk", "traits": [{"id": "sweet_tongue", "effect": "sales", "value": 1}]},
+        {"id": "h2", "role": "guard", "traits": [{"id": "tough", "effect": "guard_defense", "value": 3}]},
+        {"id": "h3", "role": "alchemist", "traits": [{"id": "steady_hand", "effect": "craft_success", "value": 0.05}]},
+        {"id": "h4", "role": "forge", "traits": [
+            {"id": "forge_eye", "effect": "forge_success", "value": 0.05},
+            {"id": "herb_sense", "effect": "alchemy_success", "value": 0.05},
+            {"id": "sharp_eye", "effect": "auto_serve_price", "value": 0.02},
+        ]},
+    ]
+    var hidden_new := AchievementsSystem.sync(GameState, Data.achievements)
+    for wanted in [
+        "ach_hidden_broke", "ach_hidden_all_roles", "ach_hidden_trait_collector",
+        "ach_hidden_stock_full", "ach_hidden_realm_max",
+    ]:
+        var found := false
+        for item in hidden_new:
+            if item is Dictionary and String((item as Dictionary).get("id", "")) == String(wanted):
+                found = true
+        _check(found, "隐藏成就 %s 应解锁" % String(wanted))
 
 
 func _test_market() -> void:

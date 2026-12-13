@@ -71,6 +71,39 @@ static func _role_count(state, role: String) -> int:
     return count
 
 
+static func _unique_role_count(state) -> int:
+    var roles: Dictionary = {}
+    for employee in state.employees:
+        if employee is Dictionary:
+            roles[String((employee as Dictionary).get("role", ""))] = true
+    return roles.size()
+
+
+static func _unique_trait_count(state) -> int:
+    var ids: Dictionary = {}
+    for employee in state.employees:
+        if not (employee is Dictionary):
+            continue
+        var traits = (employee as Dictionary).get("traits", [])
+        if not (traits is Array):
+            continue
+        for trait_def in traits:
+            if trait_def is Dictionary:
+                var id := String((trait_def as Dictionary).get("id", ""))
+                if not id.is_empty():
+                    ids[id] = true
+            elif trait_def is String and not String(trait_def).is_empty():
+                ids[String(trait_def)] = true
+    return ids.size()
+
+
+static func _stock_total(state) -> int:
+    var total := 0
+    for value in state.inventory.values():
+        total += max(0, int(value))
+    return total
+
+
 static func achievement_value(state, achievement: Dictionary) -> int:
     match String(achievement.get("type", "")):
         "crafted":
@@ -101,6 +134,14 @@ static func achievement_value(state, achievement: Dictionary) -> int:
             return (state.region.get("unlocked", []) as Array).size()
         "event_handled":
             return (state.events.get("history", []) as Array).size()
+        "broke":
+            return 1 if int(state.money) <= 100 else 0
+        "all_roles":
+            return _unique_role_count(state)
+        "unique_traits":
+            return _unique_trait_count(state)
+        "stock_total":
+            return _stock_total(state)
     return max(0, StorySystem.objective_value(state, achievement, []))
 
 
