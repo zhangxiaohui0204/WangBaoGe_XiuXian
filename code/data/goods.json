@@ -174,6 +174,11 @@
         "base_price": 1400, "cost": 900, "unlock_level": 4,
         "desc": "铺在屋里聚灵气，闭关与养货都靠它。"
     },
+    "artifact_jiuxiao_1": {
+        "id": "artifact_jiuxiao_1", "name": "九霄环佩", "category": "artifact", "rarity": "epic",
+        "base_price": 7200, "cost": 4500, "unlock_level": 5,
+        "desc": "佩之清心定神，据说是上古乐修留下的护道法器。"
+    },
     "manual_lianti_1": {
         "id": "manual_lianti_1", "name": "《炼体拳谱》", "category": "manual", "rarity": "fine",
         "base_price": 380, "cost": 240, "unlock_level": 2, "secondary_use": "study",

@@ -41,13 +41,13 @@ function check(condition, message) {
 }
 
 // 1. 数据完整性
-check(goodsList.length === 54, `货品应为 54 种，实际 ${goodsList.length}`);
+check(goodsList.length === 55, `货品应为 55 种，实际 ${goodsList.length}`);
 check(new Set(goodsList.map((goods) => goods.id)).size === goodsList.length, "货品 id 不应重复");
 check(customers.length === 7, `顾客身份应为 7 类，实际 ${customers.length}`);
 check(shopLevels.length === 5, `店铺等级应为 5 级，实际 ${shopLevels.length}`);
 check(employeeTemplates.length === 10, `雇员模板应为 10 名，实际 ${employeeTemplates.length}`);
 check(buildings.length === 2, `建筑应为 2 座，实际 ${buildings.length}`);
-check(recipes.length === 6, `配方应为 6 个，实际 ${recipes.length}`);
+check(recipes.length === 18, `配方应为 18 个，实际 ${recipes.length}`);
 check(sects.length === 3, `宗门应为 3 家，实际 ${sects.length}`);
 check(new Set(sects.map((sect) => sect.id)).size === sects.length, "宗门 id 不应重复");
 for (const sect of sects) {
@@ -61,7 +61,7 @@ for (const sect of sects) {
 }
 
 const expectedCategories = {
-  pill: 9, talisman: 7, weapon: 7, artifact: 5, manual: 5, puppet: 6, herb: 5, material: 6, beast: 4,
+  pill: 9, talisman: 7, weapon: 7, artifact: 6, manual: 5, puppet: 6, herb: 5, material: 6, beast: 4,
 };
 for (const [category, count] of Object.entries(expectedCategories)) {
   const actual = goodsList.filter((goods) => goods.category === category).length;
@@ -542,6 +542,50 @@ check(chitongUnlocked.ok, "炼器房 Lv.2 应解锁赤铜小钟");
 check(
   goodsList.find((item) => item.id === chitongRecipe.output)?.category === "artifact",
   "赤铜小钟应属于法器（法宝）品类",
+);
+
+// 7.14 建筑 Lv.4 / Lv.5 与高阶配方
+const highState = Game.newGame(goodsList, shopLevels, 82);
+highState.shopLevel = 4;
+highState.money = 500000;
+check(Game.buildCrafting(highState, "alchemy", buildings).ok, "应能建炼丹房 Lv.1");
+check(Game.buildCrafting(highState, "alchemy", buildings).ok, "炼丹房应能升到 Lv.2");
+check(Game.buildCrafting(highState, "alchemy", buildings).ok, "炼丹房应能升到 Lv.3");
+const lv4Gate = Game.buildCrafting(highState, "alchemy", buildings);
+check(!lv4Gate.ok && lv4Gate.reason.includes("Lv.5"), "铺子 Lv.4 不应能升炼丹房 Lv.4");
+
+const jiuzhuanRecipe = recipes.find((item) => item.id === "recipe_jiuzhuan_1");
+const jiuzhuanGate = Game.canStartRecipe(highState, jiuzhuanRecipe, goodsList, buildings);
+check(!jiuzhuanGate.ok && jiuzhuanGate.reason.includes("Lv.4"), "炼丹房 Lv.3 不应能炼九转还魂丹");
+
+highState.shopLevel = 5;
+const alchemyLv4 = Game.buildCrafting(highState, "alchemy", buildings);
+check(alchemyLv4.ok && highState.production.alchemy.level === 4, "炼丹房应能升到 Lv.4");
+check(Game.buildingSlots(highState, "alchemy", buildings) === 4, "Lv.4 应有 4 个生产槽");
+highState.inventory.herb_jiuye_1 = 1;
+highState.inventory.herb_zizhi_1 = 1;
+highState.inventory.material_lingquan_1 = 1;
+check(Game.canStartRecipe(highState, jiuzhuanRecipe, goodsList, buildings).ok, "炼丹房 Lv.4 应解锁九转还魂丹");
+
+const alchemyLv5 = Game.buildCrafting(highState, "alchemy", buildings);
+check(alchemyLv5.ok && highState.production.alchemy.level === 5, "炼丹房应能升到 Lv.5");
+check(Game.buildingSlots(highState, "alchemy", buildings) === 5, "Lv.5 应有 5 个生产槽");
+check(Game.nextBuildingLevel(highState, "alchemy", buildings) === null, "炼丹房 Lv.5 后应无下一级");
+
+for (let i = 0; i < 4; i += 1) Game.buildCrafting(highState, "forge", buildings);
+check(highState.production.forge.level === 4, "炼器房应能升到 Lv.4");
+const jiuxiaoRecipe = recipes.find((item) => item.id === "recipe_jiuxiao_1");
+const jiuxiaoGate = Game.canStartRecipe(highState, jiuxiaoRecipe, goodsList, buildings);
+check(!jiuxiaoGate.ok && jiuxiaoGate.reason.includes("Lv.5"), "炼器房 Lv.4 不应能炼九霄环佩");
+const forgeLv5 = Game.buildCrafting(highState, "forge", buildings);
+check(forgeLv5.ok && highState.production.forge.level === 5, "炼器房应能升到 Lv.5");
+highState.inventory.material_xingchen_1 = 2;
+highState.inventory.material_lingquan_1 = 4;
+highState.inventory.herb_ninglu_1 = 2;
+check(Game.canStartRecipe(highState, jiuxiaoRecipe, goodsList, buildings).ok, "炼器房 Lv.5 应解锁九霄环佩");
+check(
+  goodsList.find((item) => item.id === jiuxiaoRecipe.output)?.category === "artifact",
+  "九霄环佩应属于法器（法宝）品类",
 );
 
 const huilingRecipe = recipes.find((item) => item.id === "recipe_huiling_1");

@@ -116,6 +116,8 @@ func _ready() -> void:
         "wages": GameState.totals.get("wages", 0),
         "tax": GameState.totals.get("tax", 0),
         "crafted": crafted,
+        "alchemy": int(GameState.production.get("alchemy", {}).get("level", 0)),
+        "forge": int(GameState.production.get("forge", {}).get("level", 0)),
         "auctionSpend": GameState.totals.get("auctionSpend", 0),
         "commissionReward": GameState.totals.get("commissionReward", 0),
         "consignment": GameState.totals.get("consignment", 0),
@@ -193,9 +195,21 @@ func _try_craft_setup() -> void:
         Crafting.build(GameState, "alchemy", Data.buildings)
     elif int(GameState.shop_level) >= 3 and alchemy == 1 and GameState.money > 5000:
         Crafting.build(GameState, "alchemy", Data.buildings)
+    elif int(GameState.shop_level) >= 4 and alchemy == 2 and GameState.money > 15000:
+        Crafting.build(GameState, "alchemy", Data.buildings)
+    elif int(GameState.shop_level) >= 5 and alchemy == 3 and GameState.money > 32000:
+        Crafting.build(GameState, "alchemy", Data.buildings)
+    elif int(GameState.shop_level) >= 5 and alchemy == 4 and GameState.money > 75000:
+        Crafting.build(GameState, "alchemy", Data.buildings)
     if int(GameState.shop_level) >= 3 and forge == 0 and GameState.money > 2000:
         Crafting.build(GameState, "forge", Data.buildings)
     elif int(GameState.shop_level) >= 4 and forge == 1 and GameState.money > 5000:
+        Crafting.build(GameState, "forge", Data.buildings)
+    elif int(GameState.shop_level) >= 4 and forge == 2 and GameState.money > 15000:
+        Crafting.build(GameState, "forge", Data.buildings)
+    elif int(GameState.shop_level) >= 5 and forge == 3 and GameState.money > 32000:
+        Crafting.build(GameState, "forge", Data.buildings)
+    elif int(GameState.shop_level) >= 5 and forge == 4 and GameState.money > 75000:
         Crafting.build(GameState, "forge", Data.buildings)
 
     if alchemy > 0:
