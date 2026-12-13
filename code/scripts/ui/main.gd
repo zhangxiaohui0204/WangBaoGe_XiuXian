@@ -193,7 +193,8 @@ func _after_state_loaded() -> void:
     else:
         queue = CustomerAI.build_queue(
             GameState.day, GameState.seed_value, GameState.shop_level, Data.shop_levels,
-            GameState.clerk_count(), GameState.region,
+            Employees.queue_wait_bonus(GameState), GameState.region,
+            Employees.sales_budget_bonus(GameState),
         )
     GameState.queue = queue
     current = {}
@@ -709,7 +710,8 @@ func _on_close_shop() -> void:
     _rebuild_goods_order()
     queue = CustomerAI.build_queue(
         GameState.day, GameState.seed_value, GameState.shop_level, Data.shop_levels,
-        GameState.clerk_count(), GameState.region,
+        Employees.queue_wait_bonus(GameState), GameState.region,
+        Employees.sales_budget_bonus(GameState),
     )
     GameState.queue = queue
     appraised = {}
@@ -918,7 +920,7 @@ func _on_manage_close() -> void:
 
 func _on_hire_employee(employee_id: String) -> void:
     var template := Data.get_employee(employee_id)
-    var result := Employees.hire(GameState, template, Data.shop_levels)
+    var result := Employees.hire(GameState, template, Data.shop_levels, Data.employee_traits)
     if bool(result.get("ok", false)):
         _toast("雇了 %s，花了 %d 灵石。" % [
             String((result.get("employee", {}) as Dictionary).get("name", "雇员")),

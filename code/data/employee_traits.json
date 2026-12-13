@@ -1,0 +1,44 @@
+[
+    {
+        "id": "sweet_tongue",
+        "name": "嘴甜",
+        "desc": "售卖 +1",
+        "effect": "sales",
+        "value": 1
+    },
+    {
+        "id": "steady_hand",
+        "name": "手稳",
+        "desc": "炼制成功率 +5%",
+        "effect": "craft_success",
+        "value": 0.05
+    },
+    {
+        "id": "sharp_eye",
+        "name": "眼尖",
+        "desc": "伙计代接售价 +2%",
+        "effect": "auto_serve_price",
+        "value": 0.02
+    },
+    {
+        "id": "tough",
+        "name": "皮糙肉厚",
+        "desc": "护卫防御 +3",
+        "effect": "guard_defense",
+        "value": 3
+    },
+    {
+        "id": "herb_sense",
+        "name": "识药",
+        "desc": "炼丹成功率 +5%",
+        "effect": "alchemy_success",
+        "value": 0.05
+    },
+    {
+        "id": "forge_eye",
+        "name": "眼光毒",
+        "desc": "炼器成功率 +5%",
+        "effect": "forge_success",
+        "value": 0.05
+    }
+]

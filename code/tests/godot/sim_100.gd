@@ -53,7 +53,8 @@ func _ready() -> void:
         _handle_consignment()
         var queue := CustomerAI.build_queue(
             GameState.day, GameState.seed_value, GameState.shop_level, Data.shop_levels,
-            GameState.clerk_count(), GameState.region,
+            Employees.queue_wait_bonus(GameState), GameState.region,
+            Employees.sales_budget_bonus(GameState),
         )
         while GameState.time_left > 0 and not queue.is_empty():
             var raw_guest = queue.pop_front()
@@ -202,7 +203,7 @@ func _hire_by_role(role: String, want_count: int) -> void:
     candidates.sort_custom(func(a, b): return int(a.get("level", 1)) > int(b.get("level", 1)))
     if candidates.is_empty():
         return
-    Employees.hire(GameState, candidates[0], Data.shop_levels)
+    Employees.hire(GameState, candidates[0], Data.shop_levels, Data.employee_traits)
 
 
 func _resolve_events() -> void:

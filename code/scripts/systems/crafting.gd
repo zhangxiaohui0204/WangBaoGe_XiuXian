@@ -2,6 +2,8 @@ class_name Crafting
 extends RefCounted
 ## 炼丹房 / 炼器房：建造升级、岗位分配、配方排队、日结出炉。
 
+const EmployeesSystem = preload("res://scripts/systems/employees.gd")
+
 
 static func building_def(buildings: Array, building_id: String) -> Dictionary:
     for item in buildings:
@@ -94,8 +96,22 @@ static func slots_used(state, building_id: String) -> int:
     return (queue as Array).size() if queue is Array else 0
 
 
-static func success_chance(recipe: Dictionary, employee: Dictionary) -> float:
-    return clamp(float(recipe.get("success", 0.0)) + float(employee.get("skill", 0)) * 0.03, 0.0, 1.0)
+static func success_chance(recipe: Dictionary, employee: Dictionary, building_id: String = "") -> float:
+    var building := building_id if not building_id.is_empty() else String(recipe.get("building", ""))
+    var craft: int = max(0, int(employee.get("craft", employee.get("skill", 0))))
+    var chance := float(recipe.get("success", 0.0)) + float(craft) * 0.025
+    chance += EmployeesSystem.trait_value(employee, "craft_success")
+    if building == "alchemy":
+        chance += EmployeesSystem.trait_value(employee, "alchemy_success")
+    if building == "forge":
+        chance += EmployeesSystem.trait_value(employee, "forge_success")
+    var capped: float = min(0.98, chance)
+    return clamp(max(capped, float(recipe.get("success", 0.0))), 0.0, 1.0)
+
+
+static func extra_output_chance(employee: Dictionary) -> float:
+    var craft: int = max(0, int(employee.get("craft", employee.get("skill", 0))))
+    return clamp(float(craft) * 0.035, 0.0, 0.2)
 
 
 static func can_start_recipe(state, recipe: Dictionary, goods_list: Array, buildings: Array) -> Dictionary:
@@ -193,13 +209,13 @@ static func advance_production(state, goods_list: Array, shop_levels: Array, rec
                 if item is Dictionary and String(item.get("id", "")) == String(job.get("employeeId", "")):
                     employee = item
                     break
-            var chance := success_chance(recipe, employee)
+            var chance := success_chance(recipe, employee, building_id)
             var rng := Rules.rng_for("craft|%s|%s|%d|%d" % [
                 building_id, String(job.get("uid", "")), int(state.day), int(state.seed_value),
             ])
 
             if rng.randf() < chance:
-                var bonus := 1 if rng.randf() < float(employee.get("skill", 0)) * 0.05 else 0
+                var bonus := 1 if rng.randf() < extra_output_chance(employee) else 0
                 var want: int = max(1, int(recipe.get("output_count", 1))) + bonus
                 var cap := Economy.cap_for(state, shop_levels)
                 var output := String(recipe.get("output", ""))

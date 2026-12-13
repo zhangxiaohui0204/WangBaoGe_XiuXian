@@ -37,6 +37,7 @@ func _ready() -> void:
     _test_peddler_trade()
     _test_exposure()
     _test_employees()
+    _test_employee_bonuses()
     _test_time_queue()
     _test_wages()
     _test_crafting()
@@ -74,7 +75,23 @@ func _test_data() -> void:
     _check(Data.goods.size() == 55, "货品应为 46 共享 + 9 专属 = 55 件，实际 %d" % Data.goods.size())
     _check(Data.customers.size() == 7, "顾客模板应为 7 个，实际 %d" % Data.customers.size())
     _check(Data.shop_levels.size() == 5, "店铺等级应为 5 级")
-    _check(Data.employees.size() == 10, "雇员模板应为 10 名")
+    _check(Data.employees.size() == 13, "雇员模板应为 13 名，实际 %d" % Data.employees.size())
+    _check(Data.employee_traits.size() == 6, "雇员特性应为 6 条，实际 %d" % Data.employee_traits.size())
+    var level_one_candidates := 0
+    for template in Data.employees:
+        _check(template.has("realm_index") and template.has("craft") and template.has("sales"), "%s 缺少雇员属性" % template.get("id", ""))
+        _check(int(template.get("realm_index", -1)) >= 0 and int(template.get("realm_index", 99)) <= 16, "%s 修为越界" % template.get("id", ""))
+        _check(int(template.get("craft", -1)) >= 0 and int(template.get("craft", 99)) <= 5, "%s 炼制越界" % template.get("id", ""))
+        _check(int(template.get("sales", -1)) >= 0 and int(template.get("sales", 99)) <= 5, "%s 售卖越界" % template.get("id", ""))
+        if int(template.get("unlock_shop_level", 1)) <= 1:
+            level_one_candidates += 1
+        var cap := 14
+        for shop in Data.shop_levels:
+            if shop is Dictionary and int(shop.get("level", 0)) == int(template.get("unlock_shop_level", 1)):
+                cap = int(shop.get("employee_realm_cap", 14))
+        _check(int(template.get("realm_index", 0)) <= cap, "%s 修为超过解锁店铺的招聘上限" % template.get("id", ""))
+    _check(level_one_candidates >= 1, "Lv.1 应至少有一名可招雇员")
+    _check((Data.shop_levels[4] as Dictionary).get("employee_realm_cap", 0) == 14, "Lv.5 可招修为上限应为金丹后期")
     _check(Data.regions.size() == 3, "地区应为 3 个")
     _check(Data.recipes.size() == 18, "配方应为 18 个")
     _check(Data.sects.size() == 3, "宗门应为 3 家")
@@ -764,6 +781,75 @@ func _test_employees() -> void:
     _check(bool(fire.get("ok", false)), "应能解雇伙计")
     _check(int(fire.get("severance", 0)) == 25, "解雇补偿应为 1 天工资 25")
     _check(GameState.time_slots_for() == 4, "解雇后时辰上限回到 4")
+
+
+func _test_employee_bonuses() -> void:
+    GameState.new_game(91001)
+    GameState.shop_level = 1
+    GameState.money = 5000
+    var high := Data.get_employee("emp_alchemist_03").duplicate(true)
+    high["unlock_shop_level"] = 1
+    var rejected := Employees.hire(GameState, high, Data.shop_levels, Data.employee_traits)
+    _check(not bool(rejected.get("ok", true)), "修为超过铺子上限不应能雇")
+    _check(String(rejected.get("reason", "")).contains("最多可招"), "修为超限应提示可招上限")
+
+    var clerk := Employees.hire(GameState, Data.get_employee("emp_clerk_01"), Data.shop_levels, Data.employee_traits)
+    _check(bool(clerk.get("ok", false)), "Lv.1 应能雇到伙计")
+    var hired: Dictionary = GameState.employees[0]
+    _check(int(hired.get("realm_index", -1)) == 3, "雇员应带修为索引")
+    _check((hired.get("traits", []) as Array).size() == 1, "雇员特性应解析为对象")
+    _check(Employees.sales_total(GameState) == 3, "伙计售卖 2 + 嘴甜 1 应为 3")
+    _check(abs(Employees.sales_budget_bonus(GameState) - 0.03) < 0.0001, "售卖预算加成应为 3%")
+    _check(Employees.queue_wait_bonus(GameState) == 1, "1 名伙计等待加成为 1")
+    _check(GameState.time_slots_for() == 5, "Lv.1 雇伙计后时辰上限应为 5")
+
+    GameState.new_game(91002)
+    GameState.shop_level = 2
+    GameState.money = 5000
+    Employees.hire(GameState, Data.get_employee("emp_guard_01"), Data.shop_levels)
+    var base_defense := EventsSystem.defense_score(GameState, Data.sects)
+    GameState.new_game(91002)
+    GameState.shop_level = 2
+    GameState.money = 5000
+    Employees.hire(GameState, Data.get_employee("emp_guard_01"), Data.shop_levels, Data.employee_traits)
+    _check(EventsSystem.defense_score(GameState, Data.sects) == base_defense + 3, "皮糙肉厚应让护卫防御 +3")
+
+    GameState.new_game(91003)
+    GameState.shop_level = 3
+    GameState.money = 20000
+    Crafting.build(GameState, "alchemy", Data.buildings)
+    var alchemist := Employees.hire(
+        GameState, Data.get_employee("emp_alchemist_01"), Data.shop_levels, Data.employee_traits)
+    _check(bool(alchemist.get("ok", false)), "Lv.3 应能雇炼丹师")
+    var employee: Dictionary = alchemist.get("employee", {})
+    Crafting.assign_employee(GameState, String(employee.get("id", "")), "alchemy", Data.buildings)
+    var recipe: Dictionary = {}
+    for item in Data.recipes:
+        if item is Dictionary and String(item.get("building", "")) == "alchemy":
+            recipe = item
+            break
+    _check(not recipe.is_empty(), "应存在炼丹配方")
+    var base := float(recipe.get("success", 0.0))
+    var chance := Crafting.success_chance(recipe, employee, "alchemy")
+    _check(chance > base + 0.07, "炼制 3 + 手稳应把成功率提高 7.5% 以上")
+    _check(abs(Crafting.extra_output_chance(employee) - 0.105) < 0.0001, "炼制 3 的额外产出概率应为 10.5%")
+
+    GameState.new_game(91004)
+    GameState.shop_level = 5
+    GameState.money = 50000
+    Employees.hire(GameState, Data.get_employee("emp_clerk_04"), Data.shop_levels, Data.employee_traits)
+    var plain := CustomerAI.build_queue(3, 4242, 5, Data.shop_levels)
+    var boosted := CustomerAI.build_queue(
+        3, 4242, 5, Data.shop_levels, 0, {}, Employees.sales_budget_bonus(GameState))
+    var plain_total := 0
+    var boosted_total := 0
+    for item in plain:
+        if item is Dictionary:
+            plain_total += int(item.get("budget", 0))
+    for item in boosted:
+        if item is Dictionary:
+            boosted_total += int(item.get("budget", 0))
+    _check(boosted_total > plain_total, "售卖加成应提高客群预算")
 
 
 func _test_time_queue() -> void:

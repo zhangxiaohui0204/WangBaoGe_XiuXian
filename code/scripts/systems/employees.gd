@@ -3,7 +3,7 @@ extends RefCounted
 ## 雇员：招聘 / 解雇 / 时辰 / 等待流失 / 伙计代接 / 工资。
 
 
-static func hire(state, template: Dictionary, shop_levels: Array) -> Dictionary:
+static func hire(state, template: Dictionary, shop_levels: Array, traits_data: Array = []) -> Dictionary:
     if template.is_empty() or String(template.get("id", "")) == "":
         return {"ok": false, "reason": "没有这名雇员"}
     var employees: Array = state.employees
@@ -16,6 +16,10 @@ static func hire(state, template: Dictionary, shop_levels: Array) -> Dictionary:
     var unlock := int(template.get("unlock_shop_level", 1))
     if int(state.shop_level) < unlock:
         return {"ok": false, "reason": "需铺子 Lv.%d 才能雇" % unlock}
+    var realm_index := clampi(int(template.get("realm_index", 0)), 0, 16)
+    var realm_cap := int(state.employee_realm_cap())
+    if realm_index > realm_cap:
+        return {"ok": false, "reason": "铺子等级不足，最多可招%s" % Rules.realm_name_at(realm_cap)}
     var cost: int = max(0, int(template.get("hire_cost", 0)))
     if int(state.money) < cost:
         return {"ok": false, "reason": "灵石不足，需 %d" % cost}
@@ -28,10 +32,12 @@ static func hire(state, template: Dictionary, shop_levels: Array) -> Dictionary:
         "id": String(template.get("id", "")),
         "name": String(template.get("name", "伙计")),
         "role": role,
-        "level": max(1, int(template.get("level", 1))),
-        "skill": max(1, int(template.get("skill", 1))),
+        "realm_index": realm_index,
+        "craft": clampi(int(template.get("craft", 0)), 0, 5),
+        "sales": clampi(int(template.get("sales", 0)), 0, 5),
         "wage": max(0, int(template.get("wage", 0))),
         "auto_serve_limit": max(0, int(template.get("auto_serve_limit", 1))),
+        "traits": resolve_traits(template.get("traits", []), traits_data),
         "servedToday": 0,
         "unpaidDays": 0,
     }
@@ -77,9 +83,103 @@ static func detach_employee(state, employee_id: String) -> void:
             building["employeeId"] = ""
 
 
-static func can_auto_serve(customer: Dictionary) -> bool:
+static func resolve_traits(ids, traits_data: Array) -> Array:
+    var result: Array = []
+    if not (ids is Array):
+        return result
+    for id in ids:
+        var wanted := String(id)
+        for trait_def in traits_data:
+            if not (trait_def is Dictionary):
+                continue
+            if String((trait_def as Dictionary).get("id", "")) != wanted:
+                continue
+            result.append({
+                "id": wanted,
+                "name": String((trait_def as Dictionary).get("name", wanted)),
+                "desc": String((trait_def as Dictionary).get("desc", "")),
+                "effect": String((trait_def as Dictionary).get("effect", "")),
+                "value": float((trait_def as Dictionary).get("value", 0.0)),
+            })
+            break
+    return result
+
+
+static func sanitize_traits(raw) -> Array:
+    var result: Array = []
+    if not (raw is Array):
+        return result
+    for item in raw:
+        if not (item is Dictionary):
+            continue
+        result.append({
+            "id": String((item as Dictionary).get("id", "")),
+            "name": String((item as Dictionary).get("name", (item as Dictionary).get("id", ""))),
+            "desc": String((item as Dictionary).get("desc", "")),
+            "effect": String((item as Dictionary).get("effect", "")),
+            "value": float((item as Dictionary).get("value", 0.0)),
+        })
+    return result
+
+
+static func trait_value(employee, effect: String) -> float:
+    var total := 0.0
+    if not (employee is Dictionary):
+        return total
+    var traits = (employee as Dictionary).get("traits", [])
+    if not (traits is Array):
+        return total
+    for trait_def in traits:
+        if trait_def is Dictionary and String((trait_def as Dictionary).get("effect", "")) == effect:
+            total += float((trait_def as Dictionary).get("value", 0.0))
+    return total
+
+
+static func guard_trait_defense(state) -> int:
+    var total := 0
+    for item in state.employees:
+        if item is Dictionary and String((item as Dictionary).get("role", "")) == "guard":
+            total += int(trait_value(item, "guard_defense"))
+    return total
+
+
+static func clerk_sales(employee) -> int:
+    if not (employee is Dictionary):
+        return 0
+    return max(0, int((employee as Dictionary).get("sales", 0))) + int(trait_value(employee, "sales"))
+
+
+static func sales_total(state) -> int:
+    var total := 0
+    for item in state.employees:
+        if item is Dictionary and String((item as Dictionary).get("role", "")) == "clerk":
+            total += clerk_sales(item)
+    return total
+
+
+static func max_sales(state) -> int:
+    var best := 0
+    for item in state.employees:
+        if item is Dictionary and String((item as Dictionary).get("role", "")) == "clerk":
+            best = max(best, clerk_sales(item))
+    return best
+
+
+static func sales_budget_bonus(state) -> float:
+    return min(0.15, float(sales_total(state)) * 0.01)
+
+
+static func queue_wait_bonus(state) -> int:
+    return int(state.clerk_count()) + int(floor(float(sales_total(state)) / 5.0))
+
+
+static func auto_budget_cap(state) -> int:
+    return int(Rules.RULES["autoServeBudgetCap"]) + sales_total(state) * 30
+
+
+static func can_auto_serve(state, customer: Dictionary) -> bool:
     var budget := int(customer.get("budget", 0))
-    return String(customer.get("realm_tier", "qi")) == "qi" and budget > 0 and budget <= int(Rules.RULES["autoServeBudgetCap"])
+    return String(customer.get("realm_tier", "qi")) == "qi" and budget > 0 and budget <= auto_budget_cap(state)
 
 
 static func _auto_serve_customer(state, customer: Dictionary, goods_list: Array) -> Dictionary:
@@ -92,10 +192,16 @@ static func _auto_serve_customer(state, customer: Dictionary, goods_list: Array)
         if int(item.get("servedToday", 0)) < int(item.get("auto_serve_limit", 1)):
             clerk = item
             break
-    if clerk.is_empty() or not can_auto_serve(customer):
+    if clerk.is_empty() or not can_auto_serve(state, customer):
         return {}
 
     var budget := int(customer.get("budget", 0))
+    var price_factor: float = min(
+        1.0,
+        float(Rules.RULES["autoServePriceFactor"])
+            + float(max(0, int(clerk.get("sales", 0)))) * 0.01
+            + trait_value(clerk, "auto_serve_price")
+    )
     var candidates: Array = []
     for goods in goods_list:
         if not (goods is Dictionary):
@@ -111,7 +217,7 @@ static func _auto_serve_customer(state, customer: Dictionary, goods_list: Array)
             continue
         var price: int = max(1, int(round(
             float(Economy.market_price(goods_id, int(state.day), int(state.seed_value)))
-            * float(Rules.RULES["autoServePriceFactor"])
+            * price_factor
         )))
         if price > budget:
             continue

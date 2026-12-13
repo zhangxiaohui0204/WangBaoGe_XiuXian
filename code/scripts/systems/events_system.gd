@@ -2,6 +2,8 @@ class_name EventsSystem
 extends RefCounted
 ## 日常骚扰事件：触发概率、修为威慑、防御值、处理选项与损失。
 
+const EmployeesSystem = preload("res://scripts/systems/employees.gd")
+
 
 static func chance_factor(state) -> float:
     var raw := 1.0 - float(state.realm_index) * float(Rules.RULES["eventRealmReduction"])
@@ -20,7 +22,7 @@ static func defense_score(state, sects: Array) -> int:
     var protect := 0
     if not Sect.support_locked(state):
         protect = int(round(float(sect_def.get("protect", 0.0)) * 100.0))
-    return int(state.realm_index) * 2 + int(floor(float(state.reputation) / 10.0)) + int(state.guard_count()) * int(Rules.RULES["eventGuardDefense"]) + protect
+    return int(state.realm_index) * 2 + int(floor(float(state.reputation) / 10.0)) + int(state.guard_count()) * int(Rules.RULES["eventGuardDefense"]) + EmployeesSystem.guard_trait_defense(state) + protect
 
 
 static func pay_cost(state, event: Dictionary) -> int:

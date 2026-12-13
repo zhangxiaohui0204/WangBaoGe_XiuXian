@@ -5,6 +5,7 @@ extends Node
 const StorySystem = preload("res://scripts/systems/story.gd")
 const MarketSystem = preload("res://scripts/systems/market.gd")
 const EndingsSystem = preload("res://scripts/systems/endings.gd")
+const EmployeesSystem = preload("res://scripts/systems/employees.gd")
 
 var day := 1
 var month := 1
@@ -187,6 +188,11 @@ func guard_count() -> int:
 func employee_slots() -> int:
     var info := level_info()
     return max(1, int(info.get("employee_slots", 1)))
+
+
+func employee_realm_cap() -> int:
+    var info := level_info()
+    return max(0, int(info.get("employee_realm_cap", 10)))
 
 
 func time_slots_for() -> int:
@@ -592,19 +598,24 @@ func _sanitize_employees(source) -> Array:
     for item in source:
         if not (item is Dictionary):
             continue
-        var employee := (item as Dictionary).duplicate(true)
-        if String(employee.get("id", "")) == "":
+        var raw: Dictionary = item
+        if String(raw.get("id", "")) == "":
             continue
-        employee["id"] = String(employee.get("id", ""))
-        employee["name"] = String(employee.get("name", "雇员"))
-        employee["role"] = String(employee.get("role", "clerk"))
-        employee["level"] = max(1, _to_int(employee.get("level", 1), 1))
-        employee["skill"] = max(1, _to_int(employee.get("skill", 1), 1))
-        employee["wage"] = max(0, _to_int(employee.get("wage", 0), 0))
-        employee["auto_serve_limit"] = max(0, _to_int(employee.get("auto_serve_limit", 1), 1))
-        employee["servedToday"] = max(0, _to_int(employee.get("servedToday", 0), 0))
-        employee["unpaidDays"] = max(0, _to_int(employee.get("unpaidDays", 0), 0))
-        result.append(employee)
+        var legacy_level: int = max(1, _to_int(raw.get("level", 1), 1))
+        var legacy_skill := clampi(_to_int(raw.get("skill", 0), 0), 0, 5)
+        result.append({
+            "id": String(raw.get("id", "")),
+            "name": String(raw.get("name", "雇员")),
+            "role": String(raw.get("role", "clerk")),
+            "realm_index": clampi(_to_int(raw.get("realm_index", (legacy_level - 1) * 2 + 2), 0), 0, 16),
+            "craft": clampi(_to_int(raw.get("craft", legacy_skill), 0), 0, 5),
+            "sales": clampi(_to_int(raw.get("sales", legacy_skill), 0), 0, 5),
+            "wage": max(0, _to_int(raw.get("wage", 0), 0)),
+            "auto_serve_limit": max(0, _to_int(raw.get("auto_serve_limit", 1), 1)),
+            "traits": EmployeesSystem.sanitize_traits(raw.get("traits", [])),
+            "servedToday": max(0, _to_int(raw.get("servedToday", 0), 0)),
+            "unpaidDays": max(0, _to_int(raw.get("unpaidDays", 0), 0)),
+        })
     return result
 
 

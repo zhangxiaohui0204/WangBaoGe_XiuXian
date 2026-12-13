@@ -155,9 +155,28 @@ func _role_label(role: String) -> String:
             return role
 
 
+func _trait_names(raw) -> String:
+    var names: Array = []
+    for item in (raw if raw is Array else []):
+        if item is Dictionary:
+            var name := String((item as Dictionary).get("name", (item as Dictionary).get("id", "")))
+            if not name.is_empty():
+                names.append(name)
+            continue
+        var wanted := String(item)
+        for trait_def in Data.employee_traits:
+            if trait_def is Dictionary and String((trait_def as Dictionary).get("id", "")) == wanted:
+                var found := String((trait_def as Dictionary).get("name", wanted))
+                if not names.has(found):
+                    names.append(found)
+                break
+    return "、".join(names)
+
+
 func _build_employees() -> void:
-    _body.add_child(UITheme.label("当前雇员 · 槽位 %d / %d" % [
+    _body.add_child(UITheme.label("当前雇员 · 槽位 %d / %d · 可招修为 ≤ %s" % [
         GameState.employees.size(), GameState.employee_slots(),
+        Rules.realm_name_at(GameState.employee_realm_cap()),
     ], 16, UITheme.C_GOLD))
     if GameState.employees.is_empty():
         _body.add_child(UITheme.label("还没有雇员。", 14, UITheme.C_MUTED))
@@ -171,12 +190,16 @@ func _build_employees() -> void:
             row.add_child(UITheme.art_box(
                 GameArt.portrait_texture(GameArt.cast_for_role(role), "happy"), Vector2(34, 46),
             ))
-            var info := UITheme.label("%s · %s Lv.%d · 日薪 %d · 欠薪 %d 天" % [
+            var traits := _trait_names(employee.get("traits", []))
+            var info := UITheme.label("%s · %s · %s · 炼制 %d · 售卖 %d · 日薪 %d · 欠薪 %d 天%s" % [
                 String(employee.get("name", "雇员")),
                 _role_label(role),
-                int(employee.get("level", 1)),
+                Rules.realm_name_at(int(employee.get("realm_index", 0))),
+                int(employee.get("craft", 0)),
+                int(employee.get("sales", 0)),
                 int(employee.get("wage", 0)),
                 int(employee.get("unpaidDays", 0)),
+                (" · " + traits) if not traits.is_empty() else "",
             ], 14, UITheme.C_TEXT)
             info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
             row.add_child(info)
@@ -203,7 +226,7 @@ func _build_employees() -> void:
         if int(template.get("unlock_shop_level", 1)) > int(GameState.shop_level):
             continue
         candidates.append(template)
-    candidates.sort_custom(func(a, b): return int(a.get("level", 1)) < int(b.get("level", 1)))
+    candidates.sort_custom(func(a, b): return int(a.get("realm_index", 0)) < int(b.get("realm_index", 0)))
 
     if candidates.is_empty():
         _body.add_child(UITheme.label("当前等级没有新的雇员可招。", 14, UITheme.C_MUTED))
@@ -215,18 +238,26 @@ func _build_employees() -> void:
         row.add_child(UITheme.art_box(
             GameArt.portrait_texture(GameArt.cast_for_role(role), "thinking"), Vector2(34, 46),
         ))
-        var info := UITheme.label("%s · %s Lv.%d · 日薪 %d · 招聘 %d" % [
+        var traits := _trait_names(template.get("traits", []))
+        var info := UITheme.label("%s · %s · %s · 炼制 %d · 售卖 %d · 日薪 %d · 招聘 %d%s" % [
             String(template.get("name", "雇员")),
             _role_label(role),
-            int(template.get("level", 1)),
+            Rules.realm_name_at(int(template.get("realm_index", 0))),
+            int(template.get("craft", 0)),
+            int(template.get("sales", 0)),
             int(template.get("wage", 0)),
             int(template.get("hire_cost", 0)),
+            (" · " + traits) if not traits.is_empty() else "",
         ], 14, UITheme.C_TEXT)
         info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         row.add_child(info)
         var hire := UITheme.button("招聘", UITheme.C_JADE)
         hire.custom_minimum_size = Vector2(64, 30)
-        hire.disabled = GameState.employees.size() >= GameState.employee_slots() or GameState.money < int(template.get("hire_cost", 0))
+        var realm_ok := int(template.get("realm_index", 0)) <= GameState.employee_realm_cap()
+        hire.disabled = GameState.employees.size() >= GameState.employee_slots() \
+            or GameState.money < int(template.get("hire_cost", 0)) \
+            or not realm_ok
+        hire.tooltip_text = "" if realm_ok else "当前铺子最多可招%s" % Rules.realm_name_at(GameState.employee_realm_cap())
         hire.pressed.connect(func(): hire_requested.emit(String(template.get("id", ""))))
         row.add_child(hire)
         _body.add_child(row)
@@ -288,8 +319,8 @@ func _build_building(building_id: String) -> void:
 
     var assigned := Crafting.craft_employee(GameState, building_id)
     if not assigned.is_empty():
-        _body.add_child(UITheme.label("派驻：%s（技能 %d）" % [
-            String(assigned.get("name", "")), int(assigned.get("skill", 0)),
+        _body.add_child(UITheme.label("派驻：%s（炼制 %d）" % [
+            String(assigned.get("name", "")), int(assigned.get("craft", 0)),
         ], 13, UITheme.C_JADE))
         var unassign := UITheme.button("撤下", UITheme.C_PANEL_2)
         unassign.custom_minimum_size = Vector2(80, 28)
@@ -330,7 +361,7 @@ func _build_building(building_id: String) -> void:
         var info := UITheme.label("%s%s ×%d · %s · 成功 %d%% · %d 天 · 工钱 %d" % [
             prefix, String(recipe.get("name", recipe.get("id", ""))), int(recipe.get("output_count", 1)),
             "、".join(parts),
-            int(round(float(recipe.get("success", 0.0)) * 100.0)),
+            int(round(Crafting.success_chance(recipe, assigned, building_id) * 100.0)),
             int(recipe.get("days", 1)), int(recipe.get("wage", 0)),
         ], 13, UITheme.C_MUTED if locked else UITheme.C_TEXT)
         info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
