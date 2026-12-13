@@ -17,10 +17,10 @@
 
 import { defaultStory, sanitizeStory, syncStory } from "./story.mjs";
 import { defaultEnding, sanitizeEnding, defaultLegacy, sanitizeLegacy } from "./endings.mjs";
-import { defaultAchievements, sanitizeAchievements, syncAchievements } from "./achievements.mjs";
+import { defaultAchievements, sanitizeAchievements, syncAchievements, grantAchievementMilestones } from "./achievements.mjs";
 import { emptyMarket, sanitizeMarket, recordMarketDay } from "./market.mjs";
 
-export const SAVE_VERSION = 16;
+export const SAVE_VERSION = 17;
 
 export const RULES = Object.freeze({
   startMoney: 500,
@@ -2053,7 +2053,7 @@ export function exposureCheck(state, goods) {
   return { exposed: false, left: count };
 }
 
-export function endDay(state, goodsList, shopLevels, recipes = [], buildings = [], sects = [], storyData = [], marketData = [], endingData = [], employeeLevels = [], achievementData = []) {
+export function endDay(state, goodsList, shopLevels, recipes = [], buildings = [], sects = [], storyData = [], marketData = [], endingData = [], employeeLevels = [], achievementData = [], achievementMilestoneData = []) {
   addCultivation(state, RULES.meditateGain);
 
   // 收店前处理等候队列：伙计代接低阶客，剩下的直接离开（不扣声望）
@@ -2088,6 +2088,7 @@ export function endDay(state, goodsList, shopLevels, recipes = [], buildings = [
     quit: [],
     employeePromotions: [],
     achievements: [],
+    achievementMilestones: [],
     tax: 0,
     taxPaid: 0,
     taxDebt: 0,
@@ -2169,6 +2170,7 @@ export function endDay(state, goodsList, shopLevels, recipes = [], buildings = [
   }
 
   report.achievements = syncAchievements(state, achievementData);
+  report.achievementMilestones = grantAchievementMilestones(state, achievementMilestoneData);
   report.story = syncStory(state, storyData, endingData).advanced;
   return report;
 }

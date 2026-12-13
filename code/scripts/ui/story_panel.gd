@@ -95,10 +95,17 @@ func _populate(status: Dictionary) -> void:
         for objective in status.get("objectives", []):
             _body.add_child(_objective_row(objective))
         var reward = status.get("reward", null)
-        if reward is Dictionary and not String((reward as Dictionary).get("text", "")).is_empty():
-            var reward_label := UITheme.label("奖励：" + String((reward as Dictionary).get("text", "")), 13, UITheme.C_GOLD)
-            reward_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-            _body.add_child(reward_label)
+        if reward is Dictionary:
+            var parts: Array = []
+            var reward_text := String((reward as Dictionary).get("text", ""))
+            if not reward_text.is_empty():
+                parts.append(reward_text)
+            if int((reward as Dictionary).get("money", 0)) > 0:
+                parts.append("灵石 +%d" % int((reward as Dictionary).get("money", 0)))
+            if not parts.is_empty():
+                var reward_label := UITheme.label("奖励：" + " · ".join(parts), 13, UITheme.C_GOLD)
+                reward_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+                _body.add_child(reward_label)
 
     _populate_market(int(status.get("step", 0)))
 

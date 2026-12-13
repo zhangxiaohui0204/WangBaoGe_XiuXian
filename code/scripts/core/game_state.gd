@@ -391,6 +391,7 @@ func end_day() -> Dictionary:
         "wageShortfall": 0,
         "employeePromotions": [],
         "achievements": [],
+        "achievementMilestones": [],
         "quit": [],
         "restock": 0,
     }
@@ -474,6 +475,7 @@ func end_day() -> Dictionary:
         report["restock"] = Economy.restock(self, Data.goods.values(), Data.shop_levels)
 
     report["achievements"] = AchievementsSystem.sync(self, Data.achievements)
+    report["achievementMilestones"] = AchievementsSystem.grant_milestones(self, Data.achievement_milestones)
     report["story"] = StorySystem.sync(self, Data.story, Data.endings).get("advanced", [])
     EventBus.day_ended.emit(report)
     return report

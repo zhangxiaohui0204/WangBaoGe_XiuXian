@@ -23,6 +23,7 @@ const TABLE_PATHS := {
     "rivals": "res://data/rivals.json",
     "endings": "res://data/endings.json",
     "achievements": "res://data/achievements.json",
+    "achievement_milestones": "res://data/achievement_milestones.json",
 }
 
 var goods: Dictionary = {}
@@ -45,6 +46,7 @@ var story: Array = []
 var rivals: Array = []
 var endings: Array = []
 var achievements: Array = []
+var achievement_milestones: Array = []
 var loaded := false
 
 
@@ -77,6 +79,7 @@ func reload() -> void:
     rivals = _read_array(TABLE_PATHS["rivals"])
     endings = _read_array(TABLE_PATHS["endings"])
     achievements = _read_array(TABLE_PATHS["achievements"])
+    achievement_milestones = _read_array(TABLE_PATHS["achievement_milestones"])
     loaded = true
 
 

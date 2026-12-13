@@ -205,7 +205,11 @@ static func sync(state, story_data, endings = []) -> Dictionary:
         story["completed"] = completed
 
         var reward = (step as Dictionary).get("reward", {})
+        var money := 0
         if reward is Dictionary:
+            money = max(0, int((reward as Dictionary).get("money", 0)))
+            if money > 0:
+                state.money += money
             for flag in _unique_strings((reward as Dictionary).get("flags", [])):
                 var flags: Array = story.get("flags", [])
                 if not flags.has(flag):
@@ -218,6 +222,7 @@ static func sync(state, story_data, endings = []) -> Dictionary:
             "chapter_title": String((step as Dictionary).get("chapter_title", "")),
             "title": String((step as Dictionary).get("title", "")),
             "reward": reward,
+            "money": money,
         })
         story["step"] = int(story.get("step", 0)) + 1
 
