@@ -16,13 +16,15 @@
  */
 
 import { defaultStory, sanitizeStory, syncStory } from "./story.mjs";
+import { defaultEnding, sanitizeEnding, defaultLegacy, sanitizeLegacy } from "./endings.mjs";
 import { emptyMarket, sanitizeMarket, recordMarketDay } from "./market.mjs";
 
-export const SAVE_VERSION = 12;
+export const SAVE_VERSION = 13;
 
 export const RULES = Object.freeze({
   startMoney: 500,
   startReputation: 10,
+  legacyReputationBonus: 5,
   startShopLevel: 1,
   meditateGain: 12,
   insightRate: 0.4,
@@ -195,7 +197,7 @@ export function capFor(state, shopLevels) {
   return Math.max(1, Number(levelInfo(state, shopLevels).stock_cap ?? 3));
 }
 
-export function newGame(goodsList, shopLevels, seedValue = Date.now(), factionId = "", factionChosen = false) {
+export function newGame(goodsList, shopLevels, seedValue = Date.now(), factionId = "", factionChosen = false, legacy = null) {
   const level = RULES.startShopLevel;
   const first = Array.isArray(shopLevels) ? shopLevels[0] : null;
   const cap = Math.max(1, Number(first?.stock_cap ?? 3));
@@ -203,6 +205,8 @@ export function newGame(goodsList, shopLevels, seedValue = Date.now(), factionId
     id: String(factionId ?? ""),
     chosen: Boolean(factionChosen || factionId),
   };
+  const carried = sanitizeLegacy(legacy);
+  const legacyBonus = carried.runs > 0 ? RULES.legacyReputationBonus : 0;
 
   const inventory = {};
   for (const goods of goodsList) {
@@ -214,7 +218,7 @@ export function newGame(goodsList, shopLevels, seedValue = Date.now(), factionId
     month: 1,
     shopLevel: level,
     money: RULES.startMoney,
-    reputation: RULES.startReputation,
+    reputation: RULES.startReputation + legacyBonus,
     cultivation: 0,
     realmIndex: 0,
     inventory,
@@ -259,6 +263,8 @@ export function newGame(goodsList, shopLevels, seedValue = Date.now(), factionId
     lastSales: {},
     story: defaultStory(),
     market: emptyMarket(),
+    ending: defaultEnding(),
+    legacy: carried,
   };
 }
 
@@ -1827,7 +1833,7 @@ export function exposureCheck(state, goods) {
   return { exposed: false, left: count };
 }
 
-export function endDay(state, goodsList, shopLevels, recipes = [], buildings = [], sects = [], storyData = [], marketData = []) {
+export function endDay(state, goodsList, shopLevels, recipes = [], buildings = [], sects = [], storyData = [], marketData = [], endingData = []) {
   addCultivation(state, RULES.meditateGain);
 
   // 收店前处理等候队列：伙计代接低阶客，剩下的直接离开（不扣声望）
@@ -1935,7 +1941,7 @@ export function endDay(state, goodsList, shopLevels, recipes = [], buildings = [
     report.restock = restock(state, goodsList, shopLevels);
   }
 
-  report.story = syncStory(state, storyData).advanced;
+  report.story = syncStory(state, storyData, endingData).advanced;
   return report;
 }
 
@@ -2225,6 +2231,8 @@ export function deserialize(payload, goodsList, shopLevels) {
     lastSales,
     story: sanitizeStory(raw.story),
     market: sanitizeMarket(raw.market),
+    ending: sanitizeEnding(raw.ending),
+    legacy: sanitizeLegacy(raw.legacy),
   };
 }
 

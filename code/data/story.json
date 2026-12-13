@@ -191,5 +191,102 @@
             "flags": ["chapter3_done"],
             "title": "落霞之主"
         }
+    },
+    {
+        "id": "story_13_jiangying",
+        "chapter": 4,
+        "chapter_title": "第四章 · 元婴",
+        "title": "元婴之资",
+        "desc": "万通开始按你的价收货，说明他们真的把你当对手了。先把修为和炉子都养厚，才接得住下一场仗。",
+        "objectives": [
+            { "id": "cultivation", "type": "cultivation", "value": 250000, "label": "修为达到 250,000" },
+            { "id": "building", "type": "building_level", "building": "any", "value": 4, "label": "任一生产建筑 Lv.4" }
+        ],
+        "reward": {
+            "text": "丹炉昼夜不熄，铺子后院的灵气终于厚得能凝出元婴的雏形。",
+            "flags": ["nascent_prep"],
+            "title": "元婴之资"
+        }
+    },
+    {
+        "id": "story_14_ledger",
+        "chapter": 4,
+        "chapter_title": "第四章 · 元婴",
+        "title": "万通的账本",
+        "desc": "商会把最难的单子推给你，想看你先得罪哪个宗门。接稳它们，账本自然会记到你名下。",
+        "objectives": [
+            { "id": "commission", "type": "commission_reward", "value": 4500, "label": "委托累计收益 4,500" },
+            { "id": "favor", "type": "sect_favor", "value": 20, "label": "宗门好感达到 20" }
+        ],
+        "reward": {
+            "text": "宗门把下一季的供货契书直接送到了你手上，万通的人扑了个空。",
+            "flags": ["wantong_ledger"],
+            "title": "账本上的名字"
+        }
+    },
+    {
+        "id": "story_15_jiuzhou",
+        "chapter": 4,
+        "chapter_title": "第四章 · 元婴",
+        "title": "九洲货路",
+        "desc": "落霞、云海、赤砂三地的货把头都认了你的章。把这条路走满，万通就再堵不住你的货。",
+        "objectives": [
+            { "id": "yunhai", "type": "region_visited", "region": "region_yunhai", "value": 1, "label": "在云海渡开过店" },
+            { "id": "chisha", "type": "region_visited", "region": "region_chisha", "value": 1, "label": "在赤砂城开过店" },
+            { "id": "days", "type": "total_days", "value": 100, "label": "经营满 100 天" }
+        ],
+        "reward": {
+            "text": "三地货路贯通，万通商会第一次在账面上输给了你。",
+            "flags": ["jiuzhou_route"],
+            "title": "九洲货路"
+        }
+    },
+    {
+        "id": "story_16_nascent",
+        "chapter": 5,
+        "chapter_title": "第五章 · 终局",
+        "title": "元婴",
+        "desc": "金丹已成旧事。凝出元婴，你才有资格和万通的会首面对面谈条件。",
+        "objectives": [
+            { "id": "realm", "type": "realm_index", "value": 15, "label": "境界达到元婴初期" },
+            { "id": "cultivation", "type": "cultivation", "value": 300000, "label": "修为达到 300,000" }
+        ],
+        "reward": {
+            "text": "元婴出窍的那一刻，整条坊市的灵气都往万宝阁偏了偏。",
+            "flags": ["nascent"],
+            "title": "元婴"
+        }
+    },
+    {
+        "id": "story_17_market_leader",
+        "chapter": 5,
+        "chapter_title": "第五章 · 终局",
+        "title": "万宝阁主",
+        "desc": "把份额推到八成，万通商会就得按你的规矩进货、定价、分红。",
+        "objectives": [
+            { "id": "share", "type": "market_share", "value": 80, "label": "坊市份额 ≥ 80%" },
+            { "id": "revenue", "type": "total_revenue", "value": 2000000, "label": "累计营业额 2,000,000" }
+        ],
+        "reward": {
+            "text": "万通商会会首亲自登门，把对街茶楼的钥匙放在了柜台上。",
+            "flags": ["market_leader"],
+            "title": "万宝阁主"
+        }
+    },
+    {
+        "id": "story_18_choose",
+        "chapter": 5,
+        "chapter_title": "第五章 · 终局",
+        "title": "择道",
+        "desc": "铺子、商路、修为都已经到了尽头。接下来走哪条路，由你自己定。",
+        "objectives": [
+            { "id": "ending", "type": "ending_ready", "value": 1, "label": "任一结局条件达成" },
+            { "id": "days", "type": "total_days", "value": 150, "label": "经营满 150 天" }
+        ],
+        "reward": {
+            "text": "主线完成。打开结局页，选择你的终局。",
+            "flags": ["chapter5_done"],
+            "title": "择道"
+        }
     }
 ]

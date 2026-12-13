@@ -44,7 +44,7 @@ function num(value) {
   return Number.isFinite(n) ? n : 0;
 }
 
-export function objectiveValue(state, objective) {
+export function objectiveValue(state, objective, endingsData = []) {
   const story = ensureStory(state);
   switch (String(objective?.type ?? "")) {
     case "money":
@@ -87,6 +87,19 @@ export function objectiveValue(state, objective) {
     }
     case "market_share":
       return num(state.market?.share);
+    case "cultivation":
+      return Math.max(0, Math.floor(num(state.cultivation)));
+    case "ending_ready": {
+      const endings = Array.isArray(endingsData) ? endingsData : [];
+      const ready = endings.some((ending) => {
+        const requirements = asArray(ending?.requirements);
+        return requirements.length > 0 && requirements.every((requirement) => {
+          const target = Math.max(0, Math.floor(num(requirement?.value)));
+          return Math.max(0, Math.floor(objectiveValue(state, requirement, []))) >= target;
+        });
+      });
+      return ready ? 1 : 0;
+    }
     case "flag":
       return story.flags.includes(String(objective?.flag ?? "")) ? 1 : 0;
     default:
@@ -94,9 +107,9 @@ export function objectiveValue(state, objective) {
   }
 }
 
-export function objectiveProgress(state, objective) {
+export function objectiveProgress(state, objective, endingsData = []) {
   const target = Math.max(0, Math.floor(num(objective?.value)));
-  const current = Math.max(0, Math.floor(objectiveValue(state, objective)));
+  const current = Math.max(0, Math.floor(objectiveValue(state, objective, endingsData)));
   return {
     id: String(objective?.id ?? ""),
     type: String(objective?.type ?? ""),
@@ -118,11 +131,11 @@ export function storyStep(state, storyData) {
   return story.step >= 0 && story.step < steps.length ? steps[story.step] : null;
 }
 
-export function storyStatus(state, storyData) {
+export function storyStatus(state, storyData, endingsData = []) {
   const story = ensureStory(state);
   const steps = storySteps(storyData);
   const current = storyStep(state, steps);
-  const objectives = current ? asArray(current.objectives).map((item) => objectiveProgress(state, item)) : [];
+  const objectives = current ? asArray(current.objectives).map((item) => objectiveProgress(state, item, endingsData)) : [];
   const doneCount = objectives.filter((item) => item.done).length;
   return {
     step: story.step,
@@ -141,7 +154,7 @@ export function storyStatus(state, storyData) {
   };
 }
 
-export function syncStory(state, storyData) {
+export function syncStory(state, storyData, endingsData = []) {
   const story = ensureStory(state);
   const steps = storySteps(storyData);
   const advanced = [];
@@ -151,7 +164,7 @@ export function syncStory(state, storyData) {
     guard += 1;
     const step = steps[story.step];
     const objectives = asArray(step?.objectives);
-    const done = objectives.length > 0 && objectives.every((item) => objectiveProgress(state, item).done);
+    const done = objectives.length > 0 && objectives.every((item) => objectiveProgress(state, item, endingsData).done);
     if (!done) break;
 
     const id = String(step.id ?? `story_${story.step + 1}`);
@@ -169,7 +182,7 @@ export function syncStory(state, storyData) {
     story.step += 1;
   }
 
-  return { advanced, status: storyStatus(state, steps) };
+  return { advanced, status: storyStatus(state, steps, endingsData) };
 }
 
 export function storyProgressText(state, storyData) {

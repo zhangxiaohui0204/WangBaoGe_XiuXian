@@ -1,0 +1,46 @@
+[
+    {
+        "id": "ending_ascend",
+        "name": "飞升",
+        "title": "羽化登仙",
+        "desc": "你把铺子交给后辈，闭门三十年。某个清晨，万宝阁上空雷云散尽，只剩一道白光。",
+        "requirements": [
+            { "id": "realm", "type": "realm_index", "value": 15, "label": "境界达到元婴初期" },
+            { "id": "cultivation", "type": "cultivation", "value": 300000, "label": "修为达到 300,000" }
+        ],
+        "reward": {
+            "title": "飞升者",
+            "text": "你不再需要柜台，九洲仍记得万宝阁的招牌。"
+        }
+    },
+    {
+        "id": "ending_merchant",
+        "name": "万宝阁主",
+        "title": "九洲第一阁",
+        "desc": "万通商会摘了匾，你的账房先生坐进了对街茶楼。坊市里再没有人敢压你的价。",
+        "requirements": [
+            { "id": "share", "type": "market_share", "value": 80, "label": "坊市份额 ≥ 80%" },
+            { "id": "revenue", "type": "total_revenue", "value": 2000000, "label": "累计营业额 2,000,000" }
+        ],
+        "reward": {
+            "title": "万宝阁主",
+            "text": "你定下的价，就是落霞坊市的价。"
+        }
+    },
+    {
+        "id": "ending_jiuzhou",
+        "name": "新九洲",
+        "title": "九洲通途",
+        "desc": "云海渡、赤砂城、落霞坊市连成一条商路。你不再守一间铺子，而是守一条路。",
+        "requirements": [
+            { "id": "yunhai", "type": "region_visited", "region": "region_yunhai", "value": 1, "label": "在云海渡开过店" },
+            { "id": "chisha", "type": "region_visited", "region": "region_chisha", "value": 1, "label": "在赤砂城开过店" },
+            { "id": "favor", "type": "sect_favor", "value": 25, "label": "宗门好感达到 25" },
+            { "id": "days", "type": "total_days", "value": 140, "label": "经营满 140 天" }
+        ],
+        "reward": {
+            "title": "开路人",
+            "text": "后辈沿着你走通的商路，把万宝阁开到了更远的地方。"
+        }
+    }
+]

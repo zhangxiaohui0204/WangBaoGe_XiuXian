@@ -2,8 +2,8 @@
     {
         "id": "wantong",
         "name": "万通商会",
-        "daily_base": 7600,
-        "daily_growth": 12,
+        "daily_base": 5000,
+        "daily_growth": 4,
         "region_modifier": {
             "region_luoxia": 1.0,
             "region_yunhai": 1.3,

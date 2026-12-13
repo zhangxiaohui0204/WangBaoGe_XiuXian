@@ -85,7 +85,7 @@ func _populate(status: Dictionary) -> void:
     if finished:
         _body.add_child(UITheme.label("当前主线已全部完成", 16, UITheme.C_TEXT))
         _body.add_child(UITheme.label(
-            "第四~五章与三结局将在 M8-C 接入。", 13, UITheme.C_MUTED))
+            "第四~五章已走完，可在顶栏「结局」选择终道。", 13, UITheme.C_MUTED))
     else:
         _body.add_child(UITheme.label(String(status.get("title", "")), 17, UITheme.C_TEXT))
         var desc := UITheme.label(String(status.get("desc", "")), 13, UITheme.C_MUTED)

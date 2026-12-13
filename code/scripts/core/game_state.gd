@@ -4,6 +4,7 @@ extends Node
 
 const StorySystem = preload("res://scripts/systems/story.gd")
 const MarketSystem = preload("res://scripts/systems/market.gd")
+const EndingsSystem = preload("res://scripts/systems/endings.gd")
 
 var day := 1
 var month := 1
@@ -36,6 +37,8 @@ var stolen_heat := 0
 var last_sales: Dictionary = {}
 var story: Dictionary = {}
 var market: Dictionary = {}
+var ending: Dictionary = {}
+var legacy: Dictionary = {}
 
 
 func _ready() -> void:
@@ -115,13 +118,18 @@ func _apply_defaults(new_seed: int) -> void:
     last_sales = {}
     story = StorySystem.default_story()
     market = MarketSystem.empty_market()
+    ending = EndingsSystem.default_ending()
+    legacy = EndingsSystem.default_legacy()
     time_left = time_slots_for()
 
 
-func new_game(new_seed: int = 0, faction_id: String = "", faction_chosen: bool = false) -> void:
+func new_game(new_seed: int = 0, faction_id: String = "", faction_chosen: bool = false, carried_legacy: Dictionary = {}) -> void:
     if new_seed == 0:
         new_seed = int(Time.get_unix_time_from_system())
     _apply_defaults(new_seed)
+    legacy = EndingsSystem.sanitize_legacy(carried_legacy)
+    if int(legacy.get("runs", 0)) > 0:
+        reputation += int(Rules.RULES["legacyReputationBonus"])
     var chosen := faction_chosen or not faction_id.is_empty()
     faction = {"id": String(faction_id), "chosen": chosen}
     var cap := cap_for()
@@ -448,7 +456,7 @@ func end_day() -> Dictionary:
     if auto_restock:
         report["restock"] = Economy.restock(self, Data.goods.values(), Data.shop_levels)
 
-    report["story"] = StorySystem.sync(self, Data.story).get("advanced", [])
+    report["story"] = StorySystem.sync(self, Data.story, Data.endings).get("advanced", [])
     EventBus.day_ended.emit(report)
     return report
 
@@ -487,6 +495,8 @@ func to_dict() -> Dictionary:
         "last_sales": last_sales.duplicate(true),
         "story": story.duplicate(true),
         "market": market.duplicate(true),
+        "ending": ending.duplicate(true),
+        "legacy": legacy.duplicate(true),
     }
 
 
@@ -544,6 +554,8 @@ func from_payload(payload: Dictionary) -> bool:
     last_sales = _sanitize_int_map(raw_dict.get("last_sales", {}))
     story = StorySystem.sanitize_story(raw_dict.get("story", {}))
     market = MarketSystem.sanitize_market(raw_dict.get("market", {}))
+    ending = EndingsSystem.sanitize_ending(raw_dict.get("ending", {}))
+    legacy = EndingsSystem.sanitize_legacy(raw_dict.get("legacy", {}))
 
     var slots := time_slots_for()
     time_left = clampi(_to_int(raw_dict.get("time_left", slots), slots), 0, slots)

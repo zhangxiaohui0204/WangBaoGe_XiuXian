@@ -4,11 +4,13 @@ extends PanelContainer
 
 const StorySystem = preload("res://scripts/systems/story.gd")
 const MarketSystem = preload("res://scripts/systems/market.gd")
+const EndingsSystem = preload("res://scripts/systems/endings.gd")
 
 signal rules_pressed
 signal upgrade_pressed
 signal breakthrough_pressed
 signal story_pressed
+signal ending_pressed
 
 var lbl_day: Label
 var lbl_time: Label
@@ -22,6 +24,7 @@ var btn_upgrade: Button
 var btn_breakthrough: Button
 var btn_story: Button
 var btn_share: Button
+var btn_ending: Button
 
 
 func _init() -> void:
@@ -51,6 +54,11 @@ func _init() -> void:
     btn_share.visible = false
     btn_share.pressed.connect(func(): story_pressed.emit())
     row.add_child(btn_share)
+    btn_ending = UITheme.button("结局", UITheme.C_PANEL_2)
+    btn_ending.add_theme_font_size_override("font_size", 13)
+    btn_ending.visible = false
+    btn_ending.pressed.connect(func(): ending_pressed.emit())
+    row.add_child(btn_ending)
     var spacer := Control.new()
     spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     row.add_child(spacer)
@@ -93,12 +101,13 @@ func refresh(shop_state_text: String) -> void:
     lbl_reputation.text = "声望 %d" % GameState.reputation
     _refresh_story()
     _refresh_share()
+    _refresh_ending()
     _refresh_breakthrough()
     _refresh_upgrade()
 
 
 func _refresh_story() -> void:
-    var info := StorySystem.status(GameState, Data.story)
+    var info := StorySystem.status(GameState, Data.story, Data.endings)
     if bool(info.get("finished", false)):
         btn_story.text = "主线已通"
     else:
@@ -110,7 +119,7 @@ func _refresh_story() -> void:
 
 
 func _refresh_share() -> void:
-    var story_info := StorySystem.status(GameState, Data.story)
+    var story_info := StorySystem.status(GameState, Data.story, Data.endings)
     var market := MarketSystem.summary(GameState, Data.rivals)
     var days := int(market.get("days", 0))
     var step := int(story_info.get("step", 0))
@@ -121,6 +130,23 @@ func _refresh_share() -> void:
         btn_share.text = "%s · 记账中" % String(market.get("name", "万通商会"))
     btn_share.tooltip_text = "近 %d 日：万宝阁 %d / %s %d" % [
         days, int(market.get("player7", 0)), String(market.get("name", "万通商会")), int(market.get("rival7", 0)),
+    ]
+
+
+func _refresh_ending() -> void:
+    var story_info := StorySystem.status(GameState, Data.story, Data.endings)
+    var ending := EndingsSystem.status(GameState, Data.endings)
+    var unlocked := int(ending.get("unlockedCount", 0))
+    var chosen := String(ending.get("chosen", ""))
+    btn_ending.visible = bool(story_info.get("finished", false)) or not chosen.is_empty() or unlocked > 0
+    if not chosen.is_empty():
+        var picked = ending.get("chosenEnding", {})
+        var picked_name := String((picked as Dictionary).get("name", "已择道")) if picked is Dictionary else "已择道"
+        btn_ending.text = "已择道 · %s" % picked_name
+    else:
+        btn_ending.text = "结局 %d/%d" % [unlocked, (ending.get("endings", []) as Array).size()]
+    btn_ending.tooltip_text = "已见结局 %d · 二周目 %d 次" % [
+        int(ending.get("seenCount", 0)), int((ending.get("legacy", {}) as Dictionary).get("runs", 0)),
     ]
 
 

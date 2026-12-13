@@ -12,6 +12,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as Game from "../web/game.mjs";
+import * as Endings from "../web/endings.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DATA_ROOT = path.resolve(HERE, "..", "data");
@@ -36,13 +37,40 @@ const commissions = read("commissions.json");
 const regions = read("regions.json");
 const story = read("story.json");
 const rivals = read("rivals.json");
+const endingData = read("endings.json");
 
 const state = Game.newGame(goods, shopLevels, seed, factionId, Boolean(factionId));
+const totalDays = Math.max(1, Math.floor(Number(process.env.DAYS ?? 100)));
 const metrics = { deals: 0, autoServed: 0, left: 0, travel: 0, craftedOk: 0, craftedFail: 0 };
 const goodsStats = new Map();
 let traveledYunhai = false;
 let traveledChisha = false;
 const days = [];
+const storyTimeline = [];
+const marketMarks = {};
+const curveMarks = {
+  realm15: 0, realm16: 0, cultivation250k: 0, cultivation350k: 0,
+  revenue2m: 0, commission6000: 0, days120: 0, days140: 0, days150: 0,
+};
+
+function trackDay(processedDay) {
+  const step = state.story.step;
+  if (storyTimeline.length === 0 || storyTimeline[storyTimeline.length - 1].step !== step) {
+    storyTimeline.push({ day: processedDay, step });
+  }
+  for (const mark of [40, 60, 80]) {
+    if (state.market.share >= mark && !marketMarks[mark]) marketMarks[mark] = processedDay;
+  }
+  if (state.realmIndex >= 15 && !curveMarks.realm15) curveMarks.realm15 = processedDay;
+  if (state.realmIndex >= 16 && !curveMarks.realm16) curveMarks.realm16 = processedDay;
+  if (state.cultivation >= 250000 && !curveMarks.cultivation250k) curveMarks.cultivation250k = processedDay;
+  if (state.cultivation >= 350000 && !curveMarks.cultivation350k) curveMarks.cultivation350k = processedDay;
+  if (state.totals.revenue >= 2000000 && !curveMarks.revenue2m) curveMarks.revenue2m = processedDay;
+  if (state.totals.commissionReward >= 6000 && !curveMarks.commission6000) curveMarks.commission6000 = processedDay;
+  if (state.day >= 121 && !curveMarks.days120) curveMarks.days120 = processedDay;
+  if (state.day >= 141 && !curveMarks.days140) curveMarks.days140 = processedDay;
+  if (state.day >= 151 && !curveMarks.days150) curveMarks.days150 = processedDay;
+}
 
 function recordSale(goodsId, price) {
   const current = goodsStats.get(goodsId) ?? { count: 0, revenue: 0 };
@@ -255,12 +283,13 @@ function sellDay() {
   }
 }
 
-for (let day = 1; day <= 100; day += 1) {
+for (let day = 1; day <= totalDays; day += 1) {
   if (tryTravel()) {
-    const report = Game.endDay(state, goods, shopLevels, recipes, buildings, sects, story, rivals);
+    const report = Game.endDay(state, goods, shopLevels, recipes, buildings, sects, story, rivals, endingData);
     metrics.left += report.leftUnserved;
     metrics.craftedOk += report.crafted.filter((item) => item.ok).length;
     metrics.craftedFail += report.crafted.filter((item) => !item.ok).length;
+    trackDay(day);
     days.push({ day: state.day, money: state.money, level: state.shopLevel, realm: Game.realmName(state), note: "迁店" });
     continue;
   }
@@ -277,10 +306,11 @@ for (let day = 1; day <= 100; day += 1) {
   handleConsignment();
   sellDay();
 
-  const report = Game.endDay(state, goods, shopLevels, recipes, buildings, sects, story, rivals);
+  const report = Game.endDay(state, goods, shopLevels, recipes, buildings, sects, story, rivals, endingData);
   metrics.left += report.leftUnserved;
   metrics.craftedOk += report.crafted.filter((item) => item.ok).length;
   metrics.craftedFail += report.crafted.filter((item) => !item.ok).length;
+  trackDay(day);
 
   let upgrade = Game.upgradeShop(state, goods, shopLevels);
   while (upgrade.ok) upgrade = Game.upgradeShop(state, goods, shopLevels);
@@ -296,7 +326,21 @@ for (let day = 1; day <= 100; day += 1) {
   });
 }
 
-const checkpoints = days.filter((item) => [10, 20, 30, 40, 50, 60, 70, 80, 90, 100].includes(item.day - 1) || item.note);
+const checkpoints = days.filter((item) =>
+  [10, 20, 30, 40, 50, 60, 70, 80, 90, 100].includes(item.day - 1) ||
+  (item.day - 1 > 100 && (item.day - 1) % 20 === 0) ||
+  item.note);
+
+const finalEnding = Endings.endingStatus(state, endingData);
+let chosenEnding = "";
+if (state.story.step >= story.length) {
+  const preferred = finalEnding.endings.find((item) => item.id === "ending_merchant" && item.unlocked)
+    ?? finalEnding.endings.find((item) => item.unlocked);
+  if (preferred) {
+    const picked = Endings.chooseEnding(state, preferred.id, endingData);
+    if (picked.ok) chosenEnding = preferred.id;
+  }
+}
 console.log("最终：", {
   天数: state.day,
   铺子: state.shopLevel,
@@ -325,6 +369,9 @@ console.log("累计：", {
 });
 console.log("节点：");
 for (const item of checkpoints) console.log(item);
+console.log("STORY_TIMELINE " + JSON.stringify(storyTimeline));
+console.log("MARKET_MARKS " + JSON.stringify(marketMarks));
+console.log("CURVE_MARKS " + JSON.stringify(curveMarks));
 console.log("日现金流：", days.map((item) => item.money));
 console.log("FACTION_SUMMARY " + JSON.stringify({
   faction: factionId || "none",
@@ -360,6 +407,10 @@ console.log("FACTION_SUMMARY " + JSON.stringify({
   marketShare: state.market.share,
   marketBest: state.market.best,
   marketDays: state.market.history.length,
+  ending: chosenEnding,
+  endingUnlocked: finalEnding.unlockedCount,
+  seenEndings: state.legacy.endings.length,
+  legacyRuns: state.legacy.runs,
 }));
 if (process.env.GOODS_STATS) {
   const rows = [...goodsStats.entries()]

@@ -6,6 +6,7 @@ extends RefCounted
 const RULES := {
     "startMoney": 500,
     "startReputation": 10,
+    "legacyReputationBonus": 5,
     "startShopLevel": 1,
     "meditateGain": 12,
     "insightRate": 0.4,

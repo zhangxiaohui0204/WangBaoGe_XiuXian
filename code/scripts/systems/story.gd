@@ -39,7 +39,30 @@ static func sanitize_story(raw) -> Dictionary:
     return story
 
 
-static func objective_value(state, objective) -> int:
+static func _any_ending_ready(state, endings) -> bool:
+    if not (endings is Array):
+        return false
+    for ending in endings:
+        if not (ending is Dictionary):
+            continue
+        var requirements = (ending as Dictionary).get("requirements", [])
+        if not (requirements is Array) or (requirements as Array).is_empty():
+            continue
+        var ok := true
+        for requirement in requirements:
+            if not (requirement is Dictionary):
+                ok = false
+                break
+            var target: int = max(0, int((requirement as Dictionary).get("value", 0)))
+            if max(0, objective_value(state, requirement, [])) < target:
+                ok = false
+                break
+        if ok:
+            return true
+    return false
+
+
+static func objective_value(state, objective, endings = []) -> int:
     if not (objective is Dictionary):
         return 0
     var item: Dictionary = objective
@@ -85,18 +108,22 @@ static func objective_value(state, objective) -> int:
             if state.market is Dictionary:
                 return int(state.market.get("share", 0))
             return 0
+        "cultivation":
+            return max(0, int(state.cultivation))
+        "ending_ready":
+            return 1 if _any_ending_ready(state, endings) else 0
         "flag":
             var story := ensure_story(state)
             return 1 if (story.get("flags", []) as Array).has(String(item.get("flag", ""))) else 0
     return 0
 
 
-static func objective_progress(state, objective) -> Dictionary:
+static func objective_progress(state, objective, endings = []) -> Dictionary:
     if not (objective is Dictionary):
         return {"id": "", "type": "", "label": "", "current": 0, "target": 0, "done": false, "percent": 100}
     var item: Dictionary = objective
     var target: int = max(0, int(item.get("value", 0)))
-    var current: int = max(0, objective_value(state, item))
+    var current: int = max(0, objective_value(state, item, endings))
     return {
         "id": String(item.get("id", "")),
         "type": String(item.get("type", "")),
@@ -122,7 +149,7 @@ static func current_step(state, story_data) -> Dictionary:
     return item if item is Dictionary else {}
 
 
-static func status(state, story_data) -> Dictionary:
+static func status(state, story_data, endings = []) -> Dictionary:
     var story := ensure_story(state)
     var list := steps(story_data)
     var current := current_step(state, list)
@@ -130,7 +157,7 @@ static func status(state, story_data) -> Dictionary:
     var done_count := 0
     if not current.is_empty():
         for objective in current.get("objectives", []):
-            var progress := objective_progress(state, objective)
+            var progress := objective_progress(state, objective, endings)
             objectives.append(progress)
             if bool(progress.get("done", false)):
                 done_count += 1
@@ -151,7 +178,7 @@ static func status(state, story_data) -> Dictionary:
     }
 
 
-static func sync(state, story_data) -> Dictionary:
+static func sync(state, story_data, endings = []) -> Dictionary:
     var story := ensure_story(state)
     var list := steps(story_data)
     var advanced: Array = []
@@ -165,7 +192,7 @@ static func sync(state, story_data) -> Dictionary:
         var done := not objectives.is_empty()
         if done:
             for objective in objectives:
-                if not bool(objective_progress(state, objective).get("done", false)):
+                if not bool(objective_progress(state, objective, endings).get("done", false)):
                     done = false
                     break
         if not done:
@@ -194,7 +221,7 @@ static func sync(state, story_data) -> Dictionary:
         })
         story["step"] = int(story.get("step", 0)) + 1
 
-    return {"advanced": advanced, "status": status(state, list)}
+    return {"advanced": advanced, "status": status(state, list, endings)}
 
 
 static func progress_text(state, story_data) -> String:
