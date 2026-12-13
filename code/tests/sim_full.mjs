@@ -30,6 +30,7 @@ const peddlers = read("peddlers.json");
 const employees = read("employees.json");
 const employeeTraits = read("employee_traits.json");
 const employeeLevels = read("employee_levels.json");
+const achievements = read("achievements.json");
 const buildings = read("buildings.json");
 const recipes = read("recipes.json");
 const sects = read("sects.json");
@@ -301,7 +302,7 @@ function sellDay() {
 
 for (let day = 1; day <= totalDays; day += 1) {
   if (tryTravel()) {
-    const report = Game.endDay(state, goods, shopLevels, recipes, buildings, sects, story, rivals, endingData, employeeLevels);
+    const report = Game.endDay(state, goods, shopLevels, recipes, buildings, sects, story, rivals, endingData, employeeLevels, achievements);
     metrics.left += report.leftUnserved;
     metrics.craftedOk += report.crafted.filter((item) => item.ok).length;
     metrics.craftedFail += report.crafted.filter((item) => !item.ok).length;
@@ -323,7 +324,7 @@ for (let day = 1; day <= totalDays; day += 1) {
   handleConsignment();
   sellDay();
 
-  const report = Game.endDay(state, goods, shopLevels, recipes, buildings, sects, story, rivals, endingData, employeeLevels);
+  const report = Game.endDay(state, goods, shopLevels, recipes, buildings, sects, story, rivals, endingData, employeeLevels, achievements);
   metrics.left += report.leftUnserved;
   metrics.craftedOk += report.crafted.filter((item) => item.ok).length;
   metrics.craftedFail += report.crafted.filter((item) => !item.ok).length;
@@ -428,6 +429,7 @@ console.log("FACTION_SUMMARY " + JSON.stringify({
   endingUnlocked: finalEnding.unlockedCount,
   seenEndings: state.legacy.endings.length,
   legacyRuns: state.legacy.runs,
+  achievements: state.achievements.unlocked.length,
 }));
 if (process.env.GOODS_STATS) {
   const rows = [...goodsStats.entries()]

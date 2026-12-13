@@ -157,6 +157,7 @@ func _ready() -> void:
         "endingUnlocked": int(final_ending.get("unlockedCount", 0)),
         "seenEndings": (GameState.legacy.get("endings", []) as Array).size(),
         "legacyRuns": int(GameState.legacy.get("runs", 0)),
+        "achievements": (GameState.achievements.get("unlocked", []) as Array).size(),
     }
     print("GODOT SIM %dD: " % total_days, summary)
     print("STORY_TIMELINE ", story_timeline)

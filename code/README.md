@@ -62,18 +62,18 @@ build\tools\godot\Godot_v4.4-stable_win64_console.exe --headless --path code res
 | 路径 | 职责 |
 |---|---|
 | `web/game.mjs` | 纯逻辑：行情、客流、时辰、雇员、炼丹炼器、议价、补货、升级、存档（无 DOM） |
-| `web/story.mjs` / `web/market.mjs` / `web/endings.mjs` | 主线目标判定与推进 / 万通商会坊市份额记账与汇总 / 三结局与二周目 |
+| `web/story.mjs` / `web/market.mjs` / `web/endings.mjs` / `web/achievements.mjs` | 主线目标判定与推进 / 万通商会坊市份额记账与汇总 / 三结局与二周目 / 成就解锁与进度 |
 | `web/art.mjs` | SVG 立绘：店主、顾客、店铺 5 级、货品图标 |
 | `web/ui.mjs` | 渲染与交互编排 |
 | `web/host/Program.cs` | 单文件 exe 外壳（内嵌资源 + 托盘） |
 | `scripts/core/` | Godot 单例：`EventBus` / `Data` / `SaveManager` / `GameState` / `Rules` |
-| `scripts/systems/` | Godot 纯逻辑：`Economy` / `CustomerAI` / `Trade` / `Crafting` / `Sect` / `EventsSystem` / `Auction` / `Regions` / `Story` / `Market` / `Endings` / `Employees` |
+| `scripts/systems/` | Godot 纯逻辑：`Economy` / `CustomerAI` / `Trade` / `Crafting` / `Sect` / `EventsSystem` / `Auction` / `Regions` / `Story` / `Market` / `Endings` / `Employees` / `Achievements` |
 | `scripts/ui/` | Godot 面板组件：`main` 编排 + 标题 / 存档槽 / 道途选择 + 顶栏 / 客流 / 柜台 / 货架 / 底栏 / 主题 / 主线 / 结局 / `art` 立绘与图标 |
 | `assets/art/` | 外部 PNG 素材：`portraits/` 9 套角色立绘、`shop/` 店铺 5 档背景、`icons/` 9 类 × 5 稀有度图标；缺失时自动回退 SVG |
 | `tests/godot/` | Godot headless 冒烟测试场景与用例 |
-| `data/*.json` | 19 张配置表：货品 / 势力专属货 / 势力 / 顾客 / 店铺等级 / 行商 / 雇员 / 雇员特性 / 雇员等级 / 建筑 / 配方 / 宗门 / 事件 / 拍品 / 委托 / 地区 / 主线 / 商会 / 结局，改数值不用改代码 |
+| `data/*.json` | 20 张配置表：货品 / 势力专属货 / 势力 / 顾客 / 店铺等级 / 行商 / 雇员 / 雇员特性 / 雇员等级 / 建筑 / 配方 / 宗门 / 事件 / 拍品 / 委托 / 地区 / 主线 / 商会 / 结局 / 成就，改数值不用改代码 |
 
-## 当前已实现（M4-8 + M5 + M8-A/B/C + M9 + M10-A/B · Web）
+## 当前已实现（M4-8 + M5 + M8-A/B/C + M9 + M10-A/B/C · Web）
 
 - **55 种货品 / 9 类**：丹药 9、符箓 7、武器 7、法器 6、功法 5、傀儡 6、仙草 5、材料 6、灵兽 4（46 共享 + 9 势力专属）
 - **三势力（道途）**：玄清道 / 血河道 / 幽都道；决定店主立绘配色与 3 件专属货，当前版本不可改投
@@ -109,8 +109,9 @@ build\tools\godot\Godot_v4.4-stable_win64_console.exe --headless --path code res
 - **雇员属性（M9）**：13 名模板，分伙计 / 护卫 / 炼丹师 / 炼器师；带修为、炼制、售卖、特性；铺子等级限制槽位与可招修为；售卖影响预算 / 耐心 / 代接，炼制影响成功率 / 额外产出，护卫特性加防御
 - **雇员培养（M10）**：Lv.1~5，经验来自在岗、代接、炼制、护卫事件与主动培养；升级提高工资与属性上限；培养每天一次，费用随属性与等级上升；护卫等级提供额外防御
 - **二周目入口与图鉴（M10-B）**：标题界面可直接开二周目；全局记录已见结局与次数，跨存档保留；结局页显示图鉴状态；伙计代接预算上限提高
+- **成就（M10-C）**：41 项跨系统目标，覆盖经营 / 雇员 / 商会 / 主线 / 探索；只读状态、不改经济；店铺管理新增「成就」标签与进度条
 - **Q 版 SVG 立绘**：三头身、渐变材质、云纹装饰、5 组表情、呼吸/眨眼/点头/成交动效
-- 存档 v15，兼容旧档；3 个手动槽 + 自动槽；日结与空闲时自动存档；旧档缺少 `story` / `market` / `ending` / `legacy` 时按未通关、无继承处理，旧雇员按 `level` / `skill` 折算修为与炼制/售卖并回到 Lv.1
+- 存档 v16，兼容旧档；3 个手动槽 + 自动槽；日结与空闲时自动存档；旧档缺少 `story` / `market` / `ending` / `legacy` / `achievements` 时按未通关、无继承、空成就处理，旧雇员按 `level` / `skill` 折算修为与炼制/售卖并回到 Lv.1
 
 ## Godot 移植进度（G0~G4 + M5-4）
 
@@ -127,7 +128,8 @@ build\tools\godot\Godot_v4.4-stable_win64_console.exe --headless --path code res
 - **M9（雇员属性）**：新增 `employee_traits.json`；雇员带修为 / 炼制 / 售卖 / 特性；铺子等级限制槽位与可招修为；售卖、炼制、护卫特性接入数值；存档升 v7（兼容 v1~v6），旧雇员自动折算。
 - **M10（雇员培养）**：新增 `employee_levels.json`；经验、Lv.1~5、工资倍率、属性上限、每日培养与护卫等级防御；存档升 v8（兼容 v1~v7），旧雇员从 Lv.1 / 0 经验开始。
 - **M10-B（收尾）**：标题二周目入口、全局结局图鉴（`user://legacy.json`）、结局页图鉴标记、伙计代接预算上限调整；存档版本不变。
-- 验证：headless 484 项断言 + 100 天模拟（第一~三章 12 步、份额 83%）+ 160 天模拟（18 步全通、三结局解锁、择道并写入 legacy）。
+- **M10-C（成就）**：新增 `achievements.json` 与 `Achievements` 系统，41 项跨系统成就；店铺管理成就页、日结解锁提示；存档升 v9（兼容 v1~v8），旧档空成就。
+- 验证：headless 660 项断言 + 100 天模拟（第一~三章 12 步、份额 83%、成就 29~31）+ 160 天模拟（18 步全通、三结局解锁、成就 35）。
 
 ## 尚未实现
 

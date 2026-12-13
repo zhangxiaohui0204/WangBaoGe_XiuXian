@@ -3,6 +3,8 @@ extends Control
 ## 店铺管理浮层：店员 / 炼丹房 / 炼器房 / 道途 / 宗门 / 拍卖 / 地图。
 ## 每个标签按需构建，数据驱动；炼丹/炼器各自独立成页。
 
+const AchievementsSystem = preload("res://scripts/systems/achievements.gd")
+
 signal close_pressed
 signal hire_requested(employee_id: String)
 signal fire_requested(employee_id: String)
@@ -73,6 +75,7 @@ func _init() -> void:
     _add_tab(tab_row, "sect", "宗门")
     _add_tab(tab_row, "auction", "拍卖")
     _add_tab(tab_row, "map", "地图")
+    _add_tab(tab_row, "achievements", "成就")
     col.add_child(UITheme.separator())
 
     var scroll := ScrollContainer.new()
@@ -131,6 +134,8 @@ func refresh() -> void:
             _build_auction()
         "map":
             _build_map()
+        "achievements":
+            _build_achievements()
         _:
             _placeholder("")
     var spacer := Control.new()
@@ -724,3 +729,48 @@ func _build_map() -> void:
         var desc := UITheme.label(String(region.get("desc", "")), 12, UITheme.C_MUTED)
         desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
         _body.add_child(desc)
+
+
+func _build_achievements() -> void:
+    var info := AchievementsSystem.status(GameState, Data.achievements)
+    _body.add_child(UITheme.label("成就 %d / %d" % [
+        int(info.get("unlockedCount", 0)), int(info.get("total", 0)),
+    ], 16, UITheme.C_GOLD))
+    for category in info.get("categories", []):
+        _body.add_child(UITheme.label(String(category), 15, UITheme.C_JADE))
+        for raw in info.get("list", []):
+            if not (raw is Dictionary):
+                continue
+            var item: Dictionary = raw
+            if String(item.get("category", "")) != String(category):
+                continue
+            var unlocked := bool(item.get("unlocked", false))
+            var hidden := bool(item.get("hidden", false))
+            var card := UITheme.make_panel(
+                UITheme.C_PANEL_2, UITheme.C_GOLD if unlocked else UITheme.C_LINE)
+            var col := VBoxContainer.new()
+            col.add_theme_constant_override("separation", 4)
+            card.add_child(col)
+            var title := String(item.get("name", ""))
+            var desc := String(item.get("desc", ""))
+            if hidden and not unlocked:
+                title = "？？？"
+                desc = "达成后揭晓"
+            col.add_child(UITheme.label(title, 14, UITheme.C_TEXT if not unlocked else UITheme.C_GOLD))
+            var desc_label := UITheme.label(desc, 12, UITheme.C_MUTED)
+            desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+            col.add_child(desc_label)
+            col.add_child(UITheme.label("%d / %d" % [
+                mini(int(item.get("current", 0)), int(item.get("target", 1))),
+                int(item.get("target", 1)),
+            ], 12, UITheme.C_TEXT))
+            var bar := ProgressBar.new()
+            bar.min_value = 0
+            bar.max_value = 100
+            bar.value = 100 if unlocked else int(item.get("percent", 0))
+            bar.show_percentage = false
+            bar.custom_minimum_size = Vector2(0, 8)
+            col.add_child(bar)
+            if unlocked:
+                col.add_child(UITheme.label("已解锁 · 第 %d 天" % int(item.get("day", 0)), 11, UITheme.C_GOLD))
+            _body.add_child(card)

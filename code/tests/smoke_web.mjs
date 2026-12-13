@@ -5,7 +5,7 @@
  *
  * 覆盖：数据完整性、客流确定性、价格边界、预算生效、议价四分支、
  *      按昨日销量补货、店铺升级、货品解锁、时辰/排队/雇员、100 天经营、
- *      骚扰事件/修为威慑、拍卖/委托/寄卖、地区迁店、主线目标、坊市份额、三结局、雇员属性与培养、存档 v15 与旧档迁移。
+ *      骚扰事件/修为威慑、拍卖/委托/寄卖、地区迁店、主线目标、坊市份额、三结局、雇员属性与培养、成就、存档 v16 与旧档迁移。
  */
 
 import { readFileSync } from "node:fs";
@@ -15,6 +15,7 @@ import * as Game from "../web/game.mjs";
 import * as Story from "../web/story.mjs";
 import * as Market from "../web/market.mjs";
 import * as Endings from "../web/endings.mjs";
+import * as Achievements from "../web/achievements.mjs";
 import * as SaveStore from "../web/save_store.mjs";
 import { portraitSvg, shopSvg, goodsIconSvg } from "../web/art.mjs";
 
@@ -28,6 +29,7 @@ const shopLevels = JSON.parse(readFileSync(path.join(DATA_ROOT, "shop_levels.jso
 const employeeTemplates = JSON.parse(readFileSync(path.join(DATA_ROOT, "employees.json"), "utf8"));
 const employeeTraits = JSON.parse(readFileSync(path.join(DATA_ROOT, "employee_traits.json"), "utf8"));
 const employeeLevels = JSON.parse(readFileSync(path.join(DATA_ROOT, "employee_levels.json"), "utf8"));
+const achievements = JSON.parse(readFileSync(path.join(DATA_ROOT, "achievements.json"), "utf8"));
 const buildings = JSON.parse(readFileSync(path.join(DATA_ROOT, "buildings.json"), "utf8"));
 const recipes = JSON.parse(readFileSync(path.join(DATA_ROOT, "recipes.json"), "utf8"));
 const sects = JSON.parse(readFileSync(path.join(DATA_ROOT, "sects.json"), "utf8"));
@@ -111,6 +113,19 @@ for (const ending of endings) {
     check(storyTypes.has(requirement.type), `${ending.id} 条件类型未知：${requirement.type}`);
     check(Number(requirement.value) >= 0, `${ending.id}/${requirement.id} 条件值异常`);
   }
+}
+check(achievements.length === 41, `成就应为 41 个，实际 ${achievements.length}`);
+check(new Set(achievements.map((item) => item.id)).size === achievements.length, "成就 id 不应重复");
+const achievementTypes = new Set([
+  ...storyTypes,
+  "crafted", "consignment", "auction_spend", "employee_max_level", "employee_max_craft",
+  "employee_max_sales", "guards", "alchemists", "forges", "story_completed", "story_flags",
+  "ending_seen", "regions_visited", "event_handled",
+]);
+for (const achievement of achievements) {
+  check(Boolean(achievement.id && achievement.name && achievement.desc && achievement.category), `${achievement.id ?? "成就"} 缺少字段`);
+  check(achievementTypes.has(achievement.type), `${achievement.id} 成就类型未知：${achievement.type}`);
+  check(Number(achievement.value) >= 1, `${achievement.id} 成就目标值异常`);
 }
 check(sects.length === 3, `宗门应为 3 家，实际 ${sects.length}`);
 check(new Set(sects.map((sect) => sect.id)).size === sects.length, "宗门 id 不应重复");
@@ -297,6 +312,34 @@ const mergedLegacy = Endings.mergeLegacy(
 check(mergedLegacy.runs === 3 && mergedLegacy.endings.length === 2, "结局图鉴合并不应丢记录");
 SaveStore.clearLegacy(galleryMem);
 check(SaveStore.readLegacy(galleryMem).runs === 0, "图鉴应可清空");
+
+// M10-C 成就：解锁、幂等、日结报告、存档往返
+const achState = Game.newGame(goodsList, shopLevels, 94001);
+check(achState.achievements.unlocked.length === 0, "新档不应有已解锁成就");
+achState.totals.deals = 1;
+achState.day = 2;
+const firstAch = Achievements.syncAchievements(achState, achievements);
+check(firstAch.some((item) => item.id === "ach_first_deal"), "完成第一单应解锁开张成就");
+check(Achievements.syncAchievements(achState, achievements).length === 0, "成就解锁应幂等");
+achState.totals.deals = 100;
+const secondAch = Achievements.syncAchievements(achState, achievements);
+check(secondAch.some((item) => item.id === "ach_deals_100"), "100 单应解锁百单成就");
+const achStatus = Achievements.achievementStatus(achState, achievements);
+check(achStatus.unlockedCount === 2, `已解锁成就应为 2，实际 ${achStatus.unlockedCount}`);
+const achSave = Game.deserialize(Game.serialize(achState), goodsList, shopLevels);
+check(achSave?.achievements?.unlocked?.length === 2, "存档往返应保留成就");
+const oldAchSave = Game.deserialize({ version: 15, state: { day: 3, money: 800 } }, goodsList, shopLevels);
+check(oldAchSave?.achievements?.unlocked?.length === 0, "旧档应以空成就开始");
+
+const endAchState = Game.newGame(goodsList, shopLevels, 94002);
+endAchState.totals.deals = 1;
+const endAchReport = Game.endDay(
+  endAchState, goodsList, shopLevels, [], [], [], story, rivals, [], employeeLevels, achievements,
+);
+check(
+  endAchReport.achievements.some((item) => item.id === "ach_first_deal"),
+  "日结报告应包含新解锁成就",
+);
 
 // 坊市份额：按日记账、滚动 7 日、同日幂等、脏档清洗
 const marketState = Game.newGame(goodsList, shopLevels, 888);
@@ -1829,9 +1872,9 @@ const restoredStaff = Game.deserialize(
 );
 check(restoredStaff !== null, "v5 雇员存档往返失败");
 if (restoredStaff) {
-  check(restoredStaff.employees.length === 1, "v15 存档应保留雇员");
-  check(restoredStaff.timeLeft === 3, "v15 存档应保留时辰");
-  check(restoredStaff.queue[0]?.waitLeft === 2, "v15 存档应保留等待数");
+  check(restoredStaff.employees.length === 1, "v16 存档应保留雇员");
+  check(restoredStaff.timeLeft === 3, "v16 存档应保留时辰");
+  check(restoredStaff.queue[0]?.waitLeft === 2, "v16 存档应保留等待数");
   check(restoredStaff.employees[0].realm_index === clerkTemplate.realm_index, "存档应保留雇员修为");
   check(restoredStaff.employees[0].craft === clerkTemplate.craft, "存档应保留雇员炼制");
   check(restoredStaff.employees[0].sales === clerkTemplate.sales, "存档应保留雇员售卖");
@@ -1890,7 +1933,7 @@ const slotState = Game.newGame(goodsList, shopLevels, 4242);
 slotState.day = 12;
 slotState.money = 3456;
 const written = SaveStore.writeSlot("slot_1", slotState, mem);
-check(written !== null && written.version === Game.SAVE_VERSION, "写入存档应返回 v15 payload");
+check(written !== null && written.version === Game.SAVE_VERSION, "写入存档应返回 v16 payload");
 const slotList = SaveStore.listSlots(mem);
 const slot1 = slotList.find((item) => item.slot === "slot_1");
 check(slot1 && !slot1.empty && slot1.day === 12 && slot1.money === 3456, "槽位列表应读出手动档");
@@ -1912,7 +1955,7 @@ legacyMem.setItem("tobegod_shop_save_v1", JSON.stringify(legacyPayload));
 const migrated = SaveStore.migrateLegacy(legacyMem, goodsList, shopLevels);
 check(migrated.migrated === true && migrated.slot === "slot_1", "v9 旧档应迁移到 slot_1");
 check(legacyMem.getItem("tobegod_shop_save_v1") === null, "迁移后旧键应删除");
-check(SaveStore.readSlot("slot_1", legacyMem)?.version === Game.SAVE_VERSION, "迁移后应为 v15");
+check(SaveStore.readSlot("slot_1", legacyMem)?.version === Game.SAVE_VERSION, "迁移后应为 v16");
 
 const backupMem = SaveStore.createMemoryStorage();
 backupMem.setItem("tobegod_shop_save_v1", JSON.stringify(legacyPayload));

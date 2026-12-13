@@ -6,6 +6,7 @@ extends Node
 const StorySystem = preload("res://scripts/systems/story.gd")
 const MarketSystem = preload("res://scripts/systems/market.gd")
 const EndingsSystem = preload("res://scripts/systems/endings.gd")
+const AchievementsSystem = preload("res://scripts/systems/achievements.gd")
 
 var passed := 0
 var failures := 0
@@ -18,6 +19,7 @@ func _ready() -> void:
     _test_story()
     _test_market()
     _test_endings()
+    _test_achievements()
     _test_deal()
     _test_realm()
     _test_end_day()
@@ -107,6 +109,15 @@ func _test_data() -> void:
     _check(Data.story.size() == 18, "主线目标应为 18 个（第一~五章），实际 %d" % Data.story.size())
     _check(Data.rivals.size() == 1, "万通商会配置应为 1 条，实际 %d" % Data.rivals.size())
     _check(Data.endings.size() == 3, "结局应为 3 个，实际 %d" % Data.endings.size())
+    _check(Data.achievements.size() == 41, "成就应为 41 个，实际 %d" % Data.achievements.size())
+    var achievement_ids: Dictionary = {}
+    for achievement in Data.achievements:
+        var id := String(achievement.get("id", ""))
+        _check(not id.is_empty() and not achievement_ids.has(id), "成就 id 缺失或重复：%s" % id)
+        achievement_ids[id] = true
+        _check(not String(achievement.get("name", "")).is_empty(), "成就 %s 缺少名称" % id)
+        _check(not String(achievement.get("category", "")).is_empty(), "成就 %s 缺少分类" % id)
+        _check(int(achievement.get("value", 0)) >= 1, "成就 %s 目标值异常" % id)
 
 
 func _test_faction() -> void:
@@ -303,6 +314,43 @@ func _test_endings() -> void:
     )
     _check(int(merged.get("runs", 0)) == 3, "图鉴次数应取较大值")
     _check((merged.get("endings", []) as Array).size() == 2, "图鉴应合并不同结局")
+
+
+func _test_achievements() -> void:
+    GameState.new_game(63001)
+    _check((GameState.achievements.get("unlocked", []) as Array).is_empty(), "新档不应有已解锁成就")
+    GameState.totals["deals"] = 1
+    GameState.day = 2
+    var first := AchievementsSystem.sync(GameState, Data.achievements)
+    var first_ok := false
+    for item in first:
+        if item is Dictionary and String((item as Dictionary).get("id", "")) == "ach_first_deal":
+            first_ok = true
+    _check(first_ok, "完成第一单应解锁开张成就")
+    _check(AchievementsSystem.sync(GameState, Data.achievements).is_empty(), "成就解锁应幂等")
+    GameState.totals["deals"] = 100
+    var second := AchievementsSystem.sync(GameState, Data.achievements)
+    var second_ok := false
+    for item in second:
+        if item is Dictionary and String((item as Dictionary).get("id", "")) == "ach_deals_100":
+            second_ok = true
+    _check(second_ok, "100 单应解锁百单成就")
+    var status := AchievementsSystem.status(GameState, Data.achievements)
+    _check(int(status.get("unlockedCount", 0)) == 2, "已解锁成就应为 2")
+    _check(int(status.get("total", 0)) == Data.achievements.size(), "成就总数应与数据一致")
+
+    var payload := {"version": SaveManager.SAVE_VERSION, "state": GameState.to_dict()}
+    GameState.new_game(63002)
+    _check(GameState.from_payload(payload), "带成就的存档应能读取")
+    _check((GameState.achievements.get("unlocked", []) as Array).size() == 2, "存档往返应保留成就")
+    var old_payload := {"version": 8, "state": {"day": 3, "money": 800}}
+    _check(GameState.from_payload(old_payload), "无成就旧档应能读取")
+    _check((GameState.achievements.get("unlocked", []) as Array).is_empty(), "无成就旧档应以空成就开始")
+
+    GameState.new_game(63003)
+    GameState.totals["deals"] = 1
+    var report := GameState.end_day()
+    _check((report.get("achievements", []) as Array).size() >= 1, "日结报告应包含新解锁成就")
 
 
 func _test_market() -> void:
