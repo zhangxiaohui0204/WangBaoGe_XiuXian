@@ -114,13 +114,14 @@ for (const ending of endings) {
     check(Number(requirement.value) >= 0, `${ending.id}/${requirement.id} 条件值异常`);
   }
 }
-check(achievements.length === 41, `成就应为 41 个，实际 ${achievements.length}`);
+check(achievements.length === 50, `成就应为 50 个，实际 ${achievements.length}`);
 check(new Set(achievements.map((item) => item.id)).size === achievements.length, "成就 id 不应重复");
+check(achievements.filter((item) => item.hidden === true).length === 5, "隐藏成就应为 5 个");
 const achievementTypes = new Set([
   ...storyTypes,
   "crafted", "consignment", "auction_spend", "employee_max_level", "employee_max_craft",
   "employee_max_sales", "guards", "alchemists", "forges", "story_completed", "story_flags",
-  "ending_seen", "regions_visited", "event_handled",
+  "ending_seen", "regions_visited", "event_handled", "broke", "all_roles", "unique_traits", "stock_total",
 ]);
 for (const achievement of achievements) {
   check(Boolean(achievement.id && achievement.name && achievement.desc && achievement.category), `${achievement.id ?? "成就"} 缺少字段`);
@@ -340,6 +341,29 @@ check(
   endAchReport.achievements.some((item) => item.id === "ach_first_deal"),
   "日结报告应包含新解锁成就",
 );
+
+// 隐藏彩蛋：破产、全岗位、特性收集、满库存、元婴
+const hiddenState = Game.newGame(goodsList, shopLevels, 94003);
+hiddenState.money = 0;
+hiddenState.realmIndex = 16;
+hiddenState.inventory = { a: 30, b: 30 };
+hiddenState.employees = [
+  { id: "h1", role: "clerk", traits: [{ id: "sweet_tongue", effect: "sales", value: 1 }] },
+  { id: "h2", role: "guard", traits: [{ id: "tough", effect: "guard_defense", value: 3 }] },
+  { id: "h3", role: "alchemist", traits: [{ id: "steady_hand", effect: "craft_success", value: 0.05 }] },
+  { id: "h4", role: "forge", traits: [
+    { id: "forge_eye", effect: "forge_success", value: 0.05 },
+    { id: "herb_sense", effect: "alchemy_success", value: 0.05 },
+    { id: "sharp_eye", effect: "auto_serve_price", value: 0.02 },
+  ] },
+];
+const hiddenNew = Achievements.syncAchievements(hiddenState, achievements);
+for (const id of [
+  "ach_hidden_broke", "ach_hidden_all_roles", "ach_hidden_trait_collector",
+  "ach_hidden_stock_full", "ach_hidden_realm_max",
+]) {
+  check(hiddenNew.some((item) => item.id === id), `隐藏成就 ${id} 应解锁`);
+}
 
 // 坊市份额：按日记账、滚动 7 日、同日幂等、脏档清洗
 const marketState = Game.newGame(goodsList, shopLevels, 888);
