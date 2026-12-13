@@ -12,8 +12,9 @@ import * as Market from "./market.mjs";
 import * as Endings from "./endings.mjs";
 import * as Achievements from "./achievements.mjs";
 import * as Daily from "./daily.mjs";
+import * as Decorations from "./decorations.mjs";
 import * as SaveStore from "./save_store.mjs";
-import { shopSvg, portraitSvg, goodsIconSvg, shopPng, portraitPng, goodsIconPng } from "./art.mjs";
+import { shopSceneSvg, portraitSvg, goodsIconSvg, shopPng, portraitPng, goodsIconPng } from "./art.mjs";
 
 const MOOD_TEXT = {
   happy: "（眉开眼笑）",
@@ -96,6 +97,7 @@ let endingData = [];
 let achievementData = [];
 let achievementMilestoneData = [];
 let dailyTaskData = [];
+let decorationData = [];
 
 let state = null;
 let queue = [];
@@ -121,6 +123,7 @@ let guestRenderedMood = "";
 let ownerNode = null;
 let ownerFaction = "";
 let lastShopLevel = -1;
+let lastDecorKey = "";
 let lastDialogue = "";
 let autoSaveTimer = null;
 let lastSavedAt = "";
@@ -152,6 +155,7 @@ async function boot() {
       fetch("/data/achievements.json", { cache: "no-store" }),
       fetch("/data/achievement_milestones.json", { cache: "no-store" }),
       fetch("/data/daily_tasks.json", { cache: "no-store" }),
+      fetch("/data/decorations.json", { cache: "no-store" }),
     ]);
     const [
       goodsResponse, customersResponse, levelsResponse, peddlersResponse,
@@ -159,6 +163,7 @@ async function boot() {
       eventsResponse, auctionsResponse, commissionsResponse, regionsResponse,
       factionsResponse, factionGoodsResponse, storyResponse, rivalsResponse,
       endingsResponse, achievementsResponse, achievementMilestonesResponse, dailyTasksResponse,
+      decorationsResponse,
     ] = responses;
     if (responses.some((item) => !item.ok)) {
       throw new Error(`数据表请求失败（${responses.map((item) => item.status).join(" / ")}）`);
@@ -187,6 +192,7 @@ async function boot() {
     achievementData = await achievementsResponse.json();
     achievementMilestoneData = await achievementMilestonesResponse.json();
     dailyTaskData = await dailyTasksResponse.json();
+    decorationData = await decorationsResponse.json();
     goodsById = new Map(goodsList.map((goods) => [goods.id, goods]));
     renderRules();
     const migration = SaveStore.migrateLegacy(undefined, goodsList, shopLevels);
@@ -199,7 +205,7 @@ async function boot() {
 
 function startNewGame(factionId = "", legacy = null) {
   state = Game.newGame(goodsList, shopLevels, Date.now(), factionId, Boolean(factionId), legacy);
-  queue = Game.buildQueue(customers, state.day, state.seed, state.shopLevel, shopLevels, Game.queueWaitBonus(state), state.region, Game.salesBudgetBonus(state));
+  queue = Game.buildQueue(customers, state.day, state.seed, state.shopLevel, shopLevels, Game.queueWaitBonus(state) + Decorations.decorationWaitBonus(state, decorationData), state.region, Game.salesBudgetBonus(state) + Decorations.decorationBudgetBonus(state, decorationData), Decorations.decorationCustomerBonus(state, decorationData));
   state.queue = queue;
   state.peddler = Game.rollPeddler(state, peddlers, goodsList, shopLevels);
   resetCounter();
@@ -559,7 +565,7 @@ function closeShop() {
   }
   state.queue = queue;
   const report = Game.endDay(state, goodsList, shopLevels, recipes, buildings, sects, storyData, marketData, endingData, employeeLevels, achievementData, achievementMilestoneData, dailyTaskData);
-  queue = Game.buildQueue(customers, state.day, state.seed, state.shopLevel, shopLevels, Game.queueWaitBonus(state), state.region, Game.salesBudgetBonus(state));
+  queue = Game.buildQueue(customers, state.day, state.seed, state.shopLevel, shopLevels, Game.queueWaitBonus(state) + Decorations.decorationWaitBonus(state, decorationData), state.region, Game.salesBudgetBonus(state) + Decorations.decorationBudgetBonus(state, decorationData), Decorations.decorationCustomerBonus(state, decorationData));
   state.queue = queue;
   state.peddler = Game.rollPeddler(state, peddlers, goodsList, shopLevels);
   state.events.pending = Game.rollDailyEvents(state, eventTemplates, shopLevels, sects);
@@ -596,6 +602,7 @@ const PANEL_LABEL = {
   map: "地图",
   achievements: "成就",
   daily: "任务",
+  decor: "装修",
 };
 
 const PANEL_PHASE = {};
@@ -662,6 +669,11 @@ function renderShopPanel() {
     return;
   }
 
+  if (panelTab === "decor") {
+    renderDecorTab();
+    return;
+  }
+
   if (panelTab !== "employees") {
     dom.shopPanel.append(
       el("p", "stat muted", `${PANEL_LABEL[panelTab]}将在 ${PANEL_PHASE[panelTab] ?? "后续阶段"} 开放，当前只做入口占位。`),
@@ -714,6 +726,20 @@ function renderEmployeeTab() {
     el("span", "stat jade", `时辰 ${state.timeLeft ?? 0}/${Game.timeSlotsFor(state, shopLevels)}`),
   );
   dom.shopPanel.append(summary);
+
+  const decorationBonus = Decorations.decorationSummary(state, decorationData);
+  if (decorationBonus.ownedCount > 0) {
+    dom.shopPanel.append(el("p", "stat jade",
+      `装修 ${decorationBonus.ownedCount}/${decorationBonus.list.length} · 预算 +${Math.round(decorationBonus.budgetBonus * 100)}% · ` +
+      `客流 +${decorationBonus.customerBonus} · 耐心 +${decorationBonus.waitBonus} · 声望 +${decorationBonus.reputationBonus}`));
+  }
+
+  const brief = el("div", "emp-summary");
+  brief.append(
+    el("span", "stat muted", `客群 练气${mix.qi}% 筑基${mix.foundation}% 金丹${mix.golden}%`),
+    el("span", "stat muted", `日租 ${state.region?.rent ?? 0} · 风险 ×${state.region?.risk ?? 1}`),
+  );
+  dom.shopPanel.append(brief);
 
   if (hired.length === 0) {
     dom.shopPanel.append(el("p", "stat muted", "还没有雇员。伙计每天多 1 个时辰，收店时还能代接低阶客。"));
@@ -1406,6 +1432,66 @@ function doClaimDaily(taskId) {
   render();
 }
 
+function renderDecorTab() {
+  const summary = Decorations.decorationSummary(state, decorationData);
+  const info = el("div", "emp-summary");
+  info.append(
+    el("span", "stat", `装修 ${summary.ownedCount}/${summary.list.length}`),
+    el("span", "stat muted", `预算 +${Math.round(summary.budgetBonus * 100)}%`),
+    el("span", "stat muted", `客流 +${summary.customerBonus}`),
+    el("span", "stat muted", `耐心 +${summary.waitBonus}`),
+    el("span", "stat muted", `声望 +${summary.reputationBonus}`),
+  );
+  dom.shopPanel.append(info);
+  const styleRow = el("div", "emp-summary");
+  for (const style of Decorations.STYLES) {
+    const btn = miniButton(style.name, summary.style === style.id ? "gold" : "", () => {
+      Decorations.setDecorationStyle(state, style.id);
+      render();
+    });
+    btn.title = style.desc;
+    styleRow.append(btn);
+  }
+  dom.shopPanel.append(styleRow);
+
+  dom.shopPanel.append(el("h4", "panel-subtitle", "可装修项目"));
+  for (const item of summary.list) {
+    const card = el("div", `ach-card${item.owned ? " unlocked" : ""}`);
+    const main = el("div", "emp-main");
+    const effects = [];
+    if (Number(item.effects.budget_bonus ?? 0) > 0) effects.push(`预算 +${Math.round(Number(item.effects.budget_bonus) * 100)}%`);
+    if (Number(item.effects.customer_bonus ?? 0) > 0) effects.push(`客流 +${Number(item.effects.customer_bonus)}`);
+    if (Number(item.effects.wait_bonus ?? 0) > 0) effects.push(`耐心 +${Number(item.effects.wait_bonus)}`);
+    if (Number(item.effects.reputation ?? 0) > 0) effects.push(`声望 +${Number(item.effects.reputation)}`);
+    main.append(
+      el("span", "emp-name", `${item.name} · ${item.category}`),
+      el("span", "emp-meta", item.desc),
+      el("span", "emp-meta", `${effects.join(" · ")} · 需 Lv.${item.requiredLevel} · ${item.cost} 灵石`),
+    );
+    card.append(main);
+    if (item.owned) {
+      card.append(el("span", "ach-badge", "已购置"));
+    } else {
+      const levelOk = Number(state.shopLevel) >= item.requiredLevel;
+      const moneyOk = state.money >= item.cost;
+      const buy = miniButton(`购置 ${item.cost}`, "gold", () => doBuyDecoration(item.id));
+      buy.disabled = !levelOk || !moneyOk;
+      buy.title = !levelOk ? `需铺子 Lv.${item.requiredLevel}`
+        : !moneyOk ? "灵石不足" : "购置后永久生效";
+      card.append(buy);
+    }
+    dom.shopPanel.append(card);
+  }
+}
+
+function doBuyDecoration(decorationId) {
+  const result = Decorations.buyDecoration(state, decorationId, decorationData);
+  hintText = result.ok
+    ? `已购置「${result.decoration.name}」，花费 ${result.cost} 灵石。`
+    : `购置失败：${result.reason}`;
+  render();
+}
+
 function doTravel(regionId) {
   if (current || queue.length > 0) {
     hintText = "先把门口的客人接待完，再谈迁店。";
@@ -1689,7 +1775,7 @@ function applyLoadedState(loaded, savedAt) {
   state = loaded;
   queue = loaded.queue.length > 0
     ? loaded.queue
-    : Game.buildQueue(customers, state.day, state.seed, state.shopLevel, shopLevels, Game.queueWaitBonus(state), state.region, Game.salesBudgetBonus(state));
+    : Game.buildQueue(customers, state.day, state.seed, state.shopLevel, shopLevels, Game.queueWaitBonus(state) + Decorations.decorationWaitBonus(state, decorationData), state.region, Game.salesBudgetBonus(state) + Decorations.decorationBudgetBonus(state, decorationData), Decorations.decorationCustomerBonus(state, decorationData));
   state.queue = queue;
   state.peddler = Game.rollPeddler(state, peddlers, goodsList, shopLevels);
   Game.refreshAuctions(state, auctionPool, goodsList, shopLevels);
@@ -2403,16 +2489,20 @@ function resolveHarassment(eventUid, choice) {
 }
 
 function renderStage() {
-  if (lastShopLevel !== state.shopLevel) {
+  const ownedDecor = state.decorations?.owned ?? [];
+  const decorStyle = String(state.decorations?.style ?? "classic");
+  const decorKey = `${ownedDecor.join(",")}|${decorStyle}`;
+  if (lastShopLevel !== state.shopLevel || lastDecorKey !== decorKey) {
     const shopSrc = shopPng(state.shopLevel);
     dom.shopScene.replaceChildren(
-      artBox(shopSrc, shopSvg(state.shopLevel), "stage-shop-art", () => {
+      artBox(shopSrc, shopSceneSvg(state.shopLevel, ownedDecor, decorStyle), "stage-shop-art", () => {
         const sign = dom.shopScene.querySelector(".shop-sign");
         if (sign) sign.remove();
       }),
     );
     if (shopSrc) dom.shopScene.append(el("span", "shop-sign", "万宝阁"));
     lastShopLevel = state.shopLevel;
+    lastDecorKey = decorKey;
   }
   ensureOwnerNode();
   ensureGuestNode();

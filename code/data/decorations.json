@@ -1,0 +1,83 @@
+[
+    {
+        "id": "deco_lantern",
+        "name": "红灯笼",
+        "desc": "门口一对红灯笼，夜里也亮堂。",
+        "category": "灯饰",
+        "cost": 600,
+        "required_level": 1,
+        "effects": { "budget_bonus": 0.02, "customer_bonus": 1 }
+    },
+    {
+        "id": "deco_sign",
+        "name": "烫金招牌",
+        "desc": "请匠人重新描金，隔着半条街都认得。",
+        "category": "招牌",
+        "cost": 1800,
+        "required_level": 2,
+        "effects": { "budget_bonus": 0.03, "reputation": 3 }
+    },
+    {
+        "id": "deco_incense",
+        "name": "檀香烟炉",
+        "desc": "一炉檀香，客人进门先松三分神。",
+        "category": "陈设",
+        "cost": 2600,
+        "required_level": 2,
+        "effects": { "budget_bonus": 0.03, "wait_bonus": 1 }
+    },
+    {
+        "id": "deco_carpet",
+        "name": "织锦地毯",
+        "desc": "踩上去软和，客人愿意多站一会儿。",
+        "category": "陈设",
+        "cost": 3200,
+        "required_level": 3,
+        "effects": { "budget_bonus": 0.03, "wait_bonus": 1 }
+    },
+    {
+        "id": "deco_scroll",
+        "name": "名家字画",
+        "desc": "坊市里小有名气的老先生题的匾。",
+        "category": "陈设",
+        "cost": 6000,
+        "required_level": 3,
+        "effects": { "budget_bonus": 0.04, "reputation": 5 }
+    },
+    {
+        "id": "deco_arrays",
+        "name": "聚灵小阵",
+        "desc": "把散在街上的灵气拢一拢，铺子里更好做买卖。",
+        "category": "阵法",
+        "cost": 12000,
+        "required_level": 4,
+        "effects": { "budget_bonus": 0.05, "customer_bonus": 1 }
+    },
+    {
+        "id": "deco_lattice",
+        "name": "雕花窗棂",
+        "desc": "窗棂雕得精细，日头照进来像一幅画。",
+        "category": "陈设",
+        "cost": 15000,
+        "required_level": 4,
+        "effects": { "budget_bonus": 0.04, "reputation": 6 }
+    },
+    {
+        "id": "deco_jade_screen",
+        "name": "玉屏风",
+        "desc": "整块青玉打磨成的屏风，坊市里独一份。",
+        "category": "陈设",
+        "cost": 30000,
+        "required_level": 5,
+        "effects": { "budget_bonus": 0.06, "reputation": 10 }
+    },
+    {
+        "id": "deco_spirit_spring",
+        "name": "灵泉小池",
+        "desc": "后院引一眼灵泉，水声能压住街上的嘈杂。",
+        "category": "阵法",
+        "cost": 45000,
+        "required_level": 5,
+        "effects": { "budget_bonus": 0.06, "customer_bonus": 1, "wait_bonus": 1 }
+    }
+]

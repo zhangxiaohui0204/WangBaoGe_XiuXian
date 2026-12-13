@@ -6,6 +6,7 @@ const StorySystem = preload("res://scripts/systems/story.gd")
 const EndingsSystem = preload("res://scripts/systems/endings.gd")
 const AchievementsSystem = preload("res://scripts/systems/achievements.gd")
 const DailySystem = preload("res://scripts/systems/daily_tasks.gd")
+const DecorationSystem = preload("res://scripts/systems/decorations.gd")
 const EndingPanelScript = preload("res://scripts/ui/ending_panel.gd")
 
 var MOOD_TEXT := {
@@ -133,6 +134,7 @@ func _build_ui() -> void:
     manage_panel.hire_requested.connect(_on_hire_employee)
     manage_panel.train_requested.connect(_on_train_employee)
     manage_panel.daily_claim_requested.connect(_on_claim_daily)
+    manage_panel.decoration_buy_requested.connect(_on_decoration_request)
     manage_panel.fire_requested.connect(_on_fire_employee)
     manage_panel.build_requested.connect(_on_build_crafting)
     manage_panel.assign_requested.connect(_on_assign_employee)
@@ -201,8 +203,9 @@ func _after_state_loaded() -> void:
     else:
         queue = CustomerAI.build_queue(
             GameState.day, GameState.seed_value, GameState.shop_level, Data.shop_levels,
-            Employees.queue_wait_bonus(GameState), GameState.region,
-            Employees.sales_budget_bonus(GameState),
+            Employees.queue_wait_bonus(GameState) + DecorationSystem.wait_bonus(GameState, Data.decorations), GameState.region,
+            Employees.sales_budget_bonus(GameState) + DecorationSystem.budget_bonus(GameState, Data.decorations),
+            DecorationSystem.customer_bonus(GameState, Data.decorations),
         )
     GameState.queue = queue
     current = {}
@@ -727,8 +730,9 @@ func _on_close_shop() -> void:
     _rebuild_goods_order()
     queue = CustomerAI.build_queue(
         GameState.day, GameState.seed_value, GameState.shop_level, Data.shop_levels,
-        Employees.queue_wait_bonus(GameState), GameState.region,
-        Employees.sales_budget_bonus(GameState),
+        Employees.queue_wait_bonus(GameState) + DecorationSystem.wait_bonus(GameState, Data.decorations), GameState.region,
+        Employees.sales_budget_bonus(GameState) + DecorationSystem.budget_bonus(GameState, Data.decorations),
+        DecorationSystem.customer_bonus(GameState, Data.decorations),
     )
     GameState.queue = queue
     appraised = {}
@@ -959,6 +963,29 @@ func _on_train_employee(employee_id: String) -> void:
         _toast("培养完成，花费 %d 灵石%s。" % [int(result.get("cost", 0)), promotion_text])
     else:
         _toast("培养失败：" + String(result.get("reason", "")))
+    manage_panel.refresh()
+    _refresh_all()
+
+
+func _on_decoration_request(request_id: String) -> void:
+    var request := String(request_id)
+    if request.begins_with("style:"):
+        var style_result := DecorationSystem.set_style(GameState, request.substr("style:".length()))
+        if bool(style_result.get("ok", false)):
+            _toast("店面风格已换成%s。" % String(style_result.get("style", "")))
+        else:
+            _toast("更换失败：" + String(style_result.get("reason", "")))
+        manage_panel.refresh()
+        _refresh_all()
+        return
+    var result := DecorationSystem.buy(GameState, request, Data.decorations)
+    if bool(result.get("ok", false)):
+        _toast("已购置「%s」，花费 %d 灵石。" % [
+            String((result.get("decoration", {}) as Dictionary).get("name", "装修")),
+            int(result.get("cost", 0)),
+        ])
+    else:
+        _toast("购置失败：" + String(result.get("reason", "")))
     manage_panel.refresh()
     _refresh_all()
 

@@ -6,6 +6,7 @@ extends Node
 
 const EndingsSystem = preload("res://scripts/systems/endings.gd")
 const DailySystem = preload("res://scripts/systems/daily_tasks.gd")
+const DecorationSystem = preload("res://scripts/systems/decorations.gd")
 
 var travels := 0
 var traveled_yunhai := false
@@ -54,8 +55,9 @@ func _ready() -> void:
         _handle_consignment()
         var queue := CustomerAI.build_queue(
             GameState.day, GameState.seed_value, GameState.shop_level, Data.shop_levels,
-            Employees.queue_wait_bonus(GameState), GameState.region,
-            Employees.sales_budget_bonus(GameState),
+            Employees.queue_wait_bonus(GameState) + DecorationSystem.wait_bonus(GameState, Data.decorations), GameState.region,
+            Employees.sales_budget_bonus(GameState) + DecorationSystem.budget_bonus(GameState, Data.decorations),
+            DecorationSystem.customer_bonus(GameState, Data.decorations),
         )
         while GameState.time_left > 0 and not queue.is_empty():
             var raw_guest = queue.pop_front()
@@ -110,10 +112,10 @@ func _ready() -> void:
                 break
             upgrades.append([GameState.day, GameState.shop_level])
         _try_hire()
+        _try_buy_decor()
         _try_train()
         _try_breakthrough()
         _track_day(day_index + 1)
-
     var final_ending := EndingsSystem.status(GameState, Data.endings)
     var chosen_ending := ""
     if int(GameState.story.get("step", 0)) >= Data.story.size():
@@ -162,6 +164,7 @@ func _ready() -> void:
         "legacyRuns": int(GameState.legacy.get("runs", 0)),
         "achievements": (GameState.achievements.get("unlocked", []) as Array).size(),
         "achievementMilestones": (GameState.achievements.get("milestones", []) as Array).size(),
+        "decorations": (GameState.decorations.get("owned", []) as Array).size(),
     }
     print("GODOT SIM %dD: " % total_days, summary)
     print("STORY_TIMELINE ", story_timeline)
@@ -210,6 +213,20 @@ func _hire_by_role(role: String, want_count: int) -> void:
     if candidates.is_empty():
         return
     Employees.hire(GameState, candidates[0], Data.shop_levels, Data.employee_traits)
+
+
+func _try_buy_decor() -> void:
+    for item in Data.decorations:
+        if not (item is Dictionary):
+            continue
+        var id := String((item as Dictionary).get("id", ""))
+        if (GameState.decorations.get("owned", []) as Array).has(id):
+            continue
+        if int(GameState.shop_level) < int((item as Dictionary).get("required_level", 1)):
+            continue
+        if int(GameState.money) < int((item as Dictionary).get("cost", 0)) + 45000:
+            continue
+        DecorationSystem.buy(GameState, id, Data.decorations)
 
 
 func _try_train() -> void:

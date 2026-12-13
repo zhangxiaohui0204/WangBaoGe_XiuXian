@@ -418,6 +418,61 @@ export function shopSvg(level) {
   </svg>`;
 }
 
+function decorationOverlay(owned, style) {
+  const set = new Set(Array.isArray(owned) ? owned : []);
+  const palette = {
+    classic: { accent: "#8C6239", glow: "#F6DE9A", tone: "#C9A46B" },
+    crimson: { accent: "#B23A2A", glow: "#FFD07A", tone: "#D98E6E" },
+    jade: { accent: "#4F8B7A", glow: "#B8F0E2", tone: "#9CC9B4" },
+  }[style] ?? { accent: "#8C6239", glow: "#F6DE9A", tone: "#C9A46B" };
+  const parts = [];
+
+  if (set.has("deco_lantern")) {
+    parts.push(`<g><rect x="150" y="34" width="4" height="18" fill="${INK}"/><ellipse cx="152" cy="66" rx="15" ry="19" fill="#C8402F" stroke="${INK}" stroke-width="3"/><rect x="142" y="44" width="20" height="5" fill="${palette.glow}"/></g>`);
+    parts.push(`<g><rect x="566" y="34" width="4" height="18" fill="${INK}"/><ellipse cx="568" cy="66" rx="15" ry="19" fill="#C8402F" stroke="${INK}" stroke-width="3"/><rect x="558" y="44" width="20" height="5" fill="${palette.glow}"/></g>`);
+  }
+  if (set.has("deco_sign")) {
+    parts.push(`<rect x="256" y="56" width="208" height="52" rx="6" fill="none" stroke="${palette.glow}" stroke-width="4"/>`);
+  }
+  if (set.has("deco_incense")) {
+    parts.push(`<g><ellipse cx="640" cy="238" rx="24" ry="7" fill="#5A3E28"/><path d="M640 230 q-8 -18 0 -30 q8 12 0 30" fill="none" stroke="#D9D2C4" stroke-width="2.5"/></g>`);
+  }
+  if (set.has("deco_carpet")) {
+    parts.push(`<path d="M250 262 h220 l-14 30 h-192 Z" fill="${palette.tone}" stroke="${INK}" stroke-width="3" opacity="0.9"/>`);
+  }
+  if (set.has("deco_scroll")) {
+    parts.push(`<g><rect x="60" y="70" width="70" height="34" rx="3" fill="#EFE7DA" stroke="${INK}" stroke-width="3"/><path d="M70 82 h50 M70 90 h36" stroke="${INK}" stroke-width="2"/></g>`);
+  }
+  if (set.has("deco_arrays")) {
+    parts.push(`<g opacity="0.8"><circle cx="360" cy="246" r="44" fill="none" stroke="${palette.glow}" stroke-width="2.5" stroke-dasharray="7 9"/><circle cx="360" cy="246" r="28" fill="none" stroke="${palette.glow}" stroke-width="2" stroke-dasharray="5 7"/></g>`);
+  }
+  if (set.has("deco_lattice")) {
+    parts.push(`<g>${[0, 1, 2, 3].map((i) => `<path d="M496 ${132 + i * 22} l36 -8 l32 14 l30 -6" fill="none" stroke="${INK}" stroke-width="2" opacity="0.7"/>`).join("")}</g>`);
+  }
+  if (set.has("deco_jade_screen")) {
+    parts.push(`<g><path d="M70 232 v-84 q0 -8 8 -8 h84 q8 0 8 8 v84 Z" fill="#9AD3C4" stroke="${INK}" stroke-width="4" opacity="0.95"/><path d="M84 220 v-64 M104 220 v-64 M124 220 v-64 M144 220 v-64" stroke="#5E9C8A" stroke-width="2"/></g>`);
+  }
+  if (set.has("deco_spirit_spring")) {
+    parts.push(`<g><ellipse cx="606" cy="246" rx="52" ry="14" fill="#7FB7D6" stroke="${INK}" stroke-width="3"/><path d="M580 242 q10 -8 20 0 q10 8 20 0" fill="none" stroke="#D6F1FF" stroke-width="3"/></g>`);
+  }
+  if (style !== "classic") {
+    parts.push(`<rect x="46" y="18" width="26" height="236" fill="${palette.accent}" stroke="${INK}" stroke-width="4" opacity="0.55"/>`);
+    parts.push(`<rect x="648" y="18" width="26" height="236" fill="${palette.accent}" stroke="${INK}" stroke-width="4" opacity="0.55"/>`);
+  }
+  return parts.join("");
+}
+
+export function shopSceneSvg(level, decorations = null, style = "classic") {
+  const base = shopSvg(level);
+  if (!decorations || decorationArrayEmpty(decorations)) return base;
+  const overlay = decorationOverlay(decorations, style);
+  return base.replace("</svg>", `${overlay}</svg>`);
+}
+
+function decorationArrayEmpty(owned) {
+  return !Array.isArray(owned) || owned.length === 0;
+}
+
 // ────────────────────────── 货品图标 ──────────────────────────
 
 const CATEGORY_GLYPH = {

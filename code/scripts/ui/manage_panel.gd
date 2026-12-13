@@ -5,12 +5,14 @@ extends Control
 
 const AchievementsSystem = preload("res://scripts/systems/achievements.gd")
 const DailySystem = preload("res://scripts/systems/daily_tasks.gd")
+const DecorationSystem = preload("res://scripts/systems/decorations.gd")
 
 signal close_pressed
 signal hire_requested(employee_id: String)
 signal fire_requested(employee_id: String)
 signal train_requested(employee_id: String)
 signal daily_claim_requested(task_id: String)
+signal decoration_buy_requested(decoration_id: String)
 signal build_requested(building_id: String)
 signal assign_requested(employee_id: String, building_id: String)
 signal unassign_requested(building_id: String)
@@ -79,6 +81,7 @@ func _init() -> void:
     _add_tab(tab_row, "map", "地图")
     _add_tab(tab_row, "achievements", "成就")
     _add_tab(tab_row, "daily", "任务")
+    _add_tab(tab_row, "decor", "装修")
     col.add_child(UITheme.separator())
 
     var scroll := ScrollContainer.new()
@@ -141,6 +144,8 @@ func refresh() -> void:
             _build_achievements()
         "daily":
             _build_daily()
+        "decor":
+            _build_decor()
         _:
             _placeholder("")
     var spacer := Control.new()
@@ -827,4 +832,65 @@ func _build_daily() -> void:
         claim.disabled = bool(task.get("claimed", false)) or int(task.get("current", 0)) < int(task.get("target", 1))
         claim.pressed.connect(func(): daily_claim_requested.emit(String(task.get("id", ""))))
         col.add_child(claim)
+        _body.add_child(card)
+
+
+func _build_decor() -> void:
+    var info := DecorationSystem.summary(GameState, Data.decorations)
+    _body.add_child(UITheme.label("装修 %d / %d · 预算 +%d%% · 客流 +%d · 耐心 +%d · 声望 +%d" % [
+        int(info.get("ownedCount", 0)), (info.get("list", []) as Array).size(),
+        int(round(float(info.get("budgetBonus", 0.0)) * 100.0)),
+        int(info.get("customerBonus", 0)),
+        int(info.get("waitBonus", 0)),
+        int(info.get("reputationBonus", 0)),
+    ], 16, UITheme.C_GOLD))
+    var style_row := HBoxContainer.new()
+    style_row.add_theme_constant_override("separation", 6)
+    _body.add_child(style_row)
+    for style in DecorationSystem.STYLES:
+        var style_id := String((style as Dictionary).get("id", ""))
+        var btn := UITheme.button(String((style as Dictionary).get("name", style_id)), UITheme.C_PANEL_2)
+        btn.custom_minimum_size = Vector2(72, 30)
+        btn.tooltip_text = String((style as Dictionary).get("desc", ""))
+        btn.pressed.connect(func(): decoration_buy_requested.emit("style:" + style_id))
+        style_row.add_child(btn)
+    for raw in info.get("list", []):
+        if not (raw is Dictionary):
+            continue
+        var item: Dictionary = raw
+        var owned := bool(item.get("owned", false))
+        var card := UITheme.make_panel(
+            UITheme.C_PANEL_2, UITheme.C_GOLD if owned else UITheme.C_LINE)
+        var col := VBoxContainer.new()
+        col.add_theme_constant_override("separation", 4)
+        card.add_child(col)
+        col.add_child(UITheme.label("%s · %s" % [
+            String(item.get("name", "")), String(item.get("category", "陈设")),
+        ], 14, UITheme.C_TEXT))
+        var desc := UITheme.label(String(item.get("desc", "")), 12, UITheme.C_MUTED)
+        desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+        col.add_child(desc)
+        var effects = item.get("effects", {})
+        var parts: Array = []
+        if effects is Dictionary:
+            if float((effects as Dictionary).get("budget_bonus", 0.0)) > 0:
+                parts.append("预算 +%d%%" % int(round(float((effects as Dictionary).get("budget_bonus", 0.0)) * 100.0)))
+            if int((effects as Dictionary).get("customer_bonus", 0)) > 0:
+                parts.append("客流 +%d" % int((effects as Dictionary).get("customer_bonus", 0)))
+            if int((effects as Dictionary).get("wait_bonus", 0)) > 0:
+                parts.append("耐心 +%d" % int((effects as Dictionary).get("wait_bonus", 0)))
+            if int((effects as Dictionary).get("reputation", 0)) > 0:
+                parts.append("声望 +%d" % int((effects as Dictionary).get("reputation", 0)))
+        col.add_child(UITheme.label("%s · 需 Lv.%d · %d 灵石" % [
+            " · ".join(parts), int(item.get("requiredLevel", 1)), int(item.get("cost", 0)),
+        ], 12, UITheme.C_TEXT))
+        if owned:
+            col.add_child(UITheme.label("已购置", 12, UITheme.C_GOLD))
+        else:
+            var buy := UITheme.button("购置 %d" % int(item.get("cost", 0)), UITheme.C_GOLD)
+            buy.custom_minimum_size = Vector2(0, 32)
+            buy.disabled = int(GameState.shop_level) < int(item.get("requiredLevel", 1)) \
+                or int(GameState.money) < int(item.get("cost", 0))
+            buy.pressed.connect(func(): decoration_buy_requested.emit(String(item.get("id", ""))))
+            col.add_child(buy)
         _body.add_child(card)

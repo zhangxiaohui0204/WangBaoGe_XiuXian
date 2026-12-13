@@ -37,7 +37,8 @@ static func crowd_mix(customers: Array, shop_level: int) -> Dictionary:
 
 
 static func build_queue(day: int, seed_value: int, shop_level: int, shop_levels: Array,
-        wait_bonus: int = 0, region_mods: Dictionary = {}, budget_bonus: float = 0.0) -> Array:
+        wait_bonus: int = 0, region_mods: Dictionary = {}, budget_bonus: float = 0.0,
+        customer_bonus: int = 0) -> Array:
     var queue: Array = []
     var templates: Array = Data.customers
     if templates.is_empty():
@@ -60,7 +61,7 @@ static func build_queue(day: int, seed_value: int, shop_level: int, shop_levels:
     var info := Economy.level_info_for_level(shop_level, shop_levels)
     var base_count: int = max(1, int(info.get("customers_per_day", 3)) + (1 if rng.randf() < 0.35 else 0))
     var customer_modifier: float = max(0.1, float(region_mods.get("customerModifier", 1.0)))
-    var count: int = max(1, int(floor(float(base_count) * customer_modifier)))
+    var count: int = max(1, int(floor(float(base_count) * customer_modifier)) + clampi(customer_bonus, 0, 2))
     var budget_scale: float = float(info.get("budget_scale", 1.0)) * max(0.1, float(region_mods.get("budgetModifier", 1.0))) * (1.0 + clamp(budget_bonus, 0.0, 0.15))
 
     for i in count:

@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import * as Game from "../web/game.mjs";
 import * as Endings from "../web/endings.mjs";
 import * as Daily from "../web/daily.mjs";
+import * as Decorations from "../web/decorations.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DATA_ROOT = path.resolve(HERE, "..", "data");
@@ -34,6 +35,7 @@ const employeeLevels = read("employee_levels.json");
 const achievements = read("achievements.json");
 const achievementMilestones = read("achievement_milestones.json");
 const dailyTasks = read("daily_tasks.json");
+const decorationDefs = read("decorations.json");
 const buildings = read("buildings.json");
 const recipes = read("recipes.json");
 const sects = read("sects.json");
@@ -277,11 +279,22 @@ function tryBreakthrough() {
   if (check.ok && (check.cost === 0 || canPay(check.cost, 500))) Game.breakthrough(state);
 }
 
+function tryBuyDecor() {
+  for (const item of decorationDefs) {
+    if (state.decorations.owned.includes(item.id)) continue;
+    if (state.shopLevel < Number(item.required_level ?? 1)) continue;
+    if (state.money < Number(item.cost ?? 0) + 45000) continue;
+    Decorations.buyDecoration(state, item.id, decorationDefs);
+  }
+}
+
 function sellDay() {
   state.timeLeft = Game.timeSlotsFor(state, shopLevels);
   state.queue = Game.buildQueue(
     customers, state.day, state.seed, state.shopLevel, shopLevels,
-    Game.queueWaitBonus(state), state.region, Game.salesBudgetBonus(state),
+    Game.queueWaitBonus(state) + Decorations.decorationWaitBonus(state, decorationDefs), state.region,
+    Game.salesBudgetBonus(state) + Decorations.decorationBudgetBonus(state, decorationDefs),
+    Decorations.decorationCustomerBonus(state, decorationDefs),
   );
   while (state.timeLeft > 0 && state.queue.length > 0) {
     const customer = state.queue.shift();
@@ -330,8 +343,9 @@ for (let day = 1; day <= totalDays; day += 1) {
   }
 
   tryHire();
-  tryTrain();
   tryBuild();
+  tryBuyDecor();
+  tryTrain();
   state.events.pending = Game.rollDailyEvents(state, events, shopLevels, sects);
   resolveEvents();
   Game.refreshAuctions(state, auctions, goods, shopLevels);
@@ -450,6 +464,7 @@ console.log("FACTION_SUMMARY " + JSON.stringify({
   legacyRuns: state.legacy.runs,
   achievements: state.achievements.unlocked.length,
   achievementMilestones: state.achievements.milestones.length,
+  decorations: state.decorations.owned.length,
 }));
 if (process.env.GOODS_STATS) {
   const rows = [...goodsStats.entries()]
