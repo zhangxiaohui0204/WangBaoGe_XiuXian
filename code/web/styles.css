@@ -699,6 +699,7 @@ body {
 .ending-req { font-size: 12px; color: var(--muted); }
 .ending-req.done { color: var(--jade); }
 .ending-chosen { margin: 4px 0 0; font-size: 13px; color: var(--gold); }
+.ending-gallery { margin: 0 0 4px; font-size: 12px; color: var(--jade); }
 
 .slot-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
 .slot-card {

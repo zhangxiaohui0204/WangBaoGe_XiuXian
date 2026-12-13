@@ -44,7 +44,7 @@ export const RULES = Object.freeze({
   // 时辰与雇员
   baseTimeSlots: 4,
   autoServePriceFactor: 0.95,
-  autoServeBudgetCap: 800,
+  autoServeBudgetCap: 1000,
   unpaidQuitDays: 3,
   employeeDailyExp: 1,
   employeeTrainExp: 10,
@@ -640,7 +640,7 @@ function autoServeCustomer(state, customer, goodsList) {
   const clerk = employees.find(
     (item) => item.role === "clerk" && Number(item.servedToday ?? 0) < Number(item.auto_serve_limit ?? 1),
   );
-  const budgetCap = RULES.autoServeBudgetCap + employeeSalesTotal(state) * 30;
+  const budgetCap = RULES.autoServeBudgetCap + employeeSalesTotal(state) * 40;
   if (!clerk || !canAutoServe(customer, budgetCap)) return null;
 
   const budget = Number(customer.budget ?? 0);

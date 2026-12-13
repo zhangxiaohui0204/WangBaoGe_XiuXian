@@ -3,10 +3,12 @@ extends Control
 ## 标题界面：继续上次 / 选择存档 / 新游戏（新游戏后进入道途选择）。
 
 signal new_game_requested
+signal new_game_plus_requested
 signal slots_requested
 signal load_slot_requested(slot: String)
 
 var _continue_btn: Button
+var _plus_btn: Button
 var _recent_label: Label
 var _notes: VBoxContainer
 
@@ -56,6 +58,12 @@ func _init() -> void:
     _continue_btn.pressed.connect(_on_continue)
     actions.add_child(_continue_btn)
 
+    _plus_btn = UITheme.button("二周目", UITheme.C_GOLD)
+    _plus_btn.custom_minimum_size = Vector2(0, 42)
+    _plus_btn.visible = false
+    _plus_btn.pressed.connect(func(): new_game_plus_requested.emit())
+    actions.add_child(_plus_btn)
+
     var slots_btn := UITheme.button("选择存档", UITheme.C_PANEL_2)
     slots_btn.custom_minimum_size = Vector2(0, 42)
     slots_btn.pressed.connect(func(): slots_requested.emit())
@@ -93,6 +101,13 @@ func open(migration: Dictionary = {}) -> void:
 
     for child in _notes.get_children():
         child.queue_free()
+    var legacy := SaveManager.load_legacy()
+    _plus_btn.visible = int(legacy.get("runs", 0)) > 0
+    if _plus_btn.visible:
+        _notes.add_child(UITheme.label(
+            "继承记录：已见结局 %d/3 · 二周目 %d 次 · 新周目开局声望 +5" % [
+                (legacy.get("endings", []) as Array).size(), int(legacy.get("runs", 0)),
+            ], 13, UITheme.C_JADE))
     if bool(migration.get("migrated", false)):
         _notes.add_child(UITheme.label("旧版单槽存档已迁移到「存档 1」。", 13, UITheme.C_JADE))
     if bool(migration.get("backup", false)):

@@ -146,5 +146,18 @@ static func choose(state, ending_id: String, endings_data) -> Dictionary:
     return {"ok": true, "ending": target}
 
 
+static func merge_legacy(a, b) -> Dictionary:
+    var left := sanitize_legacy(a)
+    var right := sanitize_legacy(b)
+    var endings: Array = left.get("endings", []).duplicate()
+    for id in right.get("endings", []):
+        if not endings.has(id):
+            endings.append(id)
+    return {
+        "runs": max(int(left.get("runs", 0)), int(right.get("runs", 0))),
+        "endings": endings,
+    }
+
+
 static func new_game_plus_legacy(state) -> Dictionary:
     return sanitize_legacy(state.legacy if state != null else {})

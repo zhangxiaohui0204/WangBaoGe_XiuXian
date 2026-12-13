@@ -107,6 +107,16 @@ export function chooseEnding(state, endingId, endingData) {
   return { ok: true, ending: target };
 }
 
+/** 合并两份结局图鉴：取较多次数，结局取并集。 */
+export function mergeLegacy(a, b) {
+  const left = sanitizeLegacy(a);
+  const right = sanitizeLegacy(b);
+  return {
+    runs: Math.max(left.runs, right.runs),
+    endings: uniqueStrings([...left.endings, ...right.endings]),
+  };
+}
+
 /** 二周目继承：只带通关记录，不带经济。 */
 export function newGamePlusLegacy(state) {
   return sanitizeLegacy(state?.legacy);

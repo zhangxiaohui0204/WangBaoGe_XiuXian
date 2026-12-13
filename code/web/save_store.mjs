@@ -5,6 +5,7 @@
  */
 
 import { deserialize, serialize } from "./game.mjs";
+import { sanitizeLegacy, mergeLegacy } from "./endings.mjs";
 
 export const AUTO_SLOT = "auto";
 export const MANUAL_SLOTS = ["slot_1", "slot_2", "slot_3"];
@@ -13,6 +14,7 @@ export const ALL_SLOTS = [AUTO_SLOT, ...MANUAL_SLOTS];
 const KEY_PREFIX = "tobegod_shop_save_v2_";
 const LEGACY_KEY = "tobegod_shop_save_v1";
 const LEGACY_BACKUP_KEY = "tobegod_shop_save_v1_backup";
+const LEGACY_STORE_KEY = "tobegod_shop_legacy_v1";
 
 const SLOT_LABELS = {
   auto: "自动存档",
@@ -105,6 +107,46 @@ export function deleteSlot(slot, storage) {
   if (!target) return false;
   try {
     target.removeItem(keyFor(slot));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** 全局结局图鉴：不依赖当前存档，标题界面也能读到。 */
+export function readLegacy(storage) {
+  const target = store(storage);
+  if (!target) return sanitizeLegacy(null);
+  try {
+    const raw = target.getItem(LEGACY_STORE_KEY);
+    return sanitizeLegacy(raw ? JSON.parse(raw) : null);
+  } catch {
+    return sanitizeLegacy(null);
+  }
+}
+
+export function writeLegacy(legacy, storage) {
+  const target = store(storage);
+  if (!target) return false;
+  try {
+    target.setItem(LEGACY_STORE_KEY, JSON.stringify(sanitizeLegacy(legacy)));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function recordLegacy(legacy, storage) {
+  const merged = mergeLegacy(readLegacy(storage), legacy);
+  writeLegacy(merged, storage);
+  return merged;
+}
+
+export function clearLegacy(storage) {
+  const target = store(storage);
+  if (!target) return false;
+  try {
+    target.removeItem(LEGACY_STORE_KEY);
     return true;
   } catch {
     return false;

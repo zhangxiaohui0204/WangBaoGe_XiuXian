@@ -77,6 +77,7 @@ func _populate(status: Dictionary) -> void:
     var chosen := String(status.get("chosen", ""))
     var seen := int(status.get("seenCount", 0))
     var legacy: Dictionary = status.get("legacy", {})
+    var seen_ids: Array = legacy.get("endings", [])
     var runs := int(legacy.get("runs", 0))
     var endings: Array = status.get("endings", [])
 
@@ -94,7 +95,7 @@ func _populate(status: Dictionary) -> void:
     for entry in endings:
         if not (entry is Dictionary):
             continue
-        _body.add_child(_ending_card(entry, chosen))
+        _body.add_child(_ending_card(entry, chosen, seen_ids))
 
     if not chosen.is_empty():
         _body.add_child(UITheme.separator())
@@ -110,7 +111,7 @@ func _populate(status: Dictionary) -> void:
         _body.add_child(UITheme.label("选择后本局结束，可在结局页开启二周目。", 12, UITheme.C_MUTED))
 
 
-func _ending_card(entry: Dictionary, chosen: String) -> Control:
+func _ending_card(entry: Dictionary, chosen: String, seen_ids: Array) -> Control:
     var unlocked := bool(entry.get("unlocked", false))
     var selected := String(entry.get("id", "")) == chosen
     var border := UITheme.C_GOLD if (unlocked or selected) else UITheme.C_LINE
@@ -137,6 +138,10 @@ func _ending_card(entry: Dictionary, chosen: String) -> Control:
                 current, target,
             ], 12, UITheme.C_JADE if done else UITheme.C_MUTED))
 
+    col.add_child(UITheme.label(
+            "图鉴：%s" % ("已见" if seen_ids.has(String(entry.get("id", ""))) else "未收录"),
+            12, UITheme.C_JADE if seen_ids.has(String(entry.get("id", ""))) else UITheme.C_MUTED))
+
     if selected:
         col.add_child(UITheme.label("本局已择此道", 13, UITheme.C_GOLD))
     elif not chosen.is_empty():
@@ -147,6 +152,7 @@ func _ending_card(entry: Dictionary, chosen: String) -> Control:
         pick.pressed.connect(func():
             var result := EndingsSystem.choose(GameState, String(entry.get("id", "")), Data.endings)
             if bool(result.get("ok", false)):
+                SaveManager.record_legacy(GameState.legacy)
                 state_changed.emit()
                 _populate(EndingsSystem.status(GameState, Data.endings))
         )
