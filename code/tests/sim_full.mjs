@@ -28,6 +28,7 @@ const customers = read("customers.json");
 const shopLevels = read("shop_levels.json");
 const peddlers = read("peddlers.json");
 const employees = read("employees.json");
+const employeeTraits = read("employee_traits.json");
 const buildings = read("buildings.json");
 const recipes = read("recipes.json");
 const sects = read("sects.json");
@@ -91,7 +92,7 @@ function hireByRole(role, wantCount) {
     .filter((template) => Number(template.unlock_shop_level ?? 1) <= state.shopLevel)
     .filter((template) => canPay(Number(template.hire_cost ?? 0), 200))
     .sort((a, b) => Number(b.level ?? 1) - Number(a.level ?? 1));
-  if (candidates[0]) Game.hireEmployee(state, candidates[0], shopLevels);
+  if (candidates[0]) Game.hireEmployee(state, candidates[0], shopLevels, employeeTraits);
 }
 
 function tryHire() {
@@ -254,7 +255,8 @@ function tryBreakthrough() {
 function sellDay() {
   state.timeLeft = Game.timeSlotsFor(state, shopLevels);
   state.queue = Game.buildQueue(
-    customers, state.day, state.seed, state.shopLevel, shopLevels, Game.clerkCount(state), state.region,
+    customers, state.day, state.seed, state.shopLevel, shopLevels,
+    Game.queueWaitBonus(state), state.region, Game.salesBudgetBonus(state),
   );
   while (state.timeLeft > 0 && state.queue.length > 0) {
     const customer = state.queue.shift();

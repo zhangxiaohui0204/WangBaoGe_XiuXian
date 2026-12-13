@@ -78,6 +78,7 @@ let customers = [];
 let shopLevels = [];
 let peddlers = [];
 let employeeTemplates = [];
+let employeeTraits = [];
 let buildings = [];
 let recipes = [];
 let sects = [];
@@ -128,6 +129,7 @@ async function boot() {
       fetch("/data/shop_levels.json", { cache: "no-store" }),
       fetch("/data/peddlers.json", { cache: "no-store" }),
       fetch("/data/employees.json", { cache: "no-store" }),
+      fetch("/data/employee_traits.json", { cache: "no-store" }),
       fetch("/data/buildings.json", { cache: "no-store" }),
       fetch("/data/recipes.json", { cache: "no-store" }),
       fetch("/data/sects.json", { cache: "no-store" }),
@@ -143,7 +145,7 @@ async function boot() {
     ]);
     const [
       goodsResponse, customersResponse, levelsResponse, peddlersResponse,
-      employeesResponse, buildingsResponse, recipesResponse, sectsResponse,
+      employeesResponse, employeeTraitsResponse, buildingsResponse, recipesResponse, sectsResponse,
       eventsResponse, auctionsResponse, commissionsResponse, regionsResponse,
       factionsResponse, factionGoodsResponse, storyResponse, rivalsResponse,
       endingsResponse,
@@ -159,6 +161,7 @@ async function boot() {
     shopLevels = await levelsResponse.json();
     peddlers = await peddlersResponse.json();
     employeeTemplates = await employeesResponse.json();
+    employeeTraits = await employeeTraitsResponse.json();
     buildings = await buildingsResponse.json();
     recipes = await recipesResponse.json();
     sects = await sectsResponse.json();
@@ -182,7 +185,7 @@ async function boot() {
 
 function startNewGame(factionId = "", legacy = null) {
   state = Game.newGame(goodsList, shopLevels, Date.now(), factionId, Boolean(factionId), legacy);
-  queue = Game.buildQueue(customers, state.day, state.seed, state.shopLevel, shopLevels, Game.clerkCount(state), state.region);
+  queue = Game.buildQueue(customers, state.day, state.seed, state.shopLevel, shopLevels, Game.queueWaitBonus(state), state.region, Game.salesBudgetBonus(state));
   state.queue = queue;
   state.peddler = Game.rollPeddler(state, peddlers, goodsList, shopLevels);
   resetCounter();
@@ -542,7 +545,7 @@ function closeShop() {
   }
   state.queue = queue;
   const report = Game.endDay(state, goodsList, shopLevels, recipes, buildings, sects, storyData, marketData, endingData);
-  queue = Game.buildQueue(customers, state.day, state.seed, state.shopLevel, shopLevels, Game.clerkCount(state), state.region);
+  queue = Game.buildQueue(customers, state.day, state.seed, state.shopLevel, shopLevels, Game.queueWaitBonus(state), state.region, Game.salesBudgetBonus(state));
   state.queue = queue;
   state.peddler = Game.rollPeddler(state, peddlers, goodsList, shopLevels);
   state.events.pending = Game.rollDailyEvents(state, eventTemplates, shopLevels, sects);
@@ -650,14 +653,37 @@ function roleLabel(role) {
   return "伙计";
 }
 
+function traitLabel(traits) {
+  const names = [];
+  for (const trait of Array.isArray(traits) ? traits : []) {
+    if (typeof trait === "string") {
+      const found = employeeTraits.find((item) => item.id === trait);
+      names.push(found?.name ?? trait);
+    } else if (trait && typeof trait === "object") {
+      names.push(String(trait.name ?? trait.id ?? ""));
+    }
+  }
+  return names.filter(Boolean).join("、");
+}
+
+function traitTitle(traits) {
+  const lines = [];
+  for (const trait of Array.isArray(traits) ? traits : []) {
+    if (trait && typeof trait === "object" && trait.desc) lines.push(`${trait.name}：${trait.desc}`);
+  }
+  return lines.join("\n");
+}
+
 function renderEmployeeTab() {
   const hired = Array.isArray(state.employees) ? state.employees : [];
   const slots = Game.employeeSlots(state, shopLevels);
   const wage = Game.employeeWageTotal(state);
 
   const summary = el("div", "emp-summary");
+  const realmCap = Game.employeeRealmCap(state, shopLevels);
   summary.append(
     el("span", "stat", `雇员 ${hired.length}/${slots}`),
+    el("span", "stat muted", `可招修为 ≤ ${Game.realmName({ realmIndex: realmCap })}`),
     el("span", "stat muted", `日薪合计 ${wage}`),
     el("span", "stat jade", `时辰 ${state.timeLeft ?? 0}/${Game.timeSlotsFor(state, shopLevels)}`),
   );
@@ -670,13 +696,19 @@ function renderEmployeeTab() {
   for (const employee of hired) {
     const card = el("div", "emp-card");
     const main = el("div", "emp-main");
+    const traitNames = traitLabel(employee.traits);
+    const traitHelp = traitTitle(employee.traits);
+    const meta = el("span", "emp-meta",
+      `${Game.employeeRealmName(employee)} · 炼制 ${employee.craft ?? 0} · 售卖 ${employee.sales ?? 0} · ` +
+      `日薪 ${employee.wage ?? 0}` +
+      (employee.role === "clerk"
+        ? ` · 今日代接 ${employee.servedToday ?? 0}/${employee.auto_serve_limit ?? 0}`
+        : ` · 驻店${roleLabel(employee.role)}`) +
+      (traitNames ? ` · ${traitNames}` : ""));
+    if (traitHelp) meta.title = traitHelp;
     main.append(
       el("span", "emp-name", `${employee.name ?? "雇员"} · ${roleLabel(employee.role)}`),
-      el("span", "emp-meta",
-        `等级 ${employee.level ?? 1} · 技能 ${employee.skill ?? 1} · 日薪 ${employee.wage ?? 0} · ` +
-        (employee.role === "clerk"
-          ? `今日代接 ${employee.servedToday ?? 0}/${employee.auto_serve_limit ?? 0}`
-          : `驻店${roleLabel(employee.role)}`)),
+      meta,
     );
     card.append(main);
     const fire = miniButton(`解雇（补偿 ${employee.wage ?? 0}）`, "", () => doFireEmployee(employee.id));
@@ -699,30 +731,45 @@ function renderEmployeeTab() {
     const card = el("div", "emp-card");
     const main = el("div", "emp-main");
     const unlock = Number(template.unlock_shop_level ?? 1);
+    const templateTraits = (Array.isArray(template.traits) ? template.traits : [])
+      .map((id) => employeeTraits.find((trait) => trait.id === id))
+      .filter(Boolean);
+    const traitNames = templateTraits.map((trait) => trait.name).filter(Boolean).join("、");
+    const meta = el("span", "emp-meta",
+      `Lv.${unlock} 解锁 · ${Game.realmName({ realmIndex: Number(template.realm_index ?? 0) })} · ` +
+      `炼制 ${template.craft ?? 0} · 售卖 ${template.sales ?? 0} · 日薪 ${template.wage ?? 0}` +
+      (template.role === "clerk"
+        ? ` · 每天代接 ${template.auto_serve_limit ?? 1}`
+        : template.role === "guard" ? " · 护店" : " · 驻店生产") +
+      (traitNames ? ` · ${traitNames}` : ""));
+    const traitHelp = templateTraits
+      .filter((trait) => trait.desc)
+      .map((trait) => `${trait.name}：${trait.desc}`)
+      .join("\n");
+    if (traitHelp) meta.title = traitHelp;
     main.append(
       el("span", "emp-name", `${template.name ?? "雇员"} · ${roleLabel(template.role)}`),
-      el("span", "emp-meta",
-        `Lv.${unlock} 解锁 · 等级 ${template.level ?? 1} · 技能 ${template.skill ?? 1} · ` +
-        `日薪 ${template.wage ?? 0}` +
-        (template.role === "clerk"
-          ? ` · 每天代接 ${template.auto_serve_limit ?? 1}`
-          : template.role === "guard" ? " · 护店" : " · 驻店生产")),
+      meta,
     );
     card.append(main);
 
     const hire = miniButton(`雇佣 ${template.hire_cost ?? 0}`, "gold", () => doHireEmployee(template));
     const levelOk = Number(state.shopLevel) >= unlock;
+    const realmOk = Number(template.realm_index ?? 0) <= realmCap;
     const slotOk = hired.length < slots;
     const moneyOk = state.money >= Number(template.hire_cost ?? 0);
-    hire.disabled = !levelOk || !slotOk || !moneyOk;
-    hire.title = !levelOk ? `需铺子 Lv.${unlock}` : !slotOk ? "雇员槽已满" : !moneyOk ? "灵石不足" : "招聘";
+    hire.disabled = !levelOk || !realmOk || !slotOk || !moneyOk;
+    hire.title = !levelOk ? `需铺子 Lv.${unlock}`
+      : !realmOk ? `当前铺子最多招${Game.realmName({ realmIndex: realmCap })}`
+      : !slotOk ? "雇员槽已满"
+      : !moneyOk ? "灵石不足" : "招聘";
     card.append(hire);
     dom.shopPanel.append(card);
   }
 }
 
 function doHireEmployee(template) {
-  const result = Game.hireEmployee(state, template, shopLevels);
+  const result = Game.hireEmployee(state, template, shopLevels, employeeTraits);
   hintText = result.ok
     ? `${result.employee.name} 入职，招聘费 ${result.cost} 灵石；伙计每天多 1 个时辰。`
     : `招聘失败：${result.reason}`;
@@ -776,7 +823,8 @@ function renderBuildingTab(buildingId) {
 
   const assigned = Game.craftEmployee(state, buildingId);
   const assignBox = el("div", "craft-assign");
-  assignBox.append(el("span", "stat", `驻店${roleLabel(def?.role)}：${assigned?.name ?? "无"}`));
+  assignBox.append(el("span", "stat",
+    `驻店${roleLabel(def?.role)}：${assigned?.name ?? "无"}${assigned ? `（炼制 ${assigned.craft ?? 0}）` : ""}`));
   if (assigned) assignBox.append(miniButton("撤下", "", () => doUnassign(buildingId)));
   dom.shopPanel.append(assignBox);
 
@@ -814,7 +862,8 @@ function renderBuildingTab(buildingId) {
       .map(([goodsId, count]) => `${goodsById.get(goodsId)?.name ?? goodsId}×${count}`)
       .join(" + ");
     const output = goodsById.get(recipe.output);
-    const chance = Math.round(Game.craftSuccessChance(recipe, assigned) * 100);
+    const chance = Math.round(Game.craftSuccessChance(recipe, assigned, buildingId) * 100);
+    const extraChance = Math.round(Game.craftExtraOutputChance(assigned) * 100);
     const check = Game.canStartRecipe(state, recipe, goodsList, buildings);
 
     const card = el("div", "recipe-card");
@@ -822,7 +871,7 @@ function renderBuildingTab(buildingId) {
     main.append(
       el("span", "emp-name", `${recipe.name} ×${recipe.output_count}`),
       el("span", "emp-meta", `需 ${name} Lv.${recipe.level} · ${inputText} → ${output?.name ?? recipe.output}`),
-      el("span", "emp-meta", `成功率 ${chance}% · ${recipe.days} 天 · 工资 ${recipe.wage}`),
+      el("span", "emp-meta", `成功率 ${chance}%${extraChance > 0 ? ` · 额外产出 ${extraChance}%` : ""} · ${recipe.days} 天 · 工资 ${recipe.wage}`),
     );
     card.append(main);
 
@@ -1507,7 +1556,7 @@ function applyLoadedState(loaded, savedAt) {
   state = loaded;
   queue = loaded.queue.length > 0
     ? loaded.queue
-    : Game.buildQueue(customers, state.day, state.seed, state.shopLevel, shopLevels, Game.clerkCount(state), state.region);
+    : Game.buildQueue(customers, state.day, state.seed, state.shopLevel, shopLevels, Game.queueWaitBonus(state), state.region, Game.salesBudgetBonus(state));
   state.queue = queue;
   state.peddler = Game.rollPeddler(state, peddlers, goodsList, shopLevels);
   Game.refreshAuctions(state, auctionPool, goodsList, shopLevels);

@@ -1,9 +1,10 @@
 extends Node
 ## 存档：3 个手动槽 + 1 个自动槽，JSON + 版本号。Godot 存档与 Web 版不互通，版本号独立。
 ## v1（M0 灰盒）/ v2（单槽）→ v3：多槽 + faction 字段；v4：主线 story 字段；
-## v5：坊市份额 market 字段；v6：结局 ending / 二周目 legacy 字段。旧单槽由 migrate_legacy 接管。
+## v5：坊市份额 market 字段；v6：结局 ending / 二周目 legacy 字段；
+## v7：雇员属性 realm_index / craft / sales / traits。旧单槽由 migrate_legacy 接管。
 
-const SAVE_VERSION := 6
+const SAVE_VERSION := 7
 const AUTO_SLOT := "auto"
 const MANUAL_SLOTS := ["slot_1", "slot_2", "slot_3"]
 const ALL_SLOTS := ["auto", "slot_1", "slot_2", "slot_3"]

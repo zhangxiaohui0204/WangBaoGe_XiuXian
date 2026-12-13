@@ -5,7 +5,7 @@
  *
  * 覆盖：数据完整性、客流确定性、价格边界、预算生效、议价四分支、
  *      按昨日销量补货、店铺升级、货品解锁、时辰/排队/雇员、100 天经营、
- *      骚扰事件/修为威慑、拍卖/委托/寄卖、地区迁店、主线目标、坊市份额、三结局、存档 v13 与旧档迁移。
+ *      骚扰事件/修为威慑、拍卖/委托/寄卖、地区迁店、主线目标、坊市份额、三结局、雇员属性、存档 v14 与旧档迁移。
  */
 
 import { readFileSync } from "node:fs";
@@ -26,6 +26,7 @@ const factionGoodsJson = JSON.parse(readFileSync(path.join(DATA_ROOT, "faction_g
 const customers = JSON.parse(readFileSync(path.join(DATA_ROOT, "customers.json"), "utf8"));
 const shopLevels = JSON.parse(readFileSync(path.join(DATA_ROOT, "shop_levels.json"), "utf8"));
 const employeeTemplates = JSON.parse(readFileSync(path.join(DATA_ROOT, "employees.json"), "utf8"));
+const employeeTraits = JSON.parse(readFileSync(path.join(DATA_ROOT, "employee_traits.json"), "utf8"));
 const buildings = JSON.parse(readFileSync(path.join(DATA_ROOT, "buildings.json"), "utf8"));
 const recipes = JSON.parse(readFileSync(path.join(DATA_ROOT, "recipes.json"), "utf8"));
 const sects = JSON.parse(readFileSync(path.join(DATA_ROOT, "sects.json"), "utf8"));
@@ -51,7 +52,26 @@ check(goodsList.length === 55, `货品应为 55 种，实际 ${goodsList.length}
 check(new Set(goodsList.map((goods) => goods.id)).size === goodsList.length, "货品 id 不应重复");
 check(customers.length === 7, `顾客身份应为 7 类，实际 ${customers.length}`);
 check(shopLevels.length === 5, `店铺等级应为 5 级，实际 ${shopLevels.length}`);
-check(employeeTemplates.length === 10, `雇员模板应为 10 名，实际 ${employeeTemplates.length}`);
+check(employeeTemplates.length === 13, `雇员模板应为 13 名，实际 ${employeeTemplates.length}`);
+check(employeeTraits.length === 6, `雇员特性应为 6 条，实际 ${employeeTraits.length}`);
+let levelOneCandidates = 0;
+for (const template of employeeTemplates) {
+  check(
+    Number.isFinite(template.realm_index) && Number.isFinite(template.craft) && Number.isFinite(template.sales),
+    `${template.id} 缺少雇员属性`,
+  );
+  check(template.realm_index >= 0 && template.realm_index <= 16, `${template.id} 修为越界`);
+  check(template.craft >= 0 && template.craft <= 5, `${template.id} 炼制越界`);
+  check(template.sales >= 0 && template.sales <= 5, `${template.id} 售卖越界`);
+  const shop = shopLevels.find((item) => Number(item.level) === Number(template.unlock_shop_level));
+  check(template.realm_index <= Number(shop?.employee_realm_cap ?? 14), `${template.id} 修为超过解锁店铺上限`);
+  if (Number(template.unlock_shop_level) <= 1) levelOneCandidates += 1;
+  for (const traitId of template.traits ?? []) {
+    check(employeeTraits.some((trait) => trait.id === traitId), `${template.id} 特性 ${traitId} 不存在`);
+  }
+}
+check(levelOneCandidates >= 1, "Lv.1 应至少有一名可招雇员");
+check(shopLevels[4].employee_realm_cap === 14, "Lv.5 可招修为上限应为金丹后期");
 check(buildings.length === 2, `建筑应为 2 座，实际 ${buildings.length}`);
 check(recipes.length === 18, `配方应为 18 个，实际 ${recipes.length}`);
 check(story.length === 18, `主线目标应为 18 个（第一~五章），实际 ${story.length}`);
@@ -687,6 +707,69 @@ let quitReport = null;
 for (let day = 0; day < 3; day += 1) quitReport = Game.endDay(brokeStaff, goodsList, shopLevels);
 check(brokeStaff.employees.length === 0, "连续 3 天欠薪应离职");
 check(quitReport.quit.length === 1, "日结应报告离职");
+
+// 雇员属性：修为门槛、售卖加成、护卫特性、炼制加成
+const capState = Game.newGame(goodsList, shopLevels, 76);
+capState.shopLevel = 1;
+capState.money = 5000;
+const highTemplate = employeeTemplates.find((item) => item.id === "emp_alchemist_03");
+const capResult = Game.hireEmployee(
+  capState, { ...highTemplate, unlock_shop_level: 1 }, shopLevels, employeeTraits,
+);
+check(!capResult.ok && capResult.reason.includes("最多可招"), "修为超过铺子上限时招聘应失败");
+
+const salesState = Game.newGame(goodsList, shopLevels, 77);
+salesState.shopLevel = 1;
+salesState.money = 5000;
+const clerk01 = employeeTemplates.find((item) => item.id === "emp_clerk_01");
+const salesHire = Game.hireEmployee(salesState, clerk01, shopLevels, employeeTraits);
+check(
+  salesHire.ok && salesHire.employee.realm_index === 3 && salesHire.employee.traits.length === 1,
+  "雇员应带修为与特性",
+);
+check(Game.employeeSalesTotal(salesState) === 3, "伙计售卖 2 + 嘴甜 1 应为 3");
+check(Math.abs(Game.salesBudgetBonus(salesState) - 0.03) < 1e-9, "售卖预算加成应为 3%");
+check(Game.queueWaitBonus(salesState) === 1, "1 名伙计等待加成为 1");
+const plainQueue = Game.buildQueue(customers, 3, 4242, 5, shopLevels);
+const boostedQueue = Game.buildQueue(
+  customers, 3, 4242, 5, shopLevels, 0, null, Game.salesBudgetBonus(salesState),
+);
+const sumBudget = (queue) => queue.reduce((sum, item) => sum + Number(item.budget ?? 0), 0);
+check(sumBudget(boostedQueue) > sumBudget(plainQueue), "售卖加成应提高客群预算");
+
+const baseGuardState = Game.newGame(goodsList, shopLevels, 78);
+baseGuardState.shopLevel = 2;
+baseGuardState.money = 5000;
+Game.hireEmployee(
+  baseGuardState, employeeTemplates.find((item) => item.id === "emp_guard_01"), shopLevels,
+);
+const traitGuardState = Game.newGame(goodsList, shopLevels, 78);
+traitGuardState.shopLevel = 2;
+traitGuardState.money = 5000;
+Game.hireEmployee(
+  traitGuardState, employeeTemplates.find((item) => item.id === "emp_guard_01"), shopLevels, employeeTraits,
+);
+check(
+  Game.defenseScore(traitGuardState, sects) === Game.defenseScore(baseGuardState, sects) + 3,
+  "皮糙肉厚应让护卫防御 +3",
+);
+
+const craftTraitState = Game.newGame(goodsList, shopLevels, 79);
+craftTraitState.shopLevel = 3;
+craftTraitState.money = 20000;
+Game.buildCrafting(craftTraitState, "alchemy", buildings);
+const alchHire = Game.hireEmployee(
+  craftTraitState, employeeTemplates.find((item) => item.id === "emp_alchemist_01"), shopLevels, employeeTraits,
+);
+check(alchHire.ok, "Lv.3 应能雇炼丹师");
+Game.assignEmployee(craftTraitState, alchHire.employee.id, "alchemy", buildings);
+const huilingTraitRecipe = recipes.find((item) => item.id === "recipe_huiling_1");
+const craftChance = Game.craftSuccessChance(huilingTraitRecipe, alchHire.employee, "alchemy");
+check(craftChance > huilingTraitRecipe.success + 0.07, "炼制 3 + 手稳应提高成功率");
+check(
+  Math.abs(Game.craftExtraOutputChance(alchHire.employee) - 0.105) < 1e-9,
+  "炼制 3 的额外产出概率应为 10.5%",
+);
 
 // 7.13 炼丹房 / 炼器房
 const craftState = Game.newGame(goodsList, shopLevels, 80);
@@ -1444,7 +1527,8 @@ function runSimulation(days, options = {}) {
     }
     sim.timeLeft = Game.timeSlotsFor(sim, shopLevels);
     sim.queue = Game.buildQueue(
-      customers, sim.day, sim.seed, sim.shopLevel, shopLevels, Game.clerkCount(sim),
+      customers, sim.day, sim.seed, sim.shopLevel, shopLevels,
+      Game.queueWaitBonus(sim), sim.region, Game.salesBudgetBonus(sim),
     );
 
     while (sim.timeLeft > 0 && sim.queue.length > 0) {
@@ -1659,10 +1743,28 @@ const restoredStaff = Game.deserialize(
 );
 check(restoredStaff !== null, "v5 雇员存档往返失败");
 if (restoredStaff) {
-  check(restoredStaff.employees.length === 1, "v5 存档应保留雇员");
-  check(restoredStaff.timeLeft === 3, "v5 存档应保留时辰");
-  check(restoredStaff.queue[0]?.waitLeft === 2, "v5 存档应保留等待数");
+  check(restoredStaff.employees.length === 1, "v14 存档应保留雇员");
+  check(restoredStaff.timeLeft === 3, "v14 存档应保留时辰");
+  check(restoredStaff.queue[0]?.waitLeft === 2, "v14 存档应保留等待数");
+  check(restoredStaff.employees[0].realm_index === clerkTemplate.realm_index, "存档应保留雇员修为");
+  check(restoredStaff.employees[0].craft === clerkTemplate.craft, "存档应保留雇员炼制");
+  check(restoredStaff.employees[0].sales === clerkTemplate.sales, "存档应保留雇员售卖");
 }
+
+const legacyStaff = Game.deserialize({
+  version: 13,
+  state: {
+    day: 3, money: 800, shopLevel: 2,
+    employees: [{
+      id: "legacy_clerk", name: "旧伙计", role: "clerk",
+      level: 2, skill: 3, wage: 50, auto_serve_limit: 1,
+    }],
+  },
+}, goodsList, shopLevels);
+check(legacyStaff?.employees?.length === 1, "旧档雇员应能读取");
+check(legacyStaff?.employees?.[0]?.realm_index === 4, "旧档雇员修为应按旧等级折算");
+check(legacyStaff?.employees?.[0]?.craft === 3 && legacyStaff?.employees?.[0]?.sales === 3, "旧档雇员技能应折算为炼制/售卖");
+check(legacyStaff?.employees?.[0]?.traits?.length === 0, "旧档雇员不应凭空获得特性");
 
 const v3 = Game.deserialize(
   { version: 3, state: { day: 31, money: 500, shopLevel: 2, inventory: { pill_huiling_1: 2 } } },
@@ -1700,7 +1802,7 @@ const slotState = Game.newGame(goodsList, shopLevels, 4242);
 slotState.day = 12;
 slotState.money = 3456;
 const written = SaveStore.writeSlot("slot_1", slotState, mem);
-check(written !== null && written.version === Game.SAVE_VERSION, "写入存档应返回 v13 payload");
+check(written !== null && written.version === Game.SAVE_VERSION, "写入存档应返回 v14 payload");
 const slotList = SaveStore.listSlots(mem);
 const slot1 = slotList.find((item) => item.slot === "slot_1");
 check(slot1 && !slot1.empty && slot1.day === 12 && slot1.money === 3456, "槽位列表应读出手动档");
@@ -1722,7 +1824,7 @@ legacyMem.setItem("tobegod_shop_save_v1", JSON.stringify(legacyPayload));
 const migrated = SaveStore.migrateLegacy(legacyMem, goodsList, shopLevels);
 check(migrated.migrated === true && migrated.slot === "slot_1", "v9 旧档应迁移到 slot_1");
 check(legacyMem.getItem("tobegod_shop_save_v1") === null, "迁移后旧键应删除");
-check(SaveStore.readSlot("slot_1", legacyMem)?.version === Game.SAVE_VERSION, "迁移后应为 v13");
+check(SaveStore.readSlot("slot_1", legacyMem)?.version === Game.SAVE_VERSION, "迁移后应为 v14");
 
 const backupMem = SaveStore.createMemoryStorage();
 backupMem.setItem("tobegod_shop_save_v1", JSON.stringify(legacyPayload));

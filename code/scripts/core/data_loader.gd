@@ -8,6 +8,7 @@ const TABLE_PATHS := {
     "shop_levels": "res://data/shop_levels.json",
     "peddlers": "res://data/peddlers.json",
     "employees": "res://data/employees.json",
+    "employee_traits": "res://data/employee_traits.json",
     "buildings": "res://data/buildings.json",
     "recipes": "res://data/recipes.json",
     "sects": "res://data/sects.json",
@@ -29,6 +30,7 @@ var customers: Array = []
 var shop_levels: Array = []
 var peddlers: Array = []
 var employees: Array = []
+var employee_traits: Array = []
 var buildings: Array = []
 var recipes: Array = []
 var sects: Array = []
@@ -57,6 +59,7 @@ func reload() -> void:
     shop_levels = _read_array(TABLE_PATHS["shop_levels"])
     peddlers = _read_array(TABLE_PATHS["peddlers"])
     employees = _read_array(TABLE_PATHS["employees"])
+    employee_traits = _read_array(TABLE_PATHS["employee_traits"])
     buildings = _read_array(TABLE_PATHS["buildings"])
     recipes = _read_array(TABLE_PATHS["recipes"])
     sects = _read_array(TABLE_PATHS["sects"])

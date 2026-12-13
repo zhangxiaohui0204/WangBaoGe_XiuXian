@@ -19,7 +19,7 @@ import { defaultStory, sanitizeStory, syncStory } from "./story.mjs";
 import { defaultEnding, sanitizeEnding, defaultLegacy, sanitizeLegacy } from "./endings.mjs";
 import { emptyMarket, sanitizeMarket, recordMarketDay } from "./market.mjs";
 
-export const SAVE_VERSION = 13;
+export const SAVE_VERSION = 14;
 
 export const RULES = Object.freeze({
   startMoney: 500,
@@ -390,8 +390,85 @@ export function employeeWageTotal(state) {
   );
 }
 
+export function employeeRealmCap(state, shopLevels) {
+  return Math.max(0, Math.floor(Number(levelInfo(state, shopLevels).employee_realm_cap ?? 10)));
+}
+
+export function employeeRealmName(employee) {
+  return realmName({ realmIndex: Number(employee?.realm_index ?? 0) });
+}
+
+function resolveTraits(ids, traitsData) {
+  const map = new Map(
+    (Array.isArray(traitsData) ? traitsData : []).map((trait) => [String(trait.id ?? ""), trait]),
+  );
+  const result = [];
+  for (const id of Array.isArray(ids) ? ids : []) {
+    const trait = map.get(String(id ?? ""));
+    if (!trait) continue;
+    result.push({
+      id: String(trait.id ?? ""),
+      name: String(trait.name ?? trait.id ?? ""),
+      desc: String(trait.desc ?? ""),
+      effect: String(trait.effect ?? ""),
+      value: Number(trait.value ?? 0),
+    });
+  }
+  return result;
+}
+
+function sanitizeTraits(raw) {
+  const result = [];
+  for (const item of Array.isArray(raw) ? raw : []) {
+    if (!item || typeof item !== "object") continue;
+    result.push({
+      id: String(item.id ?? "").slice(0, 48),
+      name: String(item.name ?? item.id ?? "").slice(0, 32),
+      desc: String(item.desc ?? "").slice(0, 96),
+      effect: String(item.effect ?? "").slice(0, 32),
+      value: Number(item.value ?? 0),
+    });
+  }
+  return result;
+}
+
+export function employeeTraitValue(employee, effect) {
+  const wanted = String(effect ?? "");
+  return (Array.isArray(employee?.traits) ? employee.traits : []).reduce(
+    (sum, trait) => sum + (String(trait?.effect ?? "") === wanted ? Number(trait?.value ?? 0) : 0),
+    0,
+  );
+}
+
+function clerkSales(employee) {
+  return Math.max(0, Number(employee?.sales ?? 0)) + employeeTraitValue(employee, "sales");
+}
+
+export function employeeSalesTotal(state) {
+  return (Array.isArray(state.employees) ? state.employees : [])
+    .filter((item) => item.role === "clerk")
+    .reduce((sum, item) => sum + clerkSales(item), 0);
+}
+
+export function employeeMaxSales(state) {
+  let best = 0;
+  for (const item of Array.isArray(state.employees) ? state.employees : []) {
+    if (item.role !== "clerk") continue;
+    best = Math.max(best, clerkSales(item));
+  }
+  return best;
+}
+
+export function salesBudgetBonus(state) {
+  return Math.min(0.15, employeeSalesTotal(state) * 0.01);
+}
+
+export function queueWaitBonus(state) {
+  return clerkCount(state) + Math.floor(employeeSalesTotal(state) / 5);
+}
+
 /** 招聘一名雇员：占用槽位、扣招聘费，伙计当天多 1 个时辰 */
-export function hireEmployee(state, template, shopLevels) {
+export function hireEmployee(state, template, shopLevels, traitsData = []) {
   if (!template || !template.id) return { ok: false, reason: "没有这名雇员" };
   const employees = Array.isArray(state.employees) ? state.employees : [];
   if (employees.some((item) => item.id === template.id)) return { ok: false, reason: "已经雇过这名雇员" };
@@ -400,6 +477,11 @@ export function hireEmployee(state, template, shopLevels) {
   }
   const unlock = Number(template.unlock_shop_level ?? 1);
   if (Number(state.shopLevel) < unlock) return { ok: false, reason: `需铺子 Lv.${unlock} 才能雇` };
+  const realmIndex = clamp(Math.floor(Number(template.realm_index ?? 0)), 0, 16);
+  const realmCap = employeeRealmCap(state, shopLevels);
+  if (realmIndex > realmCap) {
+    return { ok: false, reason: `铺子等级不足，最多可招${realmName({ realmIndex: realmCap })}` };
+  }
 
   const cost = Math.max(0, Number(template.hire_cost ?? 0));
   if (state.money < cost) return { ok: false, reason: `灵石不足，需 ${cost}` };
@@ -410,10 +492,12 @@ export function hireEmployee(state, template, shopLevels) {
     id: String(template.id),
     name: String(template.name ?? "伙计"),
     role,
-    level: Math.max(1, Math.floor(Number(template.level ?? 1))),
-    skill: Math.max(1, Math.floor(Number(template.skill ?? 1))),
+    realm_index: realmIndex,
+    craft: clamp(Math.floor(Number(template.craft ?? 0)), 0, 5),
+    sales: clamp(Math.floor(Number(template.sales ?? 0)), 0, 5),
     wage: Math.max(0, Math.floor(Number(template.wage ?? 0))),
     auto_serve_limit: Math.max(0, Math.floor(Number(template.auto_serve_limit ?? 1))),
+    traits: resolveTraits(template.traits, traitsData),
     servedToday: 0,
     unpaidDays: 0,
   };
@@ -440,13 +524,14 @@ export function fireEmployee(state, employeeId) {
 }
 
 /** 伙计只代接低阶、低预算顾客，避免高价值客被自动贱卖 */
-export function canAutoServe(customer) {
+export function canAutoServe(customer, budgetCap = RULES.autoServeBudgetCap) {
   const budget = Number(customer?.budget ?? 0);
-  return customer?.realm_tier === "qi" && budget > 0 && budget <= RULES.autoServeBudgetCap;
+  const cap = Math.max(0, Number(budgetCap ?? RULES.autoServeBudgetCap));
+  return customer?.realm_tier === "qi" && budget > 0 && budget <= cap;
 }
 
 /**
- * 伙计代接一位顾客：市价 95 折卖 1 件，不走议价、不涨声望。
+ * 伙计代接一位顾客：市价 ×（95% + 售卖加成）卖 1 件，不走议价、不涨声望。
  * 没有可用伙计/货/预算时返回 null，由调用方判定顾客流失。
  */
 function autoServeCustomer(state, customer, goodsList) {
@@ -454,16 +539,23 @@ function autoServeCustomer(state, customer, goodsList) {
   const clerk = employees.find(
     (item) => item.role === "clerk" && Number(item.servedToday ?? 0) < Number(item.auto_serve_limit ?? 1),
   );
-  if (!clerk || !canAutoServe(customer)) return null;
+  const budgetCap = RULES.autoServeBudgetCap + employeeSalesTotal(state) * 30;
+  if (!clerk || !canAutoServe(customer, budgetCap)) return null;
 
   const budget = Number(customer.budget ?? 0);
+  const priceFactor = Math.min(
+    1,
+    RULES.autoServePriceFactor
+      + Math.max(0, Number(clerk.sales ?? 0)) * 0.01
+      + employeeTraitValue(clerk, "auto_serve_price"),
+  );
   const candidates = [];
   for (const goods of goodsList) {
     if (!isAvailable(state, goods)) continue;
     if (!wants(customer, goods)) continue;
     if (stockOf(state, goods.id) <= 0) continue;
     if (Number(state.suspect?.[goods.id] ?? 0) > 0) continue; // 嫌疑货不走代接，避免绕过赝品风险
-    const price = Math.max(1, Math.round(marketPrice(goods, state.day, state.seed) * RULES.autoServePriceFactor));
+    const price = Math.max(1, Math.round(marketPrice(goods, state.day, state.seed) * priceFactor));
     if (price > budget) continue;
     candidates.push({ goods, price });
   }
@@ -627,8 +719,19 @@ export function craftSlotsUsed(state, buildingId) {
   return Array.isArray(state.production?.[buildingId]?.queue) ? state.production[buildingId].queue.length : 0;
 }
 
-export function craftSuccessChance(recipe, employee) {
-  return clamp(Number(recipe?.success ?? 0) + Number(employee?.skill ?? 0) * 0.03, 0, 1);
+export function craftSuccessChance(recipe, employee, buildingId = "") {
+  const craft = Math.max(0, Number(employee?.craft ?? employee?.skill ?? 0));
+  const building = String(buildingId || recipe?.building || "");
+  let chance = Number(recipe?.success ?? 0) + craft * 0.025;
+  chance += employeeTraitValue(employee, "craft_success");
+  if (building === "alchemy") chance += employeeTraitValue(employee, "alchemy_success");
+  if (building === "forge") chance += employeeTraitValue(employee, "forge_success");
+  const capped = Math.min(0.98, chance);
+  return clamp(Math.max(capped, Number(recipe?.success ?? 0)), 0, 1);
+}
+
+export function craftExtraOutputChance(employee) {
+  return clamp(Math.max(0, Number(employee?.craft ?? employee?.skill ?? 0)) * 0.035, 0, 0.2);
 }
 
 /** 开工前检查：建筑等级、槽位、材料、工资、产出货品 */
@@ -703,11 +806,11 @@ export function advanceProduction(state, goodsList, shopLevels, recipes, buildin
       const employee = (Array.isArray(state.employees) ? state.employees : []).find(
         (item) => item.id === job.employeeId,
       );
-      const chance = craftSuccessChance(recipe, employee);
+      const chance = craftSuccessChance(recipe, employee, buildingId);
       const rng = createRng(`craft|${buildingId}|${job.uid}|${state.day}|${state.seed}`);
 
       if (rng() < chance) {
-        const bonus = rng() < Number(employee?.skill ?? 0) * 0.05 ? 1 : 0;
+        const bonus = rng() < craftExtraOutputChance(employee) ? 1 : 0;
         const want = Math.max(1, Math.floor(Number(recipe.output_count ?? 1))) + bonus;
         const cap = capFor(state, shopLevels);
         const before = Math.min(cap, stockOf(state, recipe.output));
@@ -959,8 +1062,15 @@ export function defenseScore(state, sects) {
     Number(state.realmIndex ?? 0) * 2 +
     Math.floor(Number(state.reputation ?? 0) / 10) +
     guardCount(state) * RULES.eventGuardDefense +
+    guardTraitDefense(state) +
     protect
   );
+}
+
+function guardTraitDefense(state) {
+  return (Array.isArray(state.employees) ? state.employees : [])
+    .filter((item) => item.role === "guard")
+    .reduce((sum, item) => sum + employeeTraitValue(item, "guard_defense"), 0);
 }
 
 export function eventPayCost(state, event) {
@@ -1595,7 +1705,7 @@ export function crowdMix(customers, shopLevel) {
   return mix;
 }
 
-export function buildQueue(customers, day, seedValue, shopLevel, shopLevels, waitBonus = 0, regionMods = null) {
+export function buildQueue(customers, day, seedValue, shopLevel, shopLevels, waitBonus = 0, regionMods = null, budgetBonus = 0) {
   const queue = [];
   const pool = (Array.isArray(customers) ? customers : []).filter((item) => weightAt(item, shopLevel) > 0);
   if (pool.length === 0) return queue;
@@ -1604,7 +1714,9 @@ export function buildQueue(customers, day, seedValue, shopLevel, shopLevels, wai
   const info = levelInfo({ shopLevel }, shopLevels);
   const baseCount = Math.max(1, Math.floor(Number(info.customers_per_day ?? 3) + (rng() < 0.35 ? 1 : 0)));
   const count = Math.max(1, Math.floor(baseCount * Math.max(0.1, Number(regionMods?.customerModifier ?? 1))));
-  const budgetScale = Number(info.budget_scale ?? 1) * Math.max(0.1, Number(regionMods?.budgetModifier ?? 1));
+  const budgetScale = Number(info.budget_scale ?? 1)
+    * Math.max(0.1, Number(regionMods?.budgetModifier ?? 1))
+    * (1 + Math.max(0, Math.min(0.15, Number(budgetBonus ?? 0))));
 
   const totalWeight = pool.reduce((sum, item) => sum + weightAt(item, shopLevel), 0);
 
@@ -2288,17 +2400,23 @@ function sanitizeEmployees(rawEmployees, shopLevel, shopLevels) {
   return rawEmployees
     .filter((item) => item !== null && typeof item === "object")
     .slice(0, cap)
-    .map((item) => ({
-      id: String(item.id ?? "").slice(0, 64),
-      name: String(item.name ?? "雇员").slice(0, 32),
-      role: ["clerk", "guard", "alchemist", "forge"].includes(item.role) ? item.role : "clerk",
-      level: clamp(Math.floor(toNumber(item.level, 1)), 1, 9),
-      skill: clamp(Math.floor(toNumber(item.skill, 1)), 1, 9),
-      wage: Math.max(0, Math.floor(toNumber(item.wage, 0))),
-      auto_serve_limit: Math.max(0, Math.floor(toNumber(item.auto_serve_limit, 1))),
-      servedToday: Math.max(0, Math.floor(toNumber(item.servedToday, 0))),
-      unpaidDays: Math.max(0, Math.floor(toNumber(item.unpaidDays, 0))),
-    }))
+    .map((item) => {
+      const legacyLevel = clamp(Math.floor(toNumber(item.level, 1)), 1, 9);
+      const legacySkill = clamp(Math.floor(toNumber(item.skill, 0)), 0, 5);
+      return {
+        id: String(item.id ?? "").slice(0, 64),
+        name: String(item.name ?? "雇员").slice(0, 32),
+        role: ["clerk", "guard", "alchemist", "forge"].includes(item.role) ? item.role : "clerk",
+        realm_index: clamp(Math.floor(toNumber(item.realm_index, (legacyLevel - 1) * 2 + 2)), 0, 16),
+        craft: clamp(Math.floor(toNumber(item.craft, legacySkill)), 0, 5),
+        sales: clamp(Math.floor(toNumber(item.sales, legacySkill)), 0, 5),
+        wage: Math.max(0, Math.floor(toNumber(item.wage, 0))),
+        auto_serve_limit: Math.max(0, Math.floor(toNumber(item.auto_serve_limit, 1))),
+        traits: sanitizeTraits(item.traits),
+        servedToday: Math.max(0, Math.floor(toNumber(item.servedToday, 0))),
+        unpaidDays: Math.max(0, Math.floor(toNumber(item.unpaidDays, 0))),
+      };
+    })
     .filter((item) => item.id);
 }
 
