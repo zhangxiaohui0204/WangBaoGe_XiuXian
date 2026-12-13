@@ -9,6 +9,7 @@
 import * as Game from "./game.mjs";
 import * as Story from "./story.mjs";
 import * as Market from "./market.mjs";
+import * as Endings from "./endings.mjs";
 import * as SaveStore from "./save_store.mjs";
 import { shopSvg, portraitSvg, goodsIconSvg, shopPng, portraitPng, goodsIconPng } from "./art.mjs";
 
@@ -87,6 +88,7 @@ let regions = [];
 let factions = [];
 let storyData = [];
 let marketData = [];
+let endingData = [];
 
 let state = null;
 let queue = [];
@@ -137,12 +139,14 @@ async function boot() {
       fetch("/data/faction_goods.json", { cache: "no-store" }),
       fetch("/data/story.json", { cache: "no-store" }),
       fetch("/data/rivals.json", { cache: "no-store" }),
+      fetch("/data/endings.json", { cache: "no-store" }),
     ]);
     const [
       goodsResponse, customersResponse, levelsResponse, peddlersResponse,
       employeesResponse, buildingsResponse, recipesResponse, sectsResponse,
       eventsResponse, auctionsResponse, commissionsResponse, regionsResponse,
       factionsResponse, factionGoodsResponse, storyResponse, rivalsResponse,
+      endingsResponse,
     ] = responses;
     if (responses.some((item) => !item.ok)) {
       throw new Error(`数据表请求失败（${responses.map((item) => item.status).join(" / ")}）`);
@@ -165,6 +169,7 @@ async function boot() {
     factions = await factionsResponse.json();
     storyData = await storyResponse.json();
     marketData = await rivalsResponse.json();
+    endingData = await endingsResponse.json();
     goodsById = new Map(goodsList.map((goods) => [goods.id, goods]));
     renderRules();
     const migration = SaveStore.migrateLegacy(undefined, goodsList, shopLevels);
@@ -175,8 +180,8 @@ async function boot() {
   }
 }
 
-function startNewGame(factionId = "") {
-  state = Game.newGame(goodsList, shopLevels, Date.now(), factionId, Boolean(factionId));
+function startNewGame(factionId = "", legacy = null) {
+  state = Game.newGame(goodsList, shopLevels, Date.now(), factionId, Boolean(factionId), legacy);
   queue = Game.buildQueue(customers, state.day, state.seed, state.shopLevel, shopLevels, Game.clerkCount(state), state.region);
   state.queue = queue;
   state.peddler = Game.rollPeddler(state, peddlers, goodsList, shopLevels);
@@ -536,7 +541,7 @@ function closeShop() {
     if (!sure) return;
   }
   state.queue = queue;
-  const report = Game.endDay(state, goodsList, shopLevels, recipes, buildings, sects, storyData, marketData);
+  const report = Game.endDay(state, goodsList, shopLevels, recipes, buildings, sects, storyData, marketData, endingData);
   queue = Game.buildQueue(customers, state.day, state.seed, state.shopLevel, shopLevels, Game.clerkCount(state), state.region);
   state.queue = queue;
   state.peddler = Game.rollPeddler(state, peddlers, goodsList, shopLevels);
@@ -1603,7 +1608,7 @@ function assignFaction(factionId) {
 }
 
 function openStoryModal() {
-  const status = Story.storyStatus(state, storyData);
+  const status = Story.storyStatus(state, storyData, endingData);
   const panel = el("div", "modal story-modal");
   const head = el("div", "modal-head");
   head.append(
@@ -1615,7 +1620,8 @@ function openStoryModal() {
 
   if (status.finished) {
     panel.append(el("p", "story-step-title", "当前主线已全部完成"));
-    panel.append(el("p", "modal-sub", "第四~五章与三结局将在 M8-C 接入。"));
+    panel.append(el("p", "modal-sub", "第四~五章已走完，接下来是选择终局。"));
+    panel.append(mkButton("查看结局", "gold", openEndingModal));
   } else {
     panel.append(el("p", "story-step-title", status.title));
     panel.append(el("p", "modal-sub", status.desc));
@@ -1666,6 +1672,69 @@ function openStoryModal() {
     }
     panel.append(doneList);
   }
+  openModal(panel);
+}
+
+function openEndingModal() {
+  const status = Endings.endingStatus(state, endingData);
+  const panel = el("div", "modal ending-modal");
+  const head = el("div", "modal-head");
+  head.append(
+    el("h1", "modal-title", status.chosenEnding ? `终局 · ${status.chosenEnding.name}` : "择道 · 三结局"),
+    miniButton("关闭", "", closeModal),
+  );
+  panel.append(head);
+  panel.append(el("p", "modal-sub", status.chosenEnding
+    ? `第 ${status.day} 天择道 · 已见结局 ${status.seenCount}/${status.endings.length} · 二周目 ${status.legacy.runs} 次`
+    : `任一套条件达成即可选择 · 已解锁 ${status.unlockedCount}/${status.endings.length}`));
+
+  const list = el("div", "ending-list");
+  for (const ending of status.endings) {
+    const card = el("div",
+      `ending-card${ending.unlocked ? " unlocked" : ""}${status.chosen === ending.id ? " chosen" : ""}`);
+    card.append(
+      el("h2", "ending-name", ending.name),
+      el("p", "ending-title", ending.title),
+      el("p", "ending-desc", ending.desc),
+    );
+    const reqs = el("div", "ending-reqs");
+    for (const requirement of ending.requirements) {
+      reqs.append(el("div", `ending-req${requirement.done ? " done" : ""}`,
+        `${requirement.done ? "✓ " : "· "}${requirement.label} ${Math.min(requirement.current, requirement.target)} / ${requirement.target}`));
+    }
+    card.append(reqs);
+
+    if (status.chosen === ending.id) {
+      card.append(el("p", "ending-chosen", "本局已择此道"));
+    } else if (status.chosen) {
+      card.append(el("p", "modal-note", "本局已择道，无法更改"));
+    } else if (ending.unlocked) {
+      card.append(mkButton("选择此结局", "gold", () => {
+        const result = Endings.chooseEnding(state, ending.id, endingData);
+        if (!result.ok) return;
+        if (canSaveNow()) saveAuto();
+        render();
+        openEndingModal();
+      }));
+    } else {
+      card.append(el("p", "modal-note", "条件未达成"));
+    }
+    list.append(card);
+  }
+  panel.append(list);
+
+  if (status.chosenEnding) {
+    panel.append(el("p", "modal-note",
+      `继承记录：已见 ${status.seenCount}/${status.endings.length} 个结局；二周目开局声望 +5，不继承灵石、铺子与库存。`));
+    panel.append(mkButton("开始二周目", "jade", () => {
+      if (!window.confirm("开始二周目？本局进度会结束，仅保留结局记录。")) return;
+      const legacy = Endings.newGamePlusLegacy(state);
+      startNewGame(state.faction?.id ?? "", legacy);
+    }));
+  } else if (status.unlockedCount > 0) {
+    panel.append(el("p", "modal-note", "选择后本局结束，可在结局页开启二周目。"));
+  }
+
   openModal(panel);
 }
 
@@ -1892,7 +1961,7 @@ function render() {
     dom.dialogue.textContent = dialogueText;
     return;
   }
-  const storyResult = Story.syncStory(state, storyData);
+  const storyResult = Story.syncStory(state, storyData, endingData);
   if (storyResult.advanced.length > 0) {
     const last = storyResult.advanced[storyResult.advanced.length - 1];
     hintText = `主线推进：${last.title}${last.reward?.title ? ` · 获得「${last.reward.title}」` : ""}。`;
@@ -1931,7 +2000,7 @@ function renderTop() {
     el("span", "stat muted", `灵潮 ${tideText()}`),
     el("span", "stat muted", `客群 练气${mix.qi}% 筑基${mix.foundation}% 金丹${mix.golden}%`),
   );
-  const story = Story.storyStatus(state, storyData);
+  const story = Story.storyStatus(state, storyData, endingData);
   const storyChip = miniButton(
     story.finished ? "主线已通" : `第 ${story.chapter} 章 · ${story.title} ${story.doneCount}/${story.objectiveCount}`,
     story.finished ? "" : "jade",
@@ -1950,6 +2019,18 @@ function renderTop() {
     shareChip.classList.add("story-chip", "share-chip");
     shareChip.title = `近 ${market.days} 日：万宝阁 ${market.player7} / ${market.name} ${market.rival7}`;
     left.append(shareChip);
+  }
+
+  const ending = Endings.endingStatus(state, endingData);
+  if (story.finished || ending.chosen || ending.unlockedCount > 0) {
+    const endingChip = miniButton(
+      ending.chosenEnding ? `已择道 · ${ending.chosenEnding.name}` : `结局 ${ending.unlockedCount}/${ending.endings.length}`,
+      ending.chosen ? "" : "gold",
+      openEndingModal,
+    );
+    endingChip.classList.add("story-chip", "ending-chip");
+    endingChip.title = `已见结局 ${ending.seenCount}/${ending.endings.length} · 二周目 ${ending.legacy.runs} 次`;
+    left.append(endingChip);
   }
 
   const right = el("div", "row");

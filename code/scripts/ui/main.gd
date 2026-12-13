@@ -3,6 +3,8 @@ extends Control
 ## 只做表现与交互；数值判定在 systems/，状态在 GameState 单例。
 
 const StorySystem = preload("res://scripts/systems/story.gd")
+const EndingsSystem = preload("res://scripts/systems/endings.gd")
+const EndingPanelScript = preload("res://scripts/ui/ending_panel.gd")
 
 var MOOD_TEXT := {
     "happy": "（眉开眼笑）",
@@ -40,6 +42,7 @@ var title_screen: TitleScreen
 var faction_picker: FactionPicker
 var save_slot_panel: SaveSlotPanel
 var story_panel: StoryPanel
+var ending_panel
 
 
 func _ready() -> void:
@@ -82,6 +85,7 @@ func _build_ui() -> void:
     top_bar.upgrade_pressed.connect(_on_upgrade_shop)
     top_bar.breakthrough_pressed.connect(_on_breakthrough)
     top_bar.story_pressed.connect(_on_story)
+    top_bar.ending_pressed.connect(_on_ending)
     root.add_child(top_bar)
 
     var body := HBoxContainer.new()
@@ -147,6 +151,11 @@ func _build_ui() -> void:
 
     story_panel = StoryPanel.new()
     add_child(story_panel)
+
+    ending_panel = EndingPanelScript.new()
+    ending_panel.state_changed.connect(_refresh_all)
+    ending_panel.new_game_plus_requested.connect(_start_new_game_plus)
+    add_child(ending_panel)
 
     title_screen = TitleScreen.new()
     title_screen.new_game_requested.connect(_on_title_new_game)
@@ -938,8 +947,20 @@ func _on_rules() -> void:
 
 
 func _on_story() -> void:
-    StorySystem.sync(GameState, Data.story)
-    story_panel.open(StorySystem.status(GameState, Data.story))
+    StorySystem.sync(GameState, Data.story, Data.endings)
+    story_panel.open(StorySystem.status(GameState, Data.story, Data.endings))
+
+
+func _on_ending() -> void:
+    ending_panel.open(EndingsSystem.status(GameState, Data.endings))
+
+
+func _start_new_game_plus(legacy: Dictionary) -> void:
+    GameState.new_game(0, GameState.faction_id(), true, legacy)
+    dialogue_text = "二周目。旧的账本已经合上，新的柜台刚刚擦亮。\n你带着上一世的结局记录，重新站在落霞街尾。"
+    ending_panel.close()
+    _after_state_loaded()
+    _refresh_all()
 
 
 func _on_upgrade_shop() -> void:
@@ -1000,7 +1021,7 @@ func _basket_name_list() -> String:
 # ────────────────────────── 刷新 ──────────────────────────
 
 func _refresh_all() -> void:
-    var story_result := StorySystem.sync(GameState, Data.story)
+    var story_result := StorySystem.sync(GameState, Data.story, Data.endings)
     var story_advanced: Array = story_result.get("advanced", [])
     if not story_advanced.is_empty():
         var last: Dictionary = story_advanced[story_advanced.size() - 1]

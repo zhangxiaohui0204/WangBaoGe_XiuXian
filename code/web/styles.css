@@ -686,6 +686,20 @@ body {
 .market-line { margin: 0; color: var(--text); font-size: 13px; }
 .share-chip { color: var(--gold); }
 
+.ending-chip { color: var(--gold); }
+.ending-modal { max-width: 760px; }
+.ending-list { display: flex; flex-direction: column; gap: 10px; }
+.ending-card { padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); opacity: 0.72; }
+.ending-card.unlocked { border-color: var(--gold); opacity: 1; }
+.ending-card.chosen { box-shadow: 0 0 0 2px var(--gold) inset; opacity: 1; }
+.ending-name { margin: 0; font-size: 16px; color: var(--gold); }
+.ending-title { margin: 2px 0 4px; font-size: 12px; color: var(--muted); }
+.ending-desc { margin: 0 0 6px; font-size: 13px; color: var(--text); line-height: 1.5; }
+.ending-reqs { display: flex; flex-direction: column; gap: 3px; margin-bottom: 6px; }
+.ending-req { font-size: 12px; color: var(--muted); }
+.ending-req.done { color: var(--jade); }
+.ending-chosen { margin: 4px 0 0; font-size: 13px; color: var(--gold); }
+
 .slot-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
 .slot-card {
   padding: 9px 10px;

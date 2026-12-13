@@ -1,14 +1,19 @@
 extends Node
-## Godot 100 天经营模拟（G4-1：时辰接待 + 雇员 + 补货 + 升级）。
+## Godot 经营模拟（G4-1：时辰接待 + 雇员 + 补货 + 升级 + 主线 + 份额 + 结局）。
 ## 仅用于平衡观察，不做断言。
-## 运行：
+## 运行（默认 100 天；DAYS=160 跑终局）：
 ##   Godot_v4.4-stable_win64_console.exe --headless --path code res://tests/godot/sim_100.tscn
+
+const EndingsSystem = preload("res://scripts/systems/endings.gd")
 
 var travels := 0
 var traveled_yunhai := false
 var traveled_chisha := false
 var faction_id := ""
 var seed_value := 777
+var story_timeline: Array = []
+var market_marks: Dictionary = {}
+var curve_marks: Dictionary = {}
 
 
 func _ready() -> void:
@@ -16,6 +21,10 @@ func _ready() -> void:
     var seed_env := String(OS.get_environment("SEED")).strip_edges()
     if seed_env.is_valid_int():
         seed_value = int(seed_env)
+    var total_days := 100
+    var days_env := String(OS.get_environment("DAYS")).strip_edges()
+    if days_env.is_valid_int():
+        total_days = max(1, int(days_env))
     GameState.new_game(seed_value, faction_id, not faction_id.is_empty())
     var deals := 0
     var walked := 0
@@ -23,11 +32,12 @@ func _ready() -> void:
     var crafted := 0
     var upgrades: Array = []
 
-    for day_index in 100:
+    for day_index in total_days:
         if _try_travel():
             var travel_report := GameState.end_day()
             walked += int(travel_report.get("leftUnserved", 0))
             _try_breakthrough()
+            _track_day(day_index + 1)
             continue
 
         Auction.refresh_auctions(GameState, Data.auctions, Data.goods.values(), Data.shop_levels)
@@ -97,6 +107,12 @@ func _ready() -> void:
             upgrades.append([GameState.day, GameState.shop_level])
         _try_hire()
         _try_breakthrough()
+        _track_day(day_index + 1)
+
+    var final_ending := EndingsSystem.status(GameState, Data.endings)
+    var chosen_ending := ""
+    if int(GameState.story.get("step", 0)) >= Data.story.size():
+        chosen_ending = _choose_ending(final_ending)
 
     var summary := {
         "day": GameState.day,
@@ -135,8 +151,15 @@ func _ready() -> void:
         "marketShare": int(GameState.market.get("share", 0)),
         "marketBest": int(GameState.market.get("best", 0)),
         "marketDays": (GameState.market.get("history", []) as Array).size(),
+        "ending": chosen_ending,
+        "endingUnlocked": int(final_ending.get("unlockedCount", 0)),
+        "seenEndings": (GameState.legacy.get("endings", []) as Array).size(),
+        "legacyRuns": int(GameState.legacy.get("runs", 0)),
     }
-    print("GODOT SIM 100D: ", summary)
+    print("GODOT SIM %dD: " % total_days, summary)
+    print("STORY_TIMELINE ", story_timeline)
+    print("MARKET_MARKS ", market_marks)
+    print("CURVE_MARKS ", curve_marks)
     get_tree().quit(0)
 
 
@@ -383,3 +406,48 @@ func _handle_consignment() -> void:
         return
     candidates.sort_custom(func(a, b): return GameState.stock_of(String(b)) > GameState.stock_of(String(a)))
     Auction.list_consignment(GameState, String(candidates[0]), 1.0, Data.goods.values())
+
+
+func _track_day(processed_day: int) -> void:
+    var step := int(GameState.story.get("step", 0))
+    if story_timeline.is_empty() or int((story_timeline[story_timeline.size() - 1] as Dictionary).get("step", -1)) != step:
+        story_timeline.append({"day": processed_day, "step": step})
+    var share := int(GameState.market.get("share", 0))
+    for mark in [40, 60, 80]:
+        var key := str(mark)
+        if share >= int(mark) and not market_marks.has(key):
+            market_marks[key] = processed_day
+    if int(GameState.realm_index) >= 15 and not curve_marks.has("realm15"):
+        curve_marks["realm15"] = processed_day
+    if int(GameState.realm_index) >= 16 and not curve_marks.has("realm16"):
+        curve_marks["realm16"] = processed_day
+    if int(GameState.cultivation) >= 250000 and not curve_marks.has("cultivation250k"):
+        curve_marks["cultivation250k"] = processed_day
+    if int(GameState.cultivation) >= 350000 and not curve_marks.has("cultivation350k"):
+        curve_marks["cultivation350k"] = processed_day
+    if int(GameState.totals.get("revenue", 0)) >= 2000000 and not curve_marks.has("revenue2m"):
+        curve_marks["revenue2m"] = processed_day
+    if int(GameState.totals.get("commissionReward", 0)) >= 6000 and not curve_marks.has("commission6000"):
+        curve_marks["commission6000"] = processed_day
+    for checkpoint in [100, 120, 140, 150]:
+        var key := "days%d" % checkpoint
+        if processed_day >= checkpoint and not curve_marks.has(key):
+            curve_marks[key] = processed_day
+
+
+func _choose_ending(status: Dictionary) -> String:
+    var entries: Array = status.get("endings", [])
+    var preferred := ""
+    for entry in entries:
+        if entry is Dictionary and String(entry.get("id", "")) == "ending_merchant" and bool(entry.get("unlocked", false)):
+            preferred = "ending_merchant"
+            break
+    if preferred.is_empty():
+        for entry in entries:
+            if entry is Dictionary and bool(entry.get("unlocked", false)):
+                preferred = String(entry.get("id", ""))
+                break
+    if preferred.is_empty():
+        return ""
+    var picked := EndingsSystem.choose(GameState, preferred, Data.endings)
+    return preferred if bool(picked.get("ok", false)) else ""
