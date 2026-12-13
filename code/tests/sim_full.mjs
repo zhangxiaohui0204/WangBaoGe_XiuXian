@@ -74,14 +74,26 @@ function tryHire() {
 function tryBuild() {
   const alchemy = state.production?.alchemy?.level ?? 0;
   const forge = state.production?.forge?.level ?? 0;
-  if (state.shopLevel >= 2 && alchemy === 0 && canPay(800, 1200)) {
-    Game.buildCrafting(state, "alchemy", buildings);
-  } else if (state.shopLevel >= 3 && alchemy === 1 && canPay(3000, 2000)) {
+  const alchemyPlans = [
+    { level: 0, shop: 2, cost: 800, reserve: 1200 },
+    { level: 1, shop: 3, cost: 3000, reserve: 2000 },
+    { level: 2, shop: 4, cost: 10000, reserve: 5000 },
+    { level: 3, shop: 5, cost: 20000, reserve: 12000 },
+    { level: 4, shop: 5, cost: 50000, reserve: 25000 },
+  ];
+  const forgePlans = [
+    { level: 0, shop: 3, cost: 800, reserve: 1200 },
+    { level: 1, shop: 4, cost: 3000, reserve: 2000 },
+    { level: 2, shop: 4, cost: 10000, reserve: 5000 },
+    { level: 3, shop: 5, cost: 20000, reserve: 12000 },
+    { level: 4, shop: 5, cost: 50000, reserve: 25000 },
+  ];
+  const alchemyNext = alchemyPlans.find((item) => item.level === alchemy);
+  if (alchemyNext && state.shopLevel >= alchemyNext.shop && canPay(alchemyNext.cost, alchemyNext.reserve)) {
     Game.buildCrafting(state, "alchemy", buildings);
   }
-  if (state.shopLevel >= 3 && forge === 0 && canPay(800, 1200)) {
-    Game.buildCrafting(state, "forge", buildings);
-  } else if (state.shopLevel >= 4 && forge === 1 && canPay(3000, 2000)) {
+  const forgeNext = forgePlans.find((item) => item.level === forge);
+  if (forgeNext && state.shopLevel >= forgeNext.shop && canPay(forgeNext.cost, forgeNext.reserve)) {
     Game.buildCrafting(state, "forge", buildings);
   }
 
@@ -330,6 +342,8 @@ console.log("FACTION_SUMMARY " + JSON.stringify({
   tax: state.totals.tax,
   rent: state.totals.rent,
   crafted: state.totals.crafted,
+  alchemy: state.production.alchemy.level,
+  forge: state.production.forge.level,
   auctionSpend: state.totals.auctionSpend,
   consignment: state.totals.consignment,
   commissionReward: state.totals.commissionReward,
