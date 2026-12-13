@@ -38,6 +38,10 @@ static func hire(state, template: Dictionary, shop_levels: Array, traits_data: A
         "wage": max(0, int(template.get("wage", 0))),
         "auto_serve_limit": max(0, int(template.get("auto_serve_limit", 1))),
         "traits": resolve_traits(template.get("traits", []), traits_data),
+        "exp": 0,
+        "level": 1,
+        "base_wage": max(0, int(template.get("wage", 0))),
+        "trainedToday": false,
         "servedToday": 0,
         "unpaidDays": 0,
     }
@@ -177,6 +181,134 @@ static func auto_budget_cap(state) -> int:
     return int(Rules.RULES["autoServeBudgetCap"]) + sales_total(state) * 30
 
 
+static func level_rows(levels: Array) -> Array:
+    var rows: Array = []
+    for item in levels:
+        if item is Dictionary and item.has("level"):
+            rows.append(item)
+    rows.sort_custom(func(a, b): return int(a.get("level", 0)) < int(b.get("level", 0)))
+    return rows
+
+
+static func level_info(employee, levels: Array) -> Dictionary:
+    var exp := 0
+    if employee is Dictionary:
+        exp = max(0, int((employee as Dictionary).get("exp", 0)))
+    var rows := level_rows(levels)
+    if rows.is_empty():
+        return {
+            "level": 1, "exp": exp, "nextExp": null,
+            "attrCap": 5, "wageMult": 1.0, "maxLevel": 1,
+        }
+    var current: Dictionary = rows[0]
+    var next: Dictionary = {}
+    for row in rows:
+        if exp >= max(0, int((row as Dictionary).get("exp", 0))):
+            current = row
+        elif next.is_empty():
+            next = row
+    return {
+        "level": max(1, int(current.get("level", 1))),
+        "exp": exp,
+        "nextExp": int((next as Dictionary).get("exp", 0)) if not next.is_empty() else null,
+        "attrCap": max(0, int(current.get("attr_cap", 5))),
+        "wageMult": max(0.0, float(current.get("wage_mult", 1.0))),
+        "maxLevel": max(1, int((rows[rows.size() - 1] as Dictionary).get("level", 1))),
+    }
+
+
+static func train_stat(employee) -> String:
+    if not (employee is Dictionary):
+        return ""
+    var role := String((employee as Dictionary).get("role", ""))
+    if role == "clerk":
+        return "sales"
+    if role == "alchemist" or role == "forge":
+        return "craft"
+    return ""
+
+
+static func train_cost(employee, levels: Array) -> int:
+    if not (employee is Dictionary):
+        return 0
+    var info := level_info(employee, levels)
+    var level := int(info.get("level", 1))
+    var stat := train_stat(employee)
+    var attr: int = int((employee as Dictionary).get(stat, 0)) if not stat.is_empty() else 0
+    return max(0, int(round(
+        float(Rules.RULES["employeeTrainBaseCost"]) * float(attr + 1) * float(level)
+    )))
+
+
+static func add_exp(employee, amount: int) -> int:
+    if not (employee is Dictionary):
+        return 0
+    var current: int = max(0, int((employee as Dictionary).get("exp", 0)))
+    var updated := mini(9999, current + max(0, amount))
+    (employee as Dictionary)["exp"] = updated
+    return updated
+
+
+static func sync_levels(state, levels: Array) -> Array:
+    var promotions: Array = []
+    if level_rows(levels).is_empty():
+        return promotions
+    for employee in state.employees:
+        if not (employee is Dictionary):
+            continue
+        var before: int = max(1, int((employee as Dictionary).get("level", 1)))
+        var info := level_info(employee, levels)
+        if int((employee as Dictionary).get("base_wage", 0)) <= 0:
+            (employee as Dictionary)["base_wage"] = max(0, int((employee as Dictionary).get("wage", 0)))
+        (employee as Dictionary)["level"] = int(info.get("level", 1))
+        (employee as Dictionary)["wage"] = max(0, int(round(
+            float((employee as Dictionary).get("base_wage", 0)) * float(info.get("wageMult", 1.0))
+        )))
+        if int(info.get("level", 1)) > before:
+            promotions.append({
+                "id": String((employee as Dictionary).get("id", "")),
+                "name": String((employee as Dictionary).get("name", "雇员")),
+                "level": int(info.get("level", 1)),
+            })
+    return promotions
+
+
+static func train(state, employee_id: String, levels: Array) -> Dictionary:
+    var target: Dictionary = {}
+    for item in state.employees:
+        if item is Dictionary and String((item as Dictionary).get("id", "")) == employee_id:
+            target = item
+            break
+    if target.is_empty():
+        return {"ok": false, "reason": "没有这名雇员"}
+    if bool(target.get("trainedToday", false)):
+        return {"ok": false, "reason": "今天已经培养过了"}
+
+    var info := level_info(target, levels)
+    var stat := train_stat(target)
+    if not stat.is_empty() and int(target.get(stat, 0)) >= int(info.get("attrCap", 5)):
+        return {"ok": false, "reason": "当前等级最多练到 %d" % int(info.get("attrCap", 5))}
+    var cost := train_cost(target, levels)
+    if int(state.money) < cost:
+        return {"ok": false, "reason": "灵石不足，需 %d" % cost}
+
+    state.money -= cost
+    if not stat.is_empty():
+        target[stat] = int(target.get(stat, 0)) + 1
+    add_exp(target, int(Rules.RULES["employeeTrainExp"]))
+    target["trainedToday"] = true
+    var promotions := sync_levels(state, levels)
+    return {"ok": true, "cost": cost, "stat": stat, "employee": target, "promotions": promotions}
+
+
+static func guard_level_defense(state) -> int:
+    var total := 0
+    for item in state.employees:
+        if item is Dictionary and String((item as Dictionary).get("role", "")) == "guard":
+            total += max(0, int((item as Dictionary).get("level", 1)) - 1)
+    return total
+
+
 static func can_auto_serve(state, customer: Dictionary) -> bool:
     var budget := int(customer.get("budget", 0))
     return String(customer.get("realm_tier", "qi")) == "qi" and budget > 0 and budget <= auto_budget_cap(state)
@@ -229,6 +361,7 @@ static func _auto_serve_customer(state, customer: Dictionary, goods_list: Array)
     var pick: Dictionary = candidates[0]
     state.record_deal(String(pick.get("id", "")), int(pick.get("price", 0)))
     clerk["servedToday"] = int(clerk.get("servedToday", 0)) + 1
+    add_exp(clerk, 1)
     state.today["autoServed"] = int(state.today.get("autoServed", 0)) + 1
     state.totals["autoServed"] = int(state.totals.get("autoServed", 0)) + 1
     return {"goods": pick.get("id", ""), "price": int(pick.get("price", 0))}

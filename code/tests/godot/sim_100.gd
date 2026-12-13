@@ -107,6 +107,7 @@ func _ready() -> void:
                 break
             upgrades.append([GameState.day, GameState.shop_level])
         _try_hire()
+        _try_train()
         _try_breakthrough()
         _track_day(day_index + 1)
 
@@ -204,6 +205,24 @@ func _hire_by_role(role: String, want_count: int) -> void:
     if candidates.is_empty():
         return
     Employees.hire(GameState, candidates[0], Data.shop_levels, Data.employee_traits)
+
+
+func _try_train() -> void:
+    if int(GameState.money) < 6000:
+        return
+    for employee in GameState.employees:
+        if not (employee is Dictionary):
+            continue
+        if bool((employee as Dictionary).get("trainedToday", false)):
+            continue
+        var info := Employees.level_info(employee, Data.employee_levels)
+        var stat := Employees.train_stat(employee)
+        if not stat.is_empty() and int((employee as Dictionary).get(stat, 0)) >= int(info.get("attrCap", 5)):
+            continue
+        var cost := Employees.train_cost(employee, Data.employee_levels)
+        if int(GameState.money) < cost + 5000:
+            continue
+        Employees.train(GameState, String((employee as Dictionary).get("id", "")), Data.employee_levels)
 
 
 func _resolve_events() -> void:

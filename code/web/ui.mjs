@@ -79,6 +79,7 @@ let shopLevels = [];
 let peddlers = [];
 let employeeTemplates = [];
 let employeeTraits = [];
+let employeeLevels = [];
 let buildings = [];
 let recipes = [];
 let sects = [];
@@ -130,6 +131,7 @@ async function boot() {
       fetch("/data/peddlers.json", { cache: "no-store" }),
       fetch("/data/employees.json", { cache: "no-store" }),
       fetch("/data/employee_traits.json", { cache: "no-store" }),
+      fetch("/data/employee_levels.json", { cache: "no-store" }),
       fetch("/data/buildings.json", { cache: "no-store" }),
       fetch("/data/recipes.json", { cache: "no-store" }),
       fetch("/data/sects.json", { cache: "no-store" }),
@@ -145,7 +147,7 @@ async function boot() {
     ]);
     const [
       goodsResponse, customersResponse, levelsResponse, peddlersResponse,
-      employeesResponse, employeeTraitsResponse, buildingsResponse, recipesResponse, sectsResponse,
+      employeesResponse, employeeTraitsResponse, employeeLevelsResponse, buildingsResponse, recipesResponse, sectsResponse,
       eventsResponse, auctionsResponse, commissionsResponse, regionsResponse,
       factionsResponse, factionGoodsResponse, storyResponse, rivalsResponse,
       endingsResponse,
@@ -162,6 +164,7 @@ async function boot() {
     peddlers = await peddlersResponse.json();
     employeeTemplates = await employeesResponse.json();
     employeeTraits = await employeeTraitsResponse.json();
+    employeeLevels = await employeeLevelsResponse.json();
     buildings = await buildingsResponse.json();
     recipes = await recipesResponse.json();
     sects = await sectsResponse.json();
@@ -544,7 +547,7 @@ function closeShop() {
     if (!sure) return;
   }
   state.queue = queue;
-  const report = Game.endDay(state, goodsList, shopLevels, recipes, buildings, sects, storyData, marketData, endingData);
+  const report = Game.endDay(state, goodsList, shopLevels, recipes, buildings, sects, storyData, marketData, endingData, employeeLevels);
   queue = Game.buildQueue(customers, state.day, state.seed, state.shopLevel, shopLevels, Game.queueWaitBonus(state), state.region, Game.salesBudgetBonus(state));
   state.queue = queue;
   state.peddler = Game.rollPeddler(state, peddlers, goodsList, shopLevels);
@@ -698,8 +701,12 @@ function renderEmployeeTab() {
     const main = el("div", "emp-main");
     const traitNames = traitLabel(employee.traits);
     const traitHelp = traitTitle(employee.traits);
+    const levelInfo = Game.employeeLevelInfo(employee, employeeLevels);
+    const expText = levelInfo.nextExp === null
+      ? `Lv.${levelInfo.level} 满级`
+      : `Lv.${levelInfo.level} ${levelInfo.exp}/${levelInfo.nextExp}`;
     const meta = el("span", "emp-meta",
-      `${Game.employeeRealmName(employee)} · 炼制 ${employee.craft ?? 0} · 售卖 ${employee.sales ?? 0} · ` +
+      `${expText} · ${Game.employeeRealmName(employee)} · 炼制 ${employee.craft ?? 0} · 售卖 ${employee.sales ?? 0} · ` +
       `日薪 ${employee.wage ?? 0}` +
       (employee.role === "clerk"
         ? ` · 今日代接 ${employee.servedToday ?? 0}/${employee.auto_serve_limit ?? 0}`
@@ -711,6 +718,19 @@ function renderEmployeeTab() {
       meta,
     );
     card.append(main);
+    const trainCost = Game.employeeTrainCost(employee, employeeLevels);
+    const trainStat = Game.employeeTrainStat(employee);
+    const atCap = Boolean(trainStat) && Number(employee[trainStat] ?? 0) >= levelInfo.attrCap;
+    const train = miniButton(
+      trainStat ? `培养 ${trainCost}` : `操练 ${trainCost}`,
+      "jade",
+      () => doTrainEmployee(employee.id),
+    );
+    train.disabled = employee.trainedToday || atCap || state.money < trainCost;
+    train.title = employee.trainedToday ? "今天已经培养过了"
+      : atCap ? `当前等级最多练到 ${levelInfo.attrCap}`
+      : state.money < trainCost ? "灵石不足" : "培养：+1 主属性 / +10 经验";
+    card.append(train);
     const fire = miniButton(`解雇（补偿 ${employee.wage ?? 0}）`, "", () => doFireEmployee(employee.id));
     fire.disabled = state.money < Number(employee.wage ?? 0);
     fire.title = fire.disabled ? "灵石不足，付不起解雇补偿" : "解雇后次日少一个时辰";
@@ -773,6 +793,14 @@ function doHireEmployee(template) {
   hintText = result.ok
     ? `${result.employee.name} 入职，招聘费 ${result.cost} 灵石；伙计每天多 1 个时辰。`
     : `招聘失败：${result.reason}`;
+  render();
+}
+
+function doTrainEmployee(employeeId) {
+  const result = Game.trainEmployee(state, employeeId, employeeLevels);
+  hintText = result.ok
+    ? `${result.employee.name} 完成培养，花费 ${result.cost} 灵石${result.promotions?.length ? `；升到 Lv.${result.promotions[result.promotions.length - 1].level}` : ""}。`
+    : `培养失败：${result.reason}`;
   render();
 }
 
@@ -1848,6 +1876,9 @@ function reportText(report) {
   if (report.wages > 0) lines.push(`雇员工资 ${report.wages} 灵石`);
   if (report.wageShortfall > 0) lines.push(`工资缺口 ${report.wageShortfall} 灵石（连续 3 天会离职）`);
   if (Array.isArray(report.quit) && report.quit.length > 0) lines.push(`${report.quit.join("、")} 离职了`);
+  for (const item of Array.isArray(report.employeePromotions) ? report.employeePromotions : []) {
+    lines.push(`${item.name} 升到 Lv.${item.level}`);
+  }
   for (const item of Array.isArray(report.crafted) ? report.crafted : []) {
     lines.push(
       item.ok

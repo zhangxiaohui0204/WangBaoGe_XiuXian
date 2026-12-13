@@ -1,0 +1,32 @@
+[
+    {
+        "level": 1,
+        "exp": 0,
+        "wage_mult": 1.0,
+        "attr_cap": 5
+    },
+    {
+        "level": 2,
+        "exp": 15,
+        "wage_mult": 1.1,
+        "attr_cap": 6
+    },
+    {
+        "level": 3,
+        "exp": 50,
+        "wage_mult": 1.22,
+        "attr_cap": 6
+    },
+    {
+        "level": 4,
+        "exp": 110,
+        "wage_mult": 1.38,
+        "attr_cap": 7
+    },
+    {
+        "level": 5,
+        "exp": 200,
+        "wage_mult": 1.55,
+        "attr_cap": 8
+    }
+]

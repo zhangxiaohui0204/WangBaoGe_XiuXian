@@ -77,6 +77,13 @@ func _test_data() -> void:
     _check(Data.shop_levels.size() == 5, "店铺等级应为 5 级")
     _check(Data.employees.size() == 13, "雇员模板应为 13 名，实际 %d" % Data.employees.size())
     _check(Data.employee_traits.size() == 6, "雇员特性应为 6 条，实际 %d" % Data.employee_traits.size())
+    _check(Data.employee_levels.size() == 5, "雇员等级应为 5 级，实际 %d" % Data.employee_levels.size())
+    for index in range(Data.employee_levels.size()):
+        var row: Dictionary = Data.employee_levels[index]
+        _check(int(row.get("level", 0)) == index + 1, "雇员等级应连续")
+        _check(int(row.get("exp", -1)) >= 0, "雇员经验阈值不应为负")
+        if index > 0:
+            _check(int(row.get("exp", 0)) > int((Data.employee_levels[index - 1] as Dictionary).get("exp", 0)), "雇员经验阈值应递增")
     var level_one_candidates := 0
     for template in Data.employees:
         _check(template.has("realm_index") and template.has("craft") and template.has("sales"), "%s 缺少雇员属性" % template.get("id", ""))
@@ -833,6 +840,58 @@ func _test_employee_bonuses() -> void:
     var chance := Crafting.success_chance(recipe, employee, "alchemy")
     _check(chance > base + 0.07, "炼制 3 + 手稳应把成功率提高 7.5% 以上")
     _check(abs(Crafting.extra_output_chance(employee) - 0.105) < 0.0001, "炼制 3 的额外产出概率应为 10.5%")
+
+    GameState.new_game(91005)
+    GameState.shop_level = 2
+    GameState.money = 10000
+    var trainee := Employees.hire(
+        GameState, Data.get_employee("emp_clerk_01"), Data.shop_levels, Data.employee_traits)
+    var trainee_employee: Dictionary = trainee.get("employee", {})
+    _check(int(Employees.train_cost(trainee_employee, Data.employee_levels)) == 90, "1 级售卖 2 的培养费应为 90")
+    var sales_before := int(trainee_employee.get("sales", 0))
+    var train := Employees.train(GameState, String(trainee_employee.get("id", "")), Data.employee_levels)
+    _check(bool(train.get("ok", false)), "应能培养伙计")
+    _check(int(trainee_employee.get("sales", 0)) == sales_before + 1, "培养应提高主属性")
+    _check(int(trainee_employee.get("exp", 0)) == 10, "培养应加 10 经验")
+    _check(not bool(Employees.train(GameState, String(trainee_employee.get("id", "")), Data.employee_levels).get("ok", true)), "每人每天只能培养一次")
+
+    trainee_employee["sales"] = 5
+    trainee_employee["trainedToday"] = false
+    _check(not bool(Employees.train(GameState, String(trainee_employee.get("id", "")), Data.employee_levels).get("ok", true)), "达到当前等级上限不应继续培养")
+
+    GameState.new_game(91006)
+    GameState.shop_level = 2
+    GameState.money = 10000
+    var leveler := Employees.hire(
+        GameState, Data.get_employee("emp_clerk_01"), Data.shop_levels, Data.employee_traits)
+    var level_employee: Dictionary = leveler.get("employee", {})
+    level_employee["exp"] = 60
+    var promotions := Employees.sync_levels(GameState, Data.employee_levels)
+    _check(int(level_employee.get("level", 0)) == 3, "60 经验应升到 Lv.3")
+    _check(int(level_employee.get("wage", 0)) == 31, "Lv.3 工资应为 31")
+    _check(promotions.size() == 1, "升级应报告晋升")
+    _check(int(Employees.level_info(level_employee, Data.employee_levels).get("attrCap", 0)) == 6, "Lv.3 属性上限应为 6")
+
+    GameState.new_game(91007)
+    GameState.shop_level = 2
+    GameState.money = 10000
+    var promoter := Employees.hire(
+        GameState, Data.get_employee("emp_clerk_01"), Data.shop_levels, Data.employee_traits)
+    var promo_employee: Dictionary = promoter.get("employee", {})
+    promo_employee["exp"] = 14
+    var promo_report := GameState.end_day()
+    _check(int(promo_employee.get("level", 0)) == 2, "日结在岗经验应触发升级")
+    _check((promo_report.get("employeePromotions", []) as Array).size() == 1, "日结报告应记录晋升")
+    _check(not bool(promo_employee.get("trainedToday", true)), "日结应重置培养标记")
+
+    GameState.new_game(91008)
+    GameState.shop_level = 2
+    GameState.money = 10000
+    var guard_hire := Employees.hire(
+        GameState, Data.get_employee("emp_guard_01"), Data.shop_levels, Data.employee_traits)
+    var guard_employee: Dictionary = guard_hire.get("employee", {})
+    guard_employee["level"] = 3
+    _check(Employees.guard_level_defense(GameState) == 2, "护卫等级防御应为等级 - 1")
 
     GameState.new_game(91004)
     GameState.shop_level = 5

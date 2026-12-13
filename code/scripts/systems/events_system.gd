@@ -22,7 +22,7 @@ static func defense_score(state, sects: Array) -> int:
     var protect := 0
     if not Sect.support_locked(state):
         protect = int(round(float(sect_def.get("protect", 0.0)) * 100.0))
-    return int(state.realm_index) * 2 + int(floor(float(state.reputation) / 10.0)) + int(state.guard_count()) * int(Rules.RULES["eventGuardDefense"]) + EmployeesSystem.guard_trait_defense(state) + protect
+    return int(state.realm_index) * 2 + int(floor(float(state.reputation) / 10.0)) + int(state.guard_count()) * int(Rules.RULES["eventGuardDefense"]) + EmployeesSystem.guard_trait_defense(state) + EmployeesSystem.guard_level_defense(state) + protect
 
 
 static func pay_cost(state, event: Dictionary) -> int:
@@ -181,6 +181,10 @@ static func resolve(state, event_uid: String, choice: String, sects: Array, shop
             state.reputation = clampi(int(state.reputation) + 2, -100, 100)
             outcome = "guarded" if choice == "guard" else "stood"
             detail = {"score": score, "difficulty": difficulty}
+            for item in state.employees:
+                if item is Dictionary and String((item as Dictionary).get("role", "")) == "guard":
+                    EmployeesSystem.add_exp(item, 2)
+                    break
         else:
             detail = _apply_loss(state, event, sects, shop_levels)
             detail["score"] = score

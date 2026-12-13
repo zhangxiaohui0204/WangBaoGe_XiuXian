@@ -386,9 +386,15 @@ func end_day() -> Dictionary:
         "supportOffer": false,
         "wages": 0,
         "wageShortfall": 0,
+        "employeePromotions": [],
         "quit": [],
         "restock": 0,
     }
+
+    for employee in employees:
+        if employee is Dictionary:
+            EmployeesSystem.add_exp(employee, int(Rules.RULES["employeeDailyExp"]))
+    report["employeePromotions"] = EmployeesSystem.sync_levels(self, Data.employee_levels)
 
     # 工资：按顺序支付；付不起的累计欠薪，连续 3 天离职
     var wage_total := employee_wage_total()
@@ -458,6 +464,7 @@ func end_day() -> Dictionary:
     for employee in employees:
         if employee is Dictionary:
             employee["servedToday"] = 0
+            employee["trainedToday"] = false
 
     if auto_restock:
         report["restock"] = Economy.restock(self, Data.goods.values(), Data.shop_levels)
@@ -603,14 +610,19 @@ func _sanitize_employees(source) -> Array:
             continue
         var legacy_level: int = max(1, _to_int(raw.get("level", 1), 1))
         var legacy_skill := clampi(_to_int(raw.get("skill", 0), 0), 0, 5)
+        var has_growth := raw.has("exp") or raw.has("base_wage")
         result.append({
             "id": String(raw.get("id", "")),
             "name": String(raw.get("name", "雇员")),
             "role": String(raw.get("role", "clerk")),
             "realm_index": clampi(_to_int(raw.get("realm_index", (legacy_level - 1) * 2 + 2), 0), 0, 16),
-            "craft": clampi(_to_int(raw.get("craft", legacy_skill), 0), 0, 5),
-            "sales": clampi(_to_int(raw.get("sales", legacy_skill), 0), 0, 5),
+            "craft": clampi(_to_int(raw.get("craft", legacy_skill), 0), 0, 8),
+            "sales": clampi(_to_int(raw.get("sales", legacy_skill), 0), 0, 8),
             "wage": max(0, _to_int(raw.get("wage", 0), 0)),
+            "base_wage": max(0, _to_int(raw.get("base_wage", raw.get("wage", 0)), 0)),
+            "exp": max(0, _to_int(raw.get("exp", 0), 0)),
+            "level": clampi(_to_int(raw.get("level", 1), 1), 1, 5) if has_growth else 1,
+            "trainedToday": bool(raw.get("trainedToday", false)),
             "auto_serve_limit": max(0, _to_int(raw.get("auto_serve_limit", 1), 1)),
             "traits": EmployeesSystem.sanitize_traits(raw.get("traits", [])),
             "servedToday": max(0, _to_int(raw.get("servedToday", 0), 0)),
