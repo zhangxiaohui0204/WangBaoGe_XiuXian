@@ -110,6 +110,7 @@ func _test_data() -> void:
     _check(Data.rivals.size() == 1, "万通商会配置应为 1 条，实际 %d" % Data.rivals.size())
     _check(Data.endings.size() == 3, "结局应为 3 个，实际 %d" % Data.endings.size())
     _check(Data.achievements.size() == 50, "成就应为 50 个，实际 %d" % Data.achievements.size())
+    _check(Data.achievement_milestones.size() == 5, "成就阶段奖励应为 5 档，实际 %d" % Data.achievement_milestones.size())
     var hidden_count := 0
     var achievement_ids: Dictionary = {}
     for achievement in Data.achievements:
@@ -181,6 +182,9 @@ func _test_story() -> void:
     GameState.money = 520
     var first := StorySystem.sync(GameState, Data.story, Data.endings)
     _check((first.get("advanced", []) as Array).size() == 1, "完成第一单后应推进 1 步")
+    _check(GameState.money == 620, "完成第 1 步应奖励 100 灵石")
+    StorySystem.sync(GameState, Data.story, Data.endings)
+    _check(GameState.money == 620, "重复同步不应重复发主线奖励")
     _check((GameState.story.get("flags", []) as Array).has("opened"), "推进后应写入 opened 旗标")
     _check(int(GameState.story.get("step", 0)) == 1, "推进后应进入第 2 步")
     _check(String(StorySystem.status(GameState, Data.story, Data.endings).get("title", "")) == "第一笔像样的买卖", "第 2 步标题应同步")
@@ -350,11 +354,33 @@ func _test_achievements() -> void:
     var old_payload := {"version": 8, "state": {"day": 3, "money": 800}}
     _check(GameState.from_payload(old_payload), "无成就旧档应能读取")
     _check((GameState.achievements.get("unlocked", []) as Array).is_empty(), "无成就旧档应以空成就开始")
+    _check((GameState.achievements.get("milestones", []) as Array).is_empty(), "无成就旧档应以空阶段奖励开始")
 
     GameState.new_game(63003)
     GameState.totals["deals"] = 1
     var report := GameState.end_day()
     _check((report.get("achievements", []) as Array).size() >= 1, "日结报告应包含新解锁成就")
+
+    GameState.new_game(63005)
+    GameState.money = 0
+    var ten: Array = []
+    for index in range(10):
+        ten.append({"id": "m%d" % index, "day": 1})
+    GameState.achievements["unlocked"] = ten
+    var first_milestone := AchievementsSystem.grant_milestones(GameState, Data.achievement_milestones)
+    _check(first_milestone.size() == 1, "10 项应领取第一阶段奖励")
+    _check(GameState.money == 1000, "第一阶段奖励应为 1,000 灵石")
+    _check(AchievementsSystem.grant_milestones(GameState, Data.achievement_milestones).is_empty(), "阶段奖励不应重复领取")
+    for index in range(10):
+        ten.append({"id": "n%d" % index, "day": 1})
+    GameState.achievements["unlocked"] = ten
+    var second_milestone := AchievementsSystem.grant_milestones(GameState, Data.achievement_milestones)
+    _check(second_milestone.size() == 1, "20 项应领取第二阶段奖励")
+    _check(GameState.money == 4000, "两个阶段累计应为 4,000")
+    var milestone_payload := {"version": SaveManager.SAVE_VERSION, "state": GameState.to_dict()}
+    GameState.new_game(63006)
+    _check(GameState.from_payload(milestone_payload), "带阶段奖励的存档应能读取")
+    _check((GameState.achievements.get("milestones", []) as Array).size() == 2, "存档往返应保留阶段奖励")
 
     GameState.new_game(63004)
     GameState.money = 0

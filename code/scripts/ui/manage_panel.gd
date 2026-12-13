@@ -736,6 +736,15 @@ func _build_achievements() -> void:
     _body.add_child(UITheme.label("成就 %d / %d" % [
         int(info.get("unlockedCount", 0)), int(info.get("total", 0)),
     ], 16, UITheme.C_GOLD))
+    var milestone_texts: Array = []
+    for item in AchievementsSystem.milestone_status(GameState, Data.achievement_milestones):
+        if not (item is Dictionary):
+            continue
+        var state_text := "已领" if bool((item as Dictionary).get("claimed", false)) else ("可领" if bool((item as Dictionary).get("reached", false)) else "未达")
+        milestone_texts.append("%d 项 %s +%d" % [
+            int((item as Dictionary).get("count", 0)), state_text, int((item as Dictionary).get("money", 0)),
+        ])
+    _body.add_child(UITheme.label("阶段奖励：%s" % " · ".join(milestone_texts), 12, UITheme.C_MUTED))
     for category in info.get("categories", []):
         _body.add_child(UITheme.label(String(category), 15, UITheme.C_JADE))
         for raw in info.get("list", []):

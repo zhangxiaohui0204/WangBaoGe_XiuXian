@@ -7,7 +7,7 @@
 import { objectiveValue } from "./story.mjs";
 
 export function defaultAchievements() {
-  return { unlocked: [] };
+  return { unlocked: [], milestones: [] };
 }
 
 function asArray(value) {
@@ -31,9 +31,19 @@ function uniqueUnlocked(values) {
   return result;
 }
 
+function uniqueMilestones(values) {
+  const result = [];
+  for (const value of asArray(values)) {
+    const count = Math.max(0, Math.floor(num(value)));
+    if (count > 0 && !result.includes(count)) result.push(count);
+  }
+  return result.sort((a, b) => a - b);
+}
+
 export function ensureAchievements(state) {
   if (!state.achievements || typeof state.achievements !== "object") state.achievements = defaultAchievements();
   state.achievements.unlocked = uniqueUnlocked(state.achievements.unlocked);
+  state.achievements.milestones = uniqueMilestones(state.achievements.milestones);
   return state.achievements;
 }
 
@@ -41,6 +51,7 @@ export function sanitizeAchievements(raw) {
   const box = defaultAchievements();
   if (!raw || typeof raw !== "object") return box;
   box.unlocked = uniqueUnlocked(raw.unlocked);
+  box.milestones = uniqueMilestones(raw.milestones);
   return box;
 }
 
@@ -171,4 +182,36 @@ export function syncAchievements(state, data) {
     });
   }
   return newly;
+}
+
+export function achievementMilestones(data) {
+  return asArray(data)
+    .filter((item) => item && Number.isFinite(Number(item.count)))
+    .map((item) => ({
+      count: Math.max(1, Math.floor(num(item.count))),
+      money: Math.max(0, Math.floor(num(item.money))),
+    }))
+    .sort((a, b) => a.count - b.count);
+}
+
+export function achievementMilestoneStatus(state, data) {
+  const box = ensureAchievements(state);
+  return achievementMilestones(data).map((item) => ({
+    ...item,
+    reached: box.unlocked.length >= item.count,
+    claimed: box.milestones.includes(item.count),
+  }));
+}
+
+/** 达到阶段解锁数时一次性发奖；旧档会补领已经跨过的阶段。 */
+export function grantAchievementMilestones(state, data) {
+  const box = ensureAchievements(state);
+  const granted = [];
+  for (const item of achievementMilestones(data)) {
+    if (box.unlocked.length < item.count || box.milestones.includes(item.count)) continue;
+    box.milestones.push(item.count);
+    state.money = Math.max(0, Number(state.money ?? 0) + item.money);
+    granted.push({ ...item });
+  }
+  return granted;
 }

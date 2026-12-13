@@ -10,6 +10,7 @@
             { "id": "money", "type": "money", "value": 450, "label": "持有 450 灵石" }
         ],
         "reward": {
+            "money": 100,
             "text": "第一章「立足」开启。街上的人开始记得万宝阁的招牌。",
             "flags": ["opened"],
             "title": "新招牌"
@@ -26,6 +27,7 @@
             { "id": "deals", "type": "total_deals", "value": 8, "label": "累计成交 8 单" }
         ],
         "reward": {
+            "money": 150,
             "text": "散修之间开始传：街尾那家铺子，货真，价也还算公道。",
             "flags": ["steady"],
             "title": "站稳脚根"
@@ -42,6 +44,7 @@
             { "id": "hands", "type": "employees", "value": 1, "label": "雇员至少 1 人" }
         ],
         "reward": {
+            "money": 200,
             "text": "有了帮手，你终于能在柜台后喘口气。",
             "flags": ["staffed"],
             "title": "掌柜有了帮手"
@@ -58,6 +61,7 @@
             { "id": "commission", "type": "commission_reward", "value": 500, "label": "委托累计收益 500" }
         ],
         "reward": {
+            "money": 250,
             "text": "宗门管事记下了你的名字。往后有大单，会先想到万宝阁。",
             "flags": ["sect_contact"],
             "title": "宗门熟人"
@@ -74,6 +78,7 @@
             { "id": "revenue", "type": "total_revenue", "value": 8000, "label": "累计营业额 8,000" }
         ],
         "reward": {
+            "money": 300,
             "text": "炉火第一次亮起。万宝阁不再只是卖别人的货。",
             "flags": ["crafted"],
             "title": "自家炉火"
@@ -91,6 +96,7 @@
             { "id": "money", "type": "money", "value": 10000, "label": "持有 10,000 灵石" }
         ],
         "reward": {
+            "money": 400,
             "text": "第一章完成。万通商会的人开始在对面茶楼里打量你的铺子。",
             "flags": ["chapter1_done"],
             "title": "坊市新面孔"
@@ -107,6 +113,7 @@
             { "id": "auction", "type": "auction_wins", "value": 1, "label": "拍下 1 件拍品" }
         ],
         "reward": {
+            "money": 800,
             "text": "落槌声响起，拍卖师念出了万宝阁的名字。",
             "flags": ["auctioneer"],
             "title": "拍卖席上的名字"
@@ -123,6 +130,7 @@
             { "id": "rep", "type": "reputation", "value": 20, "label": "声望达到 20" }
         ],
         "reward": {
+            "money": 1000,
             "text": "云海渡的管事递来一张常客帖，万通商会的人也看见了。",
             "flags": ["yunhai_guest"],
             "title": "云海渡的常客"
@@ -139,6 +147,7 @@
             { "id": "revenue", "type": "total_revenue", "value": 80000, "label": "累计营业额 80,000" }
         ],
         "reward": {
+            "money": 1500,
             "text": "茶楼里的账房抬头看了你一眼，第一次把你的名字写进正册。",
             "flags": ["share_40"],
             "title": "挤上牌桌"
@@ -155,6 +164,7 @@
             { "id": "favor", "type": "sect_favor", "value": 8, "label": "宗门好感达到 8" }
         ],
         "reward": {
+            "money": 1800,
             "text": "宗门管事绕过万通，直接把下一批单子放在了你柜台上。",
             "flags": ["commission_veteran"],
             "title": "难单也有人接"
@@ -171,6 +181,7 @@
             { "id": "day", "type": "day", "value": 50, "label": "经营到第 50 天" }
         ],
         "reward": {
+            "money": 2200,
             "text": "赤砂城的货把头收了你的定金，答应绕开万通，先给你留货。",
             "flags": ["chisha_visited"],
             "title": "赤砂城的门路"
@@ -187,6 +198,7 @@
             { "id": "shop", "type": "shop_level", "value": 5, "label": "铺子升到 Lv.5" }
         ],
         "reward": {
+            "money": 3000,
             "text": "第三章完成。万通商会遣人送来一封烫金请帖，落款是「商会会首」。",
             "flags": ["chapter3_done"],
             "title": "落霞之主"
@@ -203,6 +215,7 @@
             { "id": "building", "type": "building_level", "building": "any", "value": 4, "label": "任一生产建筑 Lv.4" }
         ],
         "reward": {
+            "money": 4000,
             "text": "丹炉昼夜不熄，铺子后院的灵气终于厚得能凝出元婴的雏形。",
             "flags": ["nascent_prep"],
             "title": "元婴之资"
@@ -219,6 +232,7 @@
             { "id": "favor", "type": "sect_favor", "value": 20, "label": "宗门好感达到 20" }
         ],
         "reward": {
+            "money": 5000,
             "text": "宗门把下一季的供货契书直接送到了你手上，万通的人扑了个空。",
             "flags": ["wantong_ledger"],
             "title": "账本上的名字"
@@ -236,6 +250,7 @@
             { "id": "days", "type": "total_days", "value": 100, "label": "经营满 100 天" }
         ],
         "reward": {
+            "money": 6000,
             "text": "三地货路贯通，万通商会第一次在账面上输给了你。",
             "flags": ["jiuzhou_route"],
             "title": "九洲货路"
@@ -252,6 +267,7 @@
             { "id": "cultivation", "type": "cultivation", "value": 300000, "label": "修为达到 300,000" }
         ],
         "reward": {
+            "money": 8000,
             "text": "元婴出窍的那一刻，整条坊市的灵气都往万宝阁偏了偏。",
             "flags": ["nascent"],
             "title": "元婴"
@@ -268,6 +284,7 @@
             { "id": "revenue", "type": "total_revenue", "value": 2000000, "label": "累计营业额 2,000,000" }
         ],
         "reward": {
+            "money": 12000,
             "text": "万通商会会首亲自登门，把对街茶楼的钥匙放在了柜台上。",
             "flags": ["market_leader"],
             "title": "万宝阁主"
@@ -284,6 +301,7 @@
             { "id": "days", "type": "total_days", "value": 150, "label": "经营满 150 天" }
         ],
         "reward": {
+            "money": 20000,
             "text": "主线完成。打开结局页，选择你的终局。",
             "flags": ["chapter5_done"],
             "title": "择道"

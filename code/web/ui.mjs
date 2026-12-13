@@ -93,6 +93,7 @@ let storyData = [];
 let marketData = [];
 let endingData = [];
 let achievementData = [];
+let achievementMilestoneData = [];
 
 let state = null;
 let queue = [];
@@ -147,13 +148,14 @@ async function boot() {
       fetch("/data/rivals.json", { cache: "no-store" }),
       fetch("/data/endings.json", { cache: "no-store" }),
       fetch("/data/achievements.json", { cache: "no-store" }),
+      fetch("/data/achievement_milestones.json", { cache: "no-store" }),
     ]);
     const [
       goodsResponse, customersResponse, levelsResponse, peddlersResponse,
       employeesResponse, employeeTraitsResponse, employeeLevelsResponse, buildingsResponse, recipesResponse, sectsResponse,
       eventsResponse, auctionsResponse, commissionsResponse, regionsResponse,
       factionsResponse, factionGoodsResponse, storyResponse, rivalsResponse,
-      endingsResponse, achievementsResponse,
+      endingsResponse, achievementsResponse, achievementMilestonesResponse,
     ] = responses;
     if (responses.some((item) => !item.ok)) {
       throw new Error(`数据表请求失败（${responses.map((item) => item.status).join(" / ")}）`);
@@ -180,6 +182,7 @@ async function boot() {
     marketData = await rivalsResponse.json();
     endingData = await endingsResponse.json();
     achievementData = await achievementsResponse.json();
+    achievementMilestoneData = await achievementMilestonesResponse.json();
     goodsById = new Map(goodsList.map((goods) => [goods.id, goods]));
     renderRules();
     const migration = SaveStore.migrateLegacy(undefined, goodsList, shopLevels);
@@ -551,7 +554,7 @@ function closeShop() {
     if (!sure) return;
   }
   state.queue = queue;
-  const report = Game.endDay(state, goodsList, shopLevels, recipes, buildings, sects, storyData, marketData, endingData, employeeLevels, achievementData);
+  const report = Game.endDay(state, goodsList, shopLevels, recipes, buildings, sects, storyData, marketData, endingData, employeeLevels, achievementData, achievementMilestoneData);
   queue = Game.buildQueue(customers, state.day, state.seed, state.shopLevel, shopLevels, Game.queueWaitBonus(state), state.region, Game.salesBudgetBonus(state));
   state.queue = queue;
   state.peddler = Game.rollPeddler(state, peddlers, goodsList, shopLevels);
@@ -1319,7 +1322,9 @@ function renderAchievementTab() {
     el("span", "stat muted", `分类 ${status.categories.length}`),
   );
   dom.shopPanel.append(summary);
-
+  const milestones = Achievements.achievementMilestoneStatus(state, achievementMilestoneData);
+  dom.shopPanel.append(el("p", "stat muted",
+    `阶段奖励：${milestones.map((item) => `${item.count} 项 ${item.claimed ? "已领" : item.reached ? "可领" : "未达"} +${item.money}`).join(" · ")}`));
   for (const category of status.categories) {
     dom.shopPanel.append(el("h4", "panel-subtitle", category));
     for (const item of status.list.filter((entry) => entry.category === category)) {
@@ -1759,7 +1764,12 @@ function openStoryModal() {
       list.append(row);
     }
     panel.append(list);
-    if (status.reward?.text) panel.append(el("p", "story-reward", `奖励：${status.reward.text}`));
+    if (status.reward?.text || Number(status.reward?.money ?? 0) > 0) {
+      const parts = [];
+      if (status.reward?.text) parts.push(status.reward.text);
+      if (Number(status.reward?.money ?? 0) > 0) parts.push(`灵石 +${Number(status.reward.money)}`);
+      panel.append(el("p", "story-reward", `奖励：${parts.join(" · ")}`));
+    }
   }
 
   const market = Market.marketSummary(state, marketData);
@@ -1945,6 +1955,9 @@ function reportText(report) {
   for (const item of Array.isArray(report.achievements) ? report.achievements : []) {
     lines.push(`成就解锁：${item.name}`);
   }
+  for (const item of Array.isArray(report.achievementMilestones) ? report.achievementMilestones : []) {
+    lines.push(`成就阶段奖励：${item.count} 项 · ${item.money} 灵石`);
+  }
   for (const item of Array.isArray(report.crafted) ? report.crafted : []) {
     lines.push(
       item.ok
@@ -2115,6 +2128,10 @@ function render() {
   const unlockedAchievements = Achievements.syncAchievements(state, achievementData);
   if (unlockedAchievements.length > 0) {
     hintText = `成就解锁：${unlockedAchievements.map((item) => item.name).join("、")}。`;
+  }
+  const grantedMilestones = Achievements.grantAchievementMilestones(state, achievementMilestoneData);
+  if (grantedMilestones.length > 0) {
+    hintText = `成就阶段奖励：${grantedMilestones.map((item) => `${item.count} 项 · ${item.money} 灵石`).join("、")}。`;
   }
   renderTop();
   renderQueueList();

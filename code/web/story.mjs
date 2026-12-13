@@ -172,12 +172,15 @@ export function syncStory(state, storyData, endingsData = []) {
     for (const flag of uniqueStrings(step?.reward?.flags)) {
       if (!story.flags.includes(flag)) story.flags.push(flag);
     }
+    const money = Math.max(0, Math.floor(num(step?.reward?.money)));
+    if (money > 0) state.money = Math.max(0, Number(state.money ?? 0) + money);
     advanced.push({
       id,
       chapter: Number(step.chapter ?? 0),
       chapter_title: String(step.chapter_title ?? ""),
       title: String(step.title ?? ""),
       reward: step.reward ?? null,
+      money,
     });
     story.step += 1;
   }

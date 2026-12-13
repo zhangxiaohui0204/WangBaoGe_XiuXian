@@ -7,7 +7,7 @@ const StorySystem = preload("res://scripts/systems/story.gd")
 
 
 static func default_achievements() -> Dictionary:
-    return {"unlocked": []}
+    return {"unlocked": [], "milestones": []}
 
 
 static func _unique_unlocked(values) -> Array:
@@ -30,10 +30,23 @@ static func _unique_unlocked(values) -> Array:
     return result
 
 
+static func _unique_milestones(values) -> Array:
+    var result: Array = []
+    if not (values is Array):
+        return result
+    for value in values:
+        var count: int = max(0, int(value))
+        if count > 0 and not result.has(count):
+            result.append(count)
+    result.sort()
+    return result
+
+
 static func ensure_achievements(state) -> Dictionary:
     if not (state.achievements is Dictionary):
         state.achievements = default_achievements()
     state.achievements["unlocked"] = _unique_unlocked(state.achievements.get("unlocked", []))
+    state.achievements["milestones"] = _unique_milestones(state.achievements.get("milestones", []))
     return state.achievements
 
 
@@ -42,6 +55,7 @@ static func sanitize_achievements(raw) -> Dictionary:
     if not (raw is Dictionary):
         return box
     box["unlocked"] = _unique_unlocked((raw as Dictionary).get("unlocked", []))
+    box["milestones"] = _unique_milestones((raw as Dictionary).get("milestones", []))
     return box
 
 
@@ -217,3 +231,48 @@ static func sync(state, data) -> Array:
         })
     box["unlocked"] = unlocked
     return newly
+
+
+static func milestone_list(data) -> Array:
+    var result: Array = []
+    if not (data is Array):
+        return result
+    for item in data:
+        if item is Dictionary:
+            result.append({
+                "count": max(1, int((item as Dictionary).get("count", 1))),
+                "money": max(0, int((item as Dictionary).get("money", 0))),
+            })
+    result.sort_custom(func(a, b): return int(a.get("count", 0)) < int(b.get("count", 0)))
+    return result
+
+
+static func milestone_status(state, data) -> Array:
+    var box := ensure_achievements(state)
+    var result: Array = []
+    var unlocked_count := (box.get("unlocked", []) as Array).size()
+    for item in milestone_list(data):
+        var count := int(item.get("count", 1))
+        result.append({
+            "count": count,
+            "money": int(item.get("money", 0)),
+            "reached": unlocked_count >= count,
+            "claimed": (box.get("milestones", []) as Array).has(count),
+        })
+    return result
+
+
+static func grant_milestones(state, data) -> Array:
+    var box := ensure_achievements(state)
+    var granted: Array = []
+    var unlocked_count := (box.get("unlocked", []) as Array).size()
+    var claimed: Array = box.get("milestones", [])
+    for item in milestone_list(data):
+        var count := int(item.get("count", 1))
+        if unlocked_count < count or claimed.has(count):
+            continue
+        claimed.append(count)
+        state.money = max(0, int(state.money) + int(item.get("money", 0)))
+        granted.append({"count": count, "money": int(item.get("money", 0))})
+    box["milestones"] = claimed
+    return granted

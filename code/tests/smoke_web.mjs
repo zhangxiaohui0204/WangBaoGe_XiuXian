@@ -5,7 +5,7 @@
  *
  * 覆盖：数据完整性、客流确定性、价格边界、预算生效、议价四分支、
  *      按昨日销量补货、店铺升级、货品解锁、时辰/排队/雇员、100 天经营、
- *      骚扰事件/修为威慑、拍卖/委托/寄卖、地区迁店、主线目标、坊市份额、三结局、雇员属性与培养、成就、存档 v16 与旧档迁移。
+ *      骚扰事件/修为威慑、拍卖/委托/寄卖、地区迁店、主线目标、坊市份额、三结局、雇员属性与培养、成就与阶段奖励、存档 v17 与旧档迁移。
  */
 
 import { readFileSync } from "node:fs";
@@ -30,6 +30,7 @@ const employeeTemplates = JSON.parse(readFileSync(path.join(DATA_ROOT, "employee
 const employeeTraits = JSON.parse(readFileSync(path.join(DATA_ROOT, "employee_traits.json"), "utf8"));
 const employeeLevels = JSON.parse(readFileSync(path.join(DATA_ROOT, "employee_levels.json"), "utf8"));
 const achievements = JSON.parse(readFileSync(path.join(DATA_ROOT, "achievements.json"), "utf8"));
+const achievementMilestones = JSON.parse(readFileSync(path.join(DATA_ROOT, "achievement_milestones.json"), "utf8"));
 const buildings = JSON.parse(readFileSync(path.join(DATA_ROOT, "buildings.json"), "utf8"));
 const recipes = JSON.parse(readFileSync(path.join(DATA_ROOT, "recipes.json"), "utf8"));
 const sects = JSON.parse(readFileSync(path.join(DATA_ROOT, "sects.json"), "utf8"));
@@ -117,6 +118,7 @@ for (const ending of endings) {
 check(achievements.length === 50, `成就应为 50 个，实际 ${achievements.length}`);
 check(new Set(achievements.map((item) => item.id)).size === achievements.length, "成就 id 不应重复");
 check(achievements.filter((item) => item.hidden === true).length === 5, "隐藏成就应为 5 个");
+check(achievementMilestones.length === 5, `成就阶段奖励应为 5 档，实际 ${achievementMilestones.length}`);
 const achievementTypes = new Set([
   ...storyTypes,
   "crafted", "consignment", "auction_spend", "employee_max_level", "employee_max_craft",
@@ -186,6 +188,9 @@ const firstStory = Story.syncStory(storyState, story, endings);
 check(firstStory.advanced.length === 1 && firstStory.advanced[0].id === "story_1_open", "完成第一单后应推进主线第 1 步");
 check(storyState.story.flags.includes("opened"), "推进后应写入 opened 旗标");
 check(storyState.story.step === 1, "推进后主线应进入第 2 步");
+check(storyState.money === 620, `完成第 1 步应奖励 100 灵石，实际 ${storyState.money}`);
+Story.syncStory(storyState, story, endings);
+check(storyState.money === 620, "重复同步不应重复发主线奖励");
 check(Story.storyStatus(storyState, story, endings).title === "第一笔像样的买卖", "第 2 步标题应同步");
 
 storyState.totals.revenue = 25000;
@@ -331,6 +336,7 @@ const achSave = Game.deserialize(Game.serialize(achState), goodsList, shopLevels
 check(achSave?.achievements?.unlocked?.length === 2, "存档往返应保留成就");
 const oldAchSave = Game.deserialize({ version: 15, state: { day: 3, money: 800 } }, goodsList, shopLevels);
 check(oldAchSave?.achievements?.unlocked?.length === 0, "旧档应以空成就开始");
+check(oldAchSave?.achievements?.milestones?.length === 0, "旧档应以空阶段奖励开始");
 
 const endAchState = Game.newGame(goodsList, shopLevels, 94002);
 endAchState.totals.deals = 1;
@@ -364,6 +370,23 @@ for (const id of [
 ]) {
   check(hiddenNew.some((item) => item.id === id), `隐藏成就 ${id} 应解锁`);
 }
+
+// 成就阶段奖励：一次性、补领、存档
+const milestoneState = Game.newGame(goodsList, shopLevels, 94006);
+milestoneState.money = 0;
+milestoneState.achievements.unlocked = Array.from({ length: 10 }, (_, index) => ({ id: `m${index}`, day: 1 }));
+const firstMilestone = Achievements.grantAchievementMilestones(milestoneState, achievementMilestones);
+check(firstMilestone.length === 1 && firstMilestone[0].count === 10, "10 项应领取第一阶段奖励");
+check(milestoneState.money === 1000, "第一阶段奖励应为 1,000 灵石");
+check(Achievements.grantAchievementMilestones(milestoneState, achievementMilestones).length === 0, "阶段奖励不应重复领取");
+milestoneState.achievements.unlocked.push(
+  ...Array.from({ length: 10 }, (_, index) => ({ id: `n${index}`, day: 1 })),
+);
+const secondMilestone = Achievements.grantAchievementMilestones(milestoneState, achievementMilestones);
+check(secondMilestone.length === 1 && secondMilestone[0].count === 20, "20 项应领取第二阶段奖励");
+check(milestoneState.money === 4000, `两个阶段累计应为 4,000，实际 ${milestoneState.money}`);
+const milestoneSave = Game.deserialize(Game.serialize(milestoneState), goodsList, shopLevels);
+check(milestoneSave?.achievements?.milestones?.length === 2, "存档往返应保留阶段奖励记录");
 
 // 坊市份额：按日记账、滚动 7 日、同日幂等、脏档清洗
 const marketState = Game.newGame(goodsList, shopLevels, 888);
@@ -1896,9 +1919,9 @@ const restoredStaff = Game.deserialize(
 );
 check(restoredStaff !== null, "v5 雇员存档往返失败");
 if (restoredStaff) {
-  check(restoredStaff.employees.length === 1, "v16 存档应保留雇员");
-  check(restoredStaff.timeLeft === 3, "v16 存档应保留时辰");
-  check(restoredStaff.queue[0]?.waitLeft === 2, "v16 存档应保留等待数");
+  check(restoredStaff.employees.length === 1, "v17 存档应保留雇员");
+  check(restoredStaff.timeLeft === 3, "v17 存档应保留时辰");
+  check(restoredStaff.queue[0]?.waitLeft === 2, "v17 存档应保留等待数");
   check(restoredStaff.employees[0].realm_index === clerkTemplate.realm_index, "存档应保留雇员修为");
   check(restoredStaff.employees[0].craft === clerkTemplate.craft, "存档应保留雇员炼制");
   check(restoredStaff.employees[0].sales === clerkTemplate.sales, "存档应保留雇员售卖");
@@ -1957,7 +1980,7 @@ const slotState = Game.newGame(goodsList, shopLevels, 4242);
 slotState.day = 12;
 slotState.money = 3456;
 const written = SaveStore.writeSlot("slot_1", slotState, mem);
-check(written !== null && written.version === Game.SAVE_VERSION, "写入存档应返回 v16 payload");
+check(written !== null && written.version === Game.SAVE_VERSION, "写入存档应返回 v17 payload");
 const slotList = SaveStore.listSlots(mem);
 const slot1 = slotList.find((item) => item.slot === "slot_1");
 check(slot1 && !slot1.empty && slot1.day === 12 && slot1.money === 3456, "槽位列表应读出手动档");
@@ -1979,7 +2002,7 @@ legacyMem.setItem("tobegod_shop_save_v1", JSON.stringify(legacyPayload));
 const migrated = SaveStore.migrateLegacy(legacyMem, goodsList, shopLevels);
 check(migrated.migrated === true && migrated.slot === "slot_1", "v9 旧档应迁移到 slot_1");
 check(legacyMem.getItem("tobegod_shop_save_v1") === null, "迁移后旧键应删除");
-check(SaveStore.readSlot("slot_1", legacyMem)?.version === Game.SAVE_VERSION, "迁移后应为 v16");
+check(SaveStore.readSlot("slot_1", legacyMem)?.version === Game.SAVE_VERSION, "迁移后应为 v17");
 
 const backupMem = SaveStore.createMemoryStorage();
 backupMem.setItem("tobegod_shop_save_v1", JSON.stringify(legacyPayload));
