@@ -5,6 +5,7 @@ extends Node
 ##   Godot_v4.4-stable_win64_console.exe --headless --path code res://tests/godot/sim_100.tscn
 
 const EndingsSystem = preload("res://scripts/systems/endings.gd")
+const DailySystem = preload("res://scripts/systems/daily_tasks.gd")
 
 var travels := 0
 var traveled_yunhai := false
@@ -94,6 +95,8 @@ func _ready() -> void:
                 deals += 1
             else:
                 walked += 1
+
+        _try_daily_claims()
 
         var report := GameState.end_day()
         walked += int(report.get("leftUnserved", 0))
@@ -227,12 +230,32 @@ func _try_train() -> void:
         Employees.train(GameState, String((employee as Dictionary).get("id", "")), Data.employee_levels)
 
 
+func _try_daily_claims() -> void:
+    var info := DailySystem.status(GameState, Data.daily_tasks)
+    for task in info.get("tasks", []):
+        if not (task is Dictionary):
+            continue
+        if bool((task as Dictionary).get("claimed", false)):
+            continue
+        if int((task as Dictionary).get("current", 0)) < int((task as Dictionary).get("target", 1)):
+            continue
+        DailySystem.claim(GameState, String((task as Dictionary).get("id", "")), Data.daily_tasks)
+
+
 func _resolve_events() -> void:
     for event in (GameState.events.get("pending", []) as Array).duplicate():
         if not (event is Dictionary):
             continue
         var cost := EventsSystem.pay_cost(GameState, event)
-        if GameState.money > cost + 300:
+        var score := EventsSystem.defense_score(GameState, Data.sects)
+        var difficulty := int(Rules.RULES["eventDifficultyBase"]) \
+            + int((event as Dictionary).get("severity", 1)) * 3 \
+            + int(GameState.shop_level) * 2
+        if score >= difficulty:
+            EventsSystem.resolve(GameState, String(event.get("uid", "")), "stand", Data.sects, Data.shop_levels)
+        elif GameState.guard_count() > 0 and score + int(Rules.RULES["eventGuardBonus"]) >= difficulty:
+            EventsSystem.resolve(GameState, String(event.get("uid", "")), "guard", Data.sects, Data.shop_levels)
+        elif GameState.money > cost + 300:
             EventsSystem.resolve(GameState, String(event.get("uid", "")), "pay", Data.sects, Data.shop_levels)
         elif GameState.guard_count() > 0:
             EventsSystem.resolve(GameState, String(event.get("uid", "")), "guard", Data.sects, Data.shop_levels)

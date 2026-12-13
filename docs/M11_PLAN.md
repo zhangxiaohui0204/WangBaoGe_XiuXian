@@ -1,6 +1,6 @@
 # M11 方案：任务奖励与后续玩法
 
-> 版本 v1.0 · 2026-12-13 · 状态：M11-A 已实施并验证，M11-B 待开
+> 版本 v1.1 · 2026-12-13 · 状态：M11-A / M11-B 已实施并验证
 
 ## 一、目标
 
@@ -50,19 +50,22 @@
 - Web `SAVE_VERSION` 16 → 17；Godot 9 → 10。
 - 旧档缺 `achievements.milestones` 时以空数组开始，首次同步会补领已跨档位。
 
-## 三、M11-B 日常任务（待开）
+## 三、M11-B 日常任务（已实施）
 
 - 每天 3 条，按 `day + seed` 确定性生成，完成后手动领取。
-- 任务池：成交 N 单、营业额、炼制 1 炉、处理 1 次事件、伙计代接 N 位。
-- 奖励灵石，日结重置；未领取的当日任务过期。
+- 任务池 8 条：成交 8/15 单、营业额 3,000/8,000、炼制 1 炉、处理 1 次事件、伙计代接 3 位、今日净利 1,000。
+- 按铺子等级过滤任务池；奖励 100~600 灵石。
+- 日结生成次日任务并重置领取；未领取的当日任务过期。
 - 新增 `state.daily` 与「任务」管理标签。
-- 存档预计 Web v18 / Godot v11。
+- 存档 Web v18 / Godot v11。
 
-## 四、验收（M11-A）
+## 四、验收（M11-A / M11-B）
 
 - 主线每步奖励只发一次，重复同步不重复加钱。
 - 成就阶段奖励按解锁数发放，重复同步不重复领取；旧档补领已跨档位。
-- 存档往返保留 `achievements.milestones`；旧档默认空。
+- 每日任务同日同种子一致、3 条不重复；完成可领、重复领失败、未完成不可领。
+- 日结生成次日任务并重置领取状态。
+- 存档往返保留 `achievements.milestones` / `daily`；旧档默认空。
 - Web 冒烟、Godot headless 通过；100 / 160 天模拟正常。
 - 两端 exe 重新打包并启动冒烟。
 
@@ -82,7 +85,23 @@
 | Godot 160 天模拟 | `storyStep 18 / achievements 41 / milestones 4 / money 239,964` |
 | 打包 | 两端 exe 重新打包并做启动冒烟 |
 
-## 六、决策与后续
+## 六、实施记录（M11-B，2026-12-13）
+
+| 项 | 结果 |
+|---|---|
+| 数据 | 新增 `daily_tasks.json` 8 条 |
+| Web | `daily.mjs` 生成 / 进度 / 领取；`game.mjs` 今日统计、日结生成、存档 v18；`ui.mjs` 任务标签 |
+| Godot | `daily_tasks.gd`；`game_state.gd` 今日统计 / 日结 / 存档 v11；`manage_panel.gd` 任务标签 |
+| 存档 | Web v18、Godot v11；旧档空每日任务 |
+| Web 冒烟 | 通过（生成、领取、重复/未完成拒绝、日结重置、存档、旧档） |
+| Godot headless | `GODOT TESTS PASS (728 checks)` |
+| Web 100 天模拟 | `storyStep 12 / achievements 35 / milestones 3 / money 34,640` |
+| Godot 100 天模拟 | `storyStep 12 / achievements 35 / milestones 3 / money 65,352` |
+| Web 160 天模拟 | `storyStep 18 / achievements 42 / milestones 4 / money 230,861` |
+| Godot 160 天模拟 | `storyStep 18 / achievements 42 / milestones 4 / money 312,980` |
+| 打包 | 两端 exe 重新打包并做启动冒烟 |
+
+## 七、决策与后续
 
 - 主线奖励只对后续推进生效，不追溯旧档，避免一次性注入大量灵石。
 - 成就用阶段奖励而非每项发钱，避免 50 次小额奖励刷屏与通胀。

@@ -5,6 +5,7 @@ extends Control
 const StorySystem = preload("res://scripts/systems/story.gd")
 const EndingsSystem = preload("res://scripts/systems/endings.gd")
 const AchievementsSystem = preload("res://scripts/systems/achievements.gd")
+const DailySystem = preload("res://scripts/systems/daily_tasks.gd")
 const EndingPanelScript = preload("res://scripts/ui/ending_panel.gd")
 
 var MOOD_TEXT := {
@@ -131,6 +132,7 @@ func _build_ui() -> void:
     manage_panel.close_pressed.connect(_on_manage_close)
     manage_panel.hire_requested.connect(_on_hire_employee)
     manage_panel.train_requested.connect(_on_train_employee)
+    manage_panel.daily_claim_requested.connect(_on_claim_daily)
     manage_panel.fire_requested.connect(_on_fire_employee)
     manage_panel.build_requested.connect(_on_build_crafting)
     manage_panel.assign_requested.connect(_on_assign_employee)
@@ -961,6 +963,18 @@ func _on_train_employee(employee_id: String) -> void:
     _refresh_all()
 
 
+func _on_claim_daily(task_id: String) -> void:
+    var result := DailySystem.claim(GameState, task_id, Data.daily_tasks)
+    if bool(result.get("ok", false)):
+        _toast("任务完成：%s，获得 %d 灵石。" % [
+            String((result.get("task", {}) as Dictionary).get("name", "任务")), int(result.get("reward", 0)),
+        ])
+    else:
+        _toast("领取失败：" + String(result.get("reason", "")))
+    manage_panel.refresh()
+    _refresh_all()
+
+
 func _on_fire_employee(employee_id: String) -> void:
     var result := Employees.fire(GameState, employee_id)
     if bool(result.get("ok", false)):
@@ -1064,6 +1078,7 @@ func _refresh_all() -> void:
             if item is Dictionary:
                 names.append(String((item as Dictionary).get("name", "")))
         hint_text = "成就解锁：%s" % "、".join(names)
+    DailySystem.ensure(GameState, Data.daily_tasks)
     top_bar.refresh(_shop_state_text())
     queue_panel.refresh(queue, GameState.events.get("pending", []))
     var stage_cast := ""

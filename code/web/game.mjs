@@ -18,9 +18,10 @@
 import { defaultStory, sanitizeStory, syncStory } from "./story.mjs";
 import { defaultEnding, sanitizeEnding, defaultLegacy, sanitizeLegacy } from "./endings.mjs";
 import { defaultAchievements, sanitizeAchievements, syncAchievements, grantAchievementMilestones } from "./achievements.mjs";
+import { emptyDaily, sanitizeDaily, generateDaily } from "./daily.mjs";
 import { emptyMarket, sanitizeMarket, recordMarketDay } from "./market.mjs";
 
-export const SAVE_VERSION = 17;
+export const SAVE_VERSION = 18;
 
 export const RULES = Object.freeze({
   startMoney: 500,
@@ -170,7 +171,10 @@ export function marketPrice(goods, day, seedValue) {
 // ────────────────────────── 等级与状态 ──────────────────────────
 
 export function emptyToday() {
-  return { revenue: 0, cost: 0, deals: 0, walked: 0, left: 0, autoServed: 0, byCategory: {} };
+  return {
+    revenue: 0, cost: 0, deals: 0, walked: 0, left: 0, autoServed: 0,
+    crafted: 0, eventsHandled: 0, byCategory: {},
+  };
 }
 
 export function emptyTotals() {
@@ -270,6 +274,7 @@ export function newGame(goodsList, shopLevels, seedValue = Date.now(), factionId
     ending: defaultEnding(),
     legacy: carried,
     achievements: defaultAchievements(),
+    daily: emptyDaily(),
   };
 }
 
@@ -922,6 +927,7 @@ export function advanceProduction(state, goodsList, shopLevels, recipes, buildin
         const gained = Math.max(0, after - before);
         state.inventory[recipe.output] = after;
         state.totals.crafted = Number(state.totals.crafted ?? 0) + gained;
+        state.today.crafted = Number(state.today.crafted ?? 0) + gained;
         if (employee) addEmployeeExp(employee, 2);
         const outputGoods = goodsList.find((goods) => goods.id === recipe.output);
         results.push({
@@ -1345,6 +1351,7 @@ export function resolveEvent(state, eventUid, choice, sects, shopLevels) {
     detail,
   });
   box.history = box.history.slice(-50);
+  state.today.eventsHandled = Number(state.today.eventsHandled ?? 0) + 1;
 
   return { ok: true, outcome, detail, event };
 }
@@ -2053,7 +2060,7 @@ export function exposureCheck(state, goods) {
   return { exposed: false, left: count };
 }
 
-export function endDay(state, goodsList, shopLevels, recipes = [], buildings = [], sects = [], storyData = [], marketData = [], endingData = [], employeeLevels = [], achievementData = [], achievementMilestoneData = []) {
+export function endDay(state, goodsList, shopLevels, recipes = [], buildings = [], sects = [], storyData = [], marketData = [], endingData = [], employeeLevels = [], achievementData = [], achievementMilestoneData = [], dailyData = []) {
   addCultivation(state, RULES.meditateGain);
 
   // 收店前处理等候队列：伙计代接低阶客，剩下的直接离开（不扣声望）
@@ -2158,6 +2165,7 @@ export function endDay(state, goodsList, shopLevels, recipes = [], buildings = [
   state.day += 1;
   state.month = Math.floor((state.day - 1) / 30) + 1;
   state.today = emptyToday();
+  state.daily = generateDaily(state, dailyData);
   state.queue = [];
   state.timeLeft = timeSlotsFor(state, shopLevels);
   for (const employee of state.employees) {
@@ -2420,6 +2428,8 @@ export function deserialize(payload, goodsList, shopLevels) {
       walked: toNumber(today.walked, 0),
       left: Math.max(0, Math.floor(toNumber(today.left, 0))),
       autoServed: Math.max(0, Math.floor(toNumber(today.autoServed, 0))),
+      crafted: Math.max(0, Math.floor(toNumber(today.crafted, 0))),
+      eventsHandled: Math.max(0, Math.floor(toNumber(today.eventsHandled, 0))),
       byCategory,
     },
     totals: {
@@ -2464,6 +2474,7 @@ export function deserialize(payload, goodsList, shopLevels) {
     ending: sanitizeEnding(raw.ending),
     legacy: sanitizeLegacy(raw.legacy),
     achievements: sanitizeAchievements(raw.achievements),
+    daily: sanitizeDaily(raw.daily),
   };
 }
 

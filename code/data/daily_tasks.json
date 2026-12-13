@@ -1,0 +1,74 @@
+[
+    {
+        "id": "task_deals_8",
+        "name": "今日成交",
+        "desc": "今日成交 8 单",
+        "type": "deals_today",
+        "value": 8,
+        "reward": 200,
+        "min_shop_level": 1
+    },
+    {
+        "id": "task_deals_15",
+        "name": "客似云来",
+        "desc": "今日成交 15 单",
+        "type": "deals_today",
+        "value": 15,
+        "reward": 350,
+        "min_shop_level": 3
+    },
+    {
+        "id": "task_revenue_3000",
+        "name": "今日流水",
+        "desc": "今日营业额 3,000",
+        "type": "revenue_today",
+        "value": 3000,
+        "reward": 300,
+        "min_shop_level": 1
+    },
+    {
+        "id": "task_revenue_8000",
+        "name": "日进斗金",
+        "desc": "今日营业额 8,000",
+        "type": "revenue_today",
+        "value": 8000,
+        "reward": 600,
+        "min_shop_level": 4
+    },
+    {
+        "id": "task_craft_1",
+        "name": "开炉",
+        "desc": "今日完成 1 炉炼制",
+        "type": "crafted_today",
+        "value": 1,
+        "reward": 250,
+        "min_shop_level": 2
+    },
+    {
+        "id": "task_event_1",
+        "name": "平事",
+        "desc": "今日处理 1 次骚扰事件",
+        "type": "events_today",
+        "value": 1,
+        "reward": 150,
+        "min_shop_level": 1
+    },
+    {
+        "id": "task_auto_3",
+        "name": "伙计看店",
+        "desc": "今日伙计代接 3 位客人",
+        "type": "auto_served_today",
+        "value": 3,
+        "reward": 100,
+        "min_shop_level": 2
+    },
+    {
+        "id": "task_profit_1000",
+        "name": "今日净利",
+        "desc": "今日净利 1,000",
+        "type": "profit_today",
+        "value": 1000,
+        "reward": 250,
+        "min_shop_level": 2
+    }
+]
