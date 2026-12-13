@@ -1614,6 +1614,8 @@ function loadFromSlot(slot) {
   if (current || basket.length > 0) {
     if (!window.confirm("当前接待进度未保存，确定读取吗？")) return;
   }
+  loaded.legacy = Endings.mergeLegacy(loaded.legacy, SaveStore.readLegacy());
+  SaveStore.writeLegacy(loaded.legacy);
   applyLoadedState(loaded, payload?.savedAt);
   dialogueText = `读档完成：第 ${state.day} 天，Lv.${state.shopLevel}。`;
   hintText = `已读取「${SaveStore.slotLabel(slot)}」：第 ${state.day} 天。`;
@@ -1622,7 +1624,7 @@ function loadFromSlot(slot) {
   if (!state.faction?.chosen) openFactionPicker(true);
 }
 
-function factionCard(info, forCurrentState) {
+function factionCard(info, forCurrentState, legacy = null) {
   const card = el("div", "faction-card");
   card.append(
     artBox(portraitPng(info.owner_cast, "happy"), portraitSvg(info.owner_cast, "happy"), "faction-art"),
@@ -1637,13 +1639,13 @@ function factionCard(info, forCurrentState) {
   card.append(
     mkButton("选择此道", "gold", () => {
       if (forCurrentState) assignFaction(info.id);
-      else startNewGame(info.id);
+      else startNewGame(info.id, legacy);
     }),
   );
   return card;
 }
 
-function openFactionPicker(forCurrentState = false) {
+function openFactionPicker(forCurrentState = false, legacy = null) {
   const panel = el("div", "modal faction-modal");
   const head = el("div", "modal-head");
   head.append(el("h2", "modal-title", forCurrentState ? "补选道途" : "选择道途"));
@@ -1668,7 +1670,7 @@ function openFactionPicker(forCurrentState = false) {
     ),
   );
   const list = el("div", "faction-list");
-  for (const info of factions) list.append(factionCard(info, forCurrentState));
+  for (const info of factions) list.append(factionCard(info, forCurrentState, legacy));
   panel.append(list);
   openModal(panel);
 }
@@ -1780,6 +1782,8 @@ function openEndingModal() {
         `${requirement.done ? "✓ " : "· "}${requirement.label} ${Math.min(requirement.current, requirement.target)} / ${requirement.target}`));
     }
     card.append(reqs);
+    card.append(el("p", "ending-gallery",
+      status.legacy.endings.includes(ending.id) ? "图鉴：已见" : "图鉴：未收录"));
 
     if (status.chosen === ending.id) {
       card.append(el("p", "ending-chosen", "本局已择此道"));
@@ -1789,6 +1793,7 @@ function openEndingModal() {
       card.append(mkButton("选择此结局", "gold", () => {
         const result = Endings.chooseEnding(state, ending.id, endingData);
         if (!result.ok) return;
+        SaveStore.recordLegacy(state.legacy);
         if (canSaveNow()) saveAuto();
         render();
         openEndingModal();
@@ -1829,6 +1834,15 @@ function showStartScreen(migration = null) {
     );
   }
   actions.append(mkButton("选择存档", "", () => openSlotPanel("load", true)));
+  const legacy = SaveStore.readLegacy();
+  if (legacy.runs > 0) {
+    actions.append(
+      mkButton("二周目", "jade", () => {
+        if (!window.confirm("开始二周目？只继承结局图鉴与开局声望 +5，不继承灵石、铺子与库存。")) return;
+        openFactionPicker(false, legacy);
+      }),
+    );
+  }
   actions.append(
     mkButton("新游戏", "jade", () => {
       if (SaveStore.hasAnySave() && !window.confirm("已有存档。新游戏会在第一次自动存档时覆盖自动槽，手动槽不受影响。继续？")) {
@@ -1838,6 +1852,10 @@ function showStartScreen(migration = null) {
     }),
   );
   panel.append(actions);
+  if (legacy.runs > 0) {
+    panel.append(el("p", "modal-note",
+      `继承记录：已见结局 ${legacy.endings.length}/3 · 二周目 ${legacy.runs} 次 · 新周目开局声望 +5。`));
+  }
 
   if (migration?.migrated) panel.append(el("p", "modal-note", "旧版单槽存档已迁移到「存档 1」。"));
   if (migration?.backup) panel.append(el("p", "modal-note", "「存档 1」已有新档，旧档已保留为备份。"));

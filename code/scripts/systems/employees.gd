@@ -178,7 +178,7 @@ static func queue_wait_bonus(state) -> int:
 
 
 static func auto_budget_cap(state) -> int:
-    return int(Rules.RULES["autoServeBudgetCap"]) + sales_total(state) * 30
+    return int(Rules.RULES["autoServeBudgetCap"]) + sales_total(state) * 40
 
 
 static func level_rows(levels: Array) -> Array:

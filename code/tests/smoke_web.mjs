@@ -280,6 +280,24 @@ check(plusState.legacy.runs === 1 && plusState.legacy.endings.includes("ending_m
 check(plusState.story.step === 0 && plusState.market.history.length === 0 && plusState.ending.chosen === "", "二周目应重置经营与结局进度");
 check(plusState.shopLevel === 1 && plusState.money === 500, "二周目不应继承灵石与铺子等级");
 
+// M10-B 全局结局图鉴：跨存档保存、合并、清空
+const galleryMem = SaveStore.createMemoryStorage();
+check(SaveStore.readLegacy(galleryMem).runs === 0, "新环境图鉴应为空");
+SaveStore.recordLegacy({ runs: 1, endings: ["ending_ascend"] }, galleryMem);
+const legacyAfterFirst = SaveStore.readLegacy(galleryMem);
+check(legacyAfterFirst.runs === 1 && legacyAfterFirst.endings.includes("ending_ascend"), "图鉴应记录首个结局");
+SaveStore.recordLegacy({ runs: 2, endings: ["ending_merchant"] }, galleryMem);
+const legacyAfterSecond = SaveStore.readLegacy(galleryMem);
+check(legacyAfterSecond.runs === 2, "图鉴次数应取较大值");
+check(legacyAfterSecond.endings.length === 2, "图鉴应合并不同结局");
+const mergedLegacy = Endings.mergeLegacy(
+  { runs: 1, endings: ["ending_ascend"] },
+  { runs: 3, endings: ["ending_ascend", "ending_jiuzhou"] },
+);
+check(mergedLegacy.runs === 3 && mergedLegacy.endings.length === 2, "结局图鉴合并不应丢记录");
+SaveStore.clearLegacy(galleryMem);
+check(SaveStore.readLegacy(galleryMem).runs === 0, "图鉴应可清空");
+
 // 坊市份额：按日记账、滚动 7 日、同日幂等、脏档清洗
 const marketState = Game.newGame(goodsList, shopLevels, 888);
 marketState.day = 1;

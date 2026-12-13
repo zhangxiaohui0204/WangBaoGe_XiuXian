@@ -29,6 +29,7 @@ var dialogue_text := ""
 var hint_text := ""
 var _session_active := false
 var _pending_load_payload: Dictionary = {}
+var _pending_legacy: Dictionary = {}
 var _auto_save_timer: Timer
 
 # —— 面板组件 ——
@@ -160,6 +161,7 @@ func _build_ui() -> void:
 
     title_screen = TitleScreen.new()
     title_screen.new_game_requested.connect(_on_title_new_game)
+    title_screen.new_game_plus_requested.connect(_on_title_new_game_plus)
     title_screen.slots_requested.connect(_on_title_slots)
     title_screen.load_slot_requested.connect(_on_load_slot_requested)
     add_child(title_screen)
@@ -188,6 +190,8 @@ func _start_new_game(load_save: bool) -> void:
 
 ## 状态就绪后的统一收尾：货架、客流、行商、事件、拍卖与界面刷新。
 func _after_state_loaded() -> void:
+    GameState.legacy = EndingsSystem.merge_legacy(GameState.legacy, SaveManager.load_legacy())
+    SaveManager.save_legacy(GameState.legacy)
     _rebuild_goods_order()
     if not GameState.queue.is_empty():
         queue = GameState.queue.duplicate(true)
@@ -220,6 +224,13 @@ func _after_state_loaded() -> void:
 
 func _on_title_new_game() -> void:
     title_screen.close()
+    _pending_legacy = {}
+    faction_picker.open(false)
+
+
+func _on_title_new_game_plus() -> void:
+    title_screen.close()
+    _pending_legacy = SaveManager.load_legacy()
     faction_picker.open(false)
 
 
@@ -238,6 +249,7 @@ func _on_faction_pick_requested() -> void:
 
 func _on_faction_cancelled() -> void:
     faction_picker.close()
+    _pending_legacy = {}
     title_screen.open({})
 
 
@@ -300,7 +312,8 @@ func _on_faction_chosen(faction_id: String) -> void:
         _toast("已补选%s，读档完成。" % faction_name)
         return
 
-    GameState.new_game(0, faction_id, true)
+    GameState.new_game(0, faction_id, true, _pending_legacy)
+    _pending_legacy = {}
     dialogue_text = "你以%s弟子的身份盘下这间铺子。\n九洲坊市，落霞街尾。\n\n点下方「下一位客人」开张。" % faction_name
     _after_state_loaded()
     _session_active = true

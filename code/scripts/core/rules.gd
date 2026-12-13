@@ -25,7 +25,7 @@ const RULES := {
     "priceJitterRange": 0.16,
     "baseTimeSlots": 4,
     "autoServePriceFactor": 0.95,
-    "autoServeBudgetCap": 800,
+    "autoServeBudgetCap": 1000,
     "unpaidQuitDays": 3,
     "employeeDailyExp": 1,
     "employeeTrainExp": 10,

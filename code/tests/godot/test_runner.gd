@@ -297,6 +297,13 @@ func _test_endings() -> void:
     _check(String(GameState.ending.get("chosen", "")).is_empty(), "二周目结局应重置")
     _check(GameState.money == 500 and GameState.shop_level == 1, "二周目不应继承经济")
 
+    var merged := EndingsSystem.merge_legacy(
+        {"runs": 1, "endings": ["ending_ascend"]},
+        {"runs": 3, "endings": ["ending_ascend", "ending_jiuzhou"]},
+    )
+    _check(int(merged.get("runs", 0)) == 3, "图鉴次数应取较大值")
+    _check((merged.get("endings", []) as Array).size() == 2, "图鉴应合并不同结局")
+
 
 func _test_market() -> void:
     GameState.new_game(62001)

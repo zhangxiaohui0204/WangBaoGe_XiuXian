@@ -5,12 +5,15 @@ extends Node
 ## v7：雇员属性 realm_index / craft / sales / traits；
 ## v8：雇员培养 exp / level / base_wage / trainedToday。旧单槽由 migrate_legacy 接管。
 
+const EndingsSystem = preload("res://scripts/systems/endings.gd")
+
 const SAVE_VERSION := 8
 const AUTO_SLOT := "auto"
 const MANUAL_SLOTS := ["slot_1", "slot_2", "slot_3"]
 const ALL_SLOTS := ["auto", "slot_1", "slot_2", "slot_3"]
 const LEGACY_PATH := "user://save_slot1.json"
 const LEGACY_BACKUP_PATH := "user://save_slot1.legacy.json"
+const LEGACY_STORE_PATH := "user://legacy.json"
 
 const SLOT_LABELS := {
     "auto": "自动存档",
@@ -222,6 +225,23 @@ func delete_slot(slot: String) -> void:
     _remove_file(path)
     _remove_file(path + ".tmp")
     _remove_file(path + ".bak")
+
+
+# ────────────────────────── 全局结局图鉴 ──────────────────────────
+
+func load_legacy() -> Dictionary:
+    var payload := _read_payload(LEGACY_STORE_PATH, true)
+    return EndingsSystem.sanitize_legacy(payload)
+
+
+func save_legacy(legacy: Dictionary) -> bool:
+    return _write_atomic(LEGACY_STORE_PATH, EndingsSystem.sanitize_legacy(legacy))
+
+
+func record_legacy(legacy: Dictionary) -> Dictionary:
+    var merged := EndingsSystem.merge_legacy(load_legacy(), legacy)
+    save_legacy(merged)
+    return merged
 
 
 # ────────────────────────── 旧档迁移 ──────────────────────────
