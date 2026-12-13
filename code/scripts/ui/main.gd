@@ -4,6 +4,7 @@ extends Control
 
 const StorySystem = preload("res://scripts/systems/story.gd")
 const EndingsSystem = preload("res://scripts/systems/endings.gd")
+const AchievementsSystem = preload("res://scripts/systems/achievements.gd")
 const EndingPanelScript = preload("res://scripts/ui/ending_panel.gd")
 
 var MOOD_TEXT := {
@@ -1056,6 +1057,13 @@ func _refresh_all() -> void:
     if not story_advanced.is_empty():
         var last: Dictionary = story_advanced[story_advanced.size() - 1]
         hint_text = "主线推进：%s" % String(last.get("title", ""))
+    var new_achievements := AchievementsSystem.sync(GameState, Data.achievements)
+    if not new_achievements.is_empty():
+        var names: Array = []
+        for item in new_achievements:
+            if item is Dictionary:
+                names.append(String((item as Dictionary).get("name", "")))
+        hint_text = "成就解锁：%s" % "、".join(names)
     top_bar.refresh(_shop_state_text())
     queue_panel.refresh(queue, GameState.events.get("pending", []))
     var stage_cast := ""

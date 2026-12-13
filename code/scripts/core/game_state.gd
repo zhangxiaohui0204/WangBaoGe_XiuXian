@@ -6,6 +6,7 @@ const StorySystem = preload("res://scripts/systems/story.gd")
 const MarketSystem = preload("res://scripts/systems/market.gd")
 const EndingsSystem = preload("res://scripts/systems/endings.gd")
 const EmployeesSystem = preload("res://scripts/systems/employees.gd")
+const AchievementsSystem = preload("res://scripts/systems/achievements.gd")
 
 var day := 1
 var month := 1
@@ -40,6 +41,7 @@ var story: Dictionary = {}
 var market: Dictionary = {}
 var ending: Dictionary = {}
 var legacy: Dictionary = {}
+var achievements: Dictionary = {}
 
 
 func _ready() -> void:
@@ -121,6 +123,7 @@ func _apply_defaults(new_seed: int) -> void:
     market = MarketSystem.empty_market()
     ending = EndingsSystem.default_ending()
     legacy = EndingsSystem.default_legacy()
+    achievements = AchievementsSystem.default_achievements()
     time_left = time_slots_for()
 
 
@@ -387,6 +390,7 @@ func end_day() -> Dictionary:
         "wages": 0,
         "wageShortfall": 0,
         "employeePromotions": [],
+        "achievements": [],
         "quit": [],
         "restock": 0,
     }
@@ -469,6 +473,7 @@ func end_day() -> Dictionary:
     if auto_restock:
         report["restock"] = Economy.restock(self, Data.goods.values(), Data.shop_levels)
 
+    report["achievements"] = AchievementsSystem.sync(self, Data.achievements)
     report["story"] = StorySystem.sync(self, Data.story, Data.endings).get("advanced", [])
     EventBus.day_ended.emit(report)
     return report
@@ -510,6 +515,7 @@ func to_dict() -> Dictionary:
         "market": market.duplicate(true),
         "ending": ending.duplicate(true),
         "legacy": legacy.duplicate(true),
+        "achievements": achievements.duplicate(true),
     }
 
 
@@ -569,6 +575,7 @@ func from_payload(payload: Dictionary) -> bool:
     market = MarketSystem.sanitize_market(raw_dict.get("market", {}))
     ending = EndingsSystem.sanitize_ending(raw_dict.get("ending", {}))
     legacy = EndingsSystem.sanitize_legacy(raw_dict.get("legacy", {}))
+    achievements = AchievementsSystem.sanitize_achievements(raw_dict.get("achievements", {}))
 
     var slots := time_slots_for()
     time_left = clampi(_to_int(raw_dict.get("time_left", slots), slots), 0, slots)

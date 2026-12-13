@@ -10,6 +10,7 @@ import * as Game from "./game.mjs";
 import * as Story from "./story.mjs";
 import * as Market from "./market.mjs";
 import * as Endings from "./endings.mjs";
+import * as Achievements from "./achievements.mjs";
 import * as SaveStore from "./save_store.mjs";
 import { shopSvg, portraitSvg, goodsIconSvg, shopPng, portraitPng, goodsIconPng } from "./art.mjs";
 
@@ -91,6 +92,7 @@ let factions = [];
 let storyData = [];
 let marketData = [];
 let endingData = [];
+let achievementData = [];
 
 let state = null;
 let queue = [];
@@ -144,13 +146,14 @@ async function boot() {
       fetch("/data/story.json", { cache: "no-store" }),
       fetch("/data/rivals.json", { cache: "no-store" }),
       fetch("/data/endings.json", { cache: "no-store" }),
+      fetch("/data/achievements.json", { cache: "no-store" }),
     ]);
     const [
       goodsResponse, customersResponse, levelsResponse, peddlersResponse,
       employeesResponse, employeeTraitsResponse, employeeLevelsResponse, buildingsResponse, recipesResponse, sectsResponse,
       eventsResponse, auctionsResponse, commissionsResponse, regionsResponse,
       factionsResponse, factionGoodsResponse, storyResponse, rivalsResponse,
-      endingsResponse,
+      endingsResponse, achievementsResponse,
     ] = responses;
     if (responses.some((item) => !item.ok)) {
       throw new Error(`数据表请求失败（${responses.map((item) => item.status).join(" / ")}）`);
@@ -176,6 +179,7 @@ async function boot() {
     storyData = await storyResponse.json();
     marketData = await rivalsResponse.json();
     endingData = await endingsResponse.json();
+    achievementData = await achievementsResponse.json();
     goodsById = new Map(goodsList.map((goods) => [goods.id, goods]));
     renderRules();
     const migration = SaveStore.migrateLegacy(undefined, goodsList, shopLevels);
@@ -547,7 +551,7 @@ function closeShop() {
     if (!sure) return;
   }
   state.queue = queue;
-  const report = Game.endDay(state, goodsList, shopLevels, recipes, buildings, sects, storyData, marketData, endingData, employeeLevels);
+  const report = Game.endDay(state, goodsList, shopLevels, recipes, buildings, sects, storyData, marketData, endingData, employeeLevels, achievementData);
   queue = Game.buildQueue(customers, state.day, state.seed, state.shopLevel, shopLevels, Game.queueWaitBonus(state), state.region, Game.salesBudgetBonus(state));
   state.queue = queue;
   state.peddler = Game.rollPeddler(state, peddlers, goodsList, shopLevels);
@@ -583,6 +587,7 @@ const PANEL_LABEL = {
   forge: "炼器房",
   auction: "拍卖",
   map: "地图",
+  achievements: "成就",
 };
 
 const PANEL_PHASE = {};
@@ -636,6 +641,11 @@ function renderShopPanel() {
 
   if (panelTab === "map") {
     renderMapTab();
+    return;
+  }
+
+  if (panelTab === "achievements") {
+    renderAchievementTab();
     return;
   }
 
@@ -1301,6 +1311,41 @@ function renderMapTab() {
   }
 }
 
+function renderAchievementTab() {
+  const status = Achievements.achievementStatus(state, achievementData);
+  const summary = el("div", "emp-summary");
+  summary.append(
+    el("span", "stat", `成就 ${status.unlockedCount}/${status.total}`),
+    el("span", "stat muted", `分类 ${status.categories.length}`),
+  );
+  dom.shopPanel.append(summary);
+
+  for (const category of status.categories) {
+    dom.shopPanel.append(el("h4", "panel-subtitle", category));
+    for (const item of status.list.filter((entry) => entry.category === category)) {
+      const card = el("div", `ach-card${item.unlocked ? " unlocked" : ""}`);
+      const main = el("div", "emp-main");
+      const title = item.hidden && !item.unlocked ? "？？？" : item.name;
+      const desc = item.hidden && !item.unlocked ? "达成后揭晓" : item.desc;
+      main.append(
+        el("span", "emp-name", title),
+        el("span", "emp-meta", desc),
+        el("span", "emp-meta", `${Math.min(item.current, item.target)} / ${item.target}`),
+      );
+      card.append(main);
+      if (item.unlocked) {
+        card.append(el("span", "ach-badge", `已解锁 · 第 ${item.day} 天`));
+      }
+      const bar = el("div", "ach-bar");
+      const fill = el("div", "ach-fill");
+      fill.style.width = `${item.unlocked ? 100 : item.percent}%`;
+      bar.append(fill);
+      card.append(bar);
+      dom.shopPanel.append(card);
+    }
+  }
+}
+
 function doTravel(regionId) {
   if (current || queue.length > 0) {
     hintText = "先把门口的客人接待完，再谈迁店。";
@@ -1897,6 +1942,9 @@ function reportText(report) {
   for (const item of Array.isArray(report.employeePromotions) ? report.employeePromotions : []) {
     lines.push(`${item.name} 升到 Lv.${item.level}`);
   }
+  for (const item of Array.isArray(report.achievements) ? report.achievements : []) {
+    lines.push(`成就解锁：${item.name}`);
+  }
   for (const item of Array.isArray(report.crafted) ? report.crafted : []) {
     lines.push(
       item.ok
@@ -2063,6 +2111,10 @@ function render() {
   if (storyResult.advanced.length > 0) {
     const last = storyResult.advanced[storyResult.advanced.length - 1];
     hintText = `主线推进：${last.title}${last.reward?.title ? ` · 获得「${last.reward.title}」` : ""}。`;
+  }
+  const unlockedAchievements = Achievements.syncAchievements(state, achievementData);
+  if (unlockedAchievements.length > 0) {
+    hintText = `成就解锁：${unlockedAchievements.map((item) => item.name).join("、")}。`;
   }
   renderTop();
   renderQueueList();

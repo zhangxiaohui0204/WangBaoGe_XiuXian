@@ -1,0 +1,330 @@
+[
+    {
+        "id": "ach_first_deal",
+        "name": "开张",
+        "desc": "完成第一笔交易",
+        "category": "经营",
+        "type": "total_deals",
+        "value": 1
+    },
+    {
+        "id": "ach_deals_100",
+        "name": "百单",
+        "desc": "累计成交 100 单",
+        "category": "经营",
+        "type": "total_deals",
+        "value": 100
+    },
+    {
+        "id": "ach_deals_500",
+        "name": "五百单",
+        "desc": "累计成交 500 单",
+        "category": "经营",
+        "type": "total_deals",
+        "value": 500
+    },
+    {
+        "id": "ach_revenue_10k",
+        "name": "小有积蓄",
+        "desc": "累计营业额达到 10,000",
+        "category": "经营",
+        "type": "total_revenue",
+        "value": 10000
+    },
+    {
+        "id": "ach_revenue_100k",
+        "name": "十万流水",
+        "desc": "累计营业额达到 100,000",
+        "category": "经营",
+        "type": "total_revenue",
+        "value": 100000
+    },
+    {
+        "id": "ach_revenue_1m",
+        "name": "百万流水",
+        "desc": "累计营业额达到 1,000,000",
+        "category": "经营",
+        "type": "total_revenue",
+        "value": 1000000
+    },
+    {
+        "id": "ach_money_50k",
+        "name": "现金五万",
+        "desc": "持有 50,000 灵石",
+        "category": "经营",
+        "type": "money",
+        "value": 50000
+    },
+    {
+        "id": "ach_shop_3",
+        "name": "名店",
+        "desc": "铺子升到 Lv.3",
+        "category": "经营",
+        "type": "shop_level",
+        "value": 3
+    },
+    {
+        "id": "ach_shop_5",
+        "name": "商道传奇",
+        "desc": "铺子升到 Lv.5",
+        "category": "经营",
+        "type": "shop_level",
+        "value": 5
+    },
+    {
+        "id": "ach_days_30",
+        "name": "站稳脚跟",
+        "desc": "经营满 30 天",
+        "category": "经营",
+        "type": "total_days",
+        "value": 30
+    },
+    {
+        "id": "ach_days_100",
+        "name": "百日老店",
+        "desc": "经营满 100 天",
+        "category": "经营",
+        "type": "total_days",
+        "value": 100
+    },
+    {
+        "id": "ach_days_200",
+        "name": "两百日",
+        "desc": "经营满 200 天",
+        "category": "经营",
+        "type": "total_days",
+        "value": 200
+    },
+    {
+        "id": "ach_craft_10",
+        "name": "十炉",
+        "desc": "累计炼出 10 件货",
+        "category": "经营",
+        "type": "crafted",
+        "value": 10
+    },
+    {
+        "id": "ach_craft_100",
+        "name": "百炉",
+        "desc": "累计炼出 100 件货",
+        "category": "经营",
+        "type": "crafted",
+        "value": 100
+    },
+    {
+        "id": "ach_consignment_5k",
+        "name": "寄卖行家",
+        "desc": "寄卖累计实收 5,000 灵石",
+        "category": "经营",
+        "type": "consignment",
+        "value": 5000
+    },
+    {
+        "id": "ach_commission_3k",
+        "name": "委托常客",
+        "desc": "委托累计报酬 3,000",
+        "category": "经营",
+        "type": "commission_reward",
+        "value": 3000
+    },
+    {
+        "id": "ach_commission_10k",
+        "name": "委托大佬",
+        "desc": "委托累计报酬 10,000",
+        "category": "经营",
+        "type": "commission_reward",
+        "value": 10000
+    },
+    {
+        "id": "ach_reputation_50",
+        "name": "声望五十",
+        "desc": "声望达到 50",
+        "category": "经营",
+        "type": "reputation",
+        "value": 50
+    },
+    {
+        "id": "ach_employee_1",
+        "name": "第一个伙计",
+        "desc": "雇佣第一名雇员",
+        "category": "雇员",
+        "type": "employees",
+        "value": 1
+    },
+    {
+        "id": "ach_employee_5",
+        "name": "满编",
+        "desc": "雇员达到 5 名",
+        "category": "雇员",
+        "type": "employees",
+        "value": 5
+    },
+    {
+        "id": "ach_employee_level_5",
+        "name": "培养到顶",
+        "desc": "任意雇员达到 Lv.5",
+        "category": "雇员",
+        "type": "employee_max_level",
+        "value": 5
+    },
+    {
+        "id": "ach_employee_craft_8",
+        "name": "炼制大师",
+        "desc": "任意雇员炼制达到 8",
+        "category": "雇员",
+        "type": "employee_max_craft",
+        "value": 8
+    },
+    {
+        "id": "ach_employee_sales_8",
+        "name": "揽客高手",
+        "desc": "任意雇员售卖达到 8",
+        "category": "雇员",
+        "type": "employee_max_sales",
+        "value": 8
+    },
+    {
+        "id": "ach_guard_1",
+        "name": "护院",
+        "desc": "雇佣一名护卫",
+        "category": "雇员",
+        "type": "guards",
+        "value": 1
+    },
+    {
+        "id": "ach_alchemist_1",
+        "name": "丹师驻店",
+        "desc": "雇佣一名炼丹师",
+        "category": "雇员",
+        "type": "alchemists",
+        "value": 1
+    },
+    {
+        "id": "ach_forge_1",
+        "name": "器师驻店",
+        "desc": "雇佣一名炼器师",
+        "category": "雇员",
+        "type": "forges",
+        "value": 1
+    },
+    {
+        "id": "ach_auction_1",
+        "name": "初次落槌",
+        "desc": "拍下第一件拍品",
+        "category": "商会",
+        "type": "auction_wins",
+        "value": 1
+    },
+    {
+        "id": "ach_auction_10",
+        "name": "十拍",
+        "desc": "拍卖胜场达到 10",
+        "category": "商会",
+        "type": "auction_wins",
+        "value": 10
+    },
+    {
+        "id": "ach_share_40",
+        "name": "四成",
+        "desc": "坊市份额达到 40%",
+        "category": "商会",
+        "type": "market_share",
+        "value": 40
+    },
+    {
+        "id": "ach_share_60",
+        "name": "六成",
+        "desc": "坊市份额达到 60%",
+        "category": "商会",
+        "type": "market_share",
+        "value": 60
+    },
+    {
+        "id": "ach_share_80",
+        "name": "八成",
+        "desc": "坊市份额达到 80%",
+        "category": "商会",
+        "type": "market_share",
+        "value": 80
+    },
+    {
+        "id": "ach_auction_spend_10k",
+        "name": "拍卖常客",
+        "desc": "拍卖累计支出 10,000",
+        "category": "商会",
+        "type": "auction_spend",
+        "value": 10000
+    },
+    {
+        "id": "ach_story_6",
+        "name": "第一章",
+        "desc": "完成主线第一章",
+        "category": "主线",
+        "type": "story_completed",
+        "value": 6
+    },
+    {
+        "id": "ach_story_12",
+        "name": "第三章",
+        "desc": "完成主线第三章",
+        "category": "主线",
+        "type": "story_completed",
+        "value": 12
+    },
+    {
+        "id": "ach_story_18",
+        "name": "五章",
+        "desc": "完成主线第五章",
+        "category": "主线",
+        "type": "story_completed",
+        "value": 18
+    },
+    {
+        "id": "ach_story_flags_18",
+        "name": "满旗",
+        "desc": "集齐 18 枚主线旗标",
+        "category": "主线",
+        "type": "story_flags",
+        "value": 18
+    },
+    {
+        "id": "ach_ending_1",
+        "name": "首个结局",
+        "desc": "达成第一个结局",
+        "category": "主线",
+        "type": "ending_seen",
+        "value": 1
+    },
+    {
+        "id": "ach_ending_3",
+        "name": "三结局",
+        "desc": "集齐三个结局",
+        "category": "主线",
+        "type": "ending_seen",
+        "value": 3
+    },
+    {
+        "id": "ach_regions_3",
+        "name": "三地通商",
+        "desc": "走通三处地区",
+        "category": "探索",
+        "type": "regions_visited",
+        "value": 3
+    },
+    {
+        "id": "ach_events_10",
+        "name": "见过世面",
+        "desc": "处理 10 次骚扰事件",
+        "category": "探索",
+        "type": "event_handled",
+        "value": 10
+    },
+    {
+        "id": "ach_sect_favor_20",
+        "name": "宗门红人",
+        "desc": "宗门好感达到 20",
+        "category": "探索",
+        "type": "sect_favor",
+        "value": 20
+    }
+]

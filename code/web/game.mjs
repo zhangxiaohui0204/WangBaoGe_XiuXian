@@ -17,9 +17,10 @@
 
 import { defaultStory, sanitizeStory, syncStory } from "./story.mjs";
 import { defaultEnding, sanitizeEnding, defaultLegacy, sanitizeLegacy } from "./endings.mjs";
+import { defaultAchievements, sanitizeAchievements, syncAchievements } from "./achievements.mjs";
 import { emptyMarket, sanitizeMarket, recordMarketDay } from "./market.mjs";
 
-export const SAVE_VERSION = 15;
+export const SAVE_VERSION = 16;
 
 export const RULES = Object.freeze({
   startMoney: 500,
@@ -268,6 +269,7 @@ export function newGame(goodsList, shopLevels, seedValue = Date.now(), factionId
     market: emptyMarket(),
     ending: defaultEnding(),
     legacy: carried,
+    achievements: defaultAchievements(),
   };
 }
 
@@ -2051,7 +2053,7 @@ export function exposureCheck(state, goods) {
   return { exposed: false, left: count };
 }
 
-export function endDay(state, goodsList, shopLevels, recipes = [], buildings = [], sects = [], storyData = [], marketData = [], endingData = [], employeeLevels = []) {
+export function endDay(state, goodsList, shopLevels, recipes = [], buildings = [], sects = [], storyData = [], marketData = [], endingData = [], employeeLevels = [], achievementData = []) {
   addCultivation(state, RULES.meditateGain);
 
   // 收店前处理等候队列：伙计代接低阶客，剩下的直接离开（不扣声望）
@@ -2085,6 +2087,7 @@ export function endDay(state, goodsList, shopLevels, recipes = [], buildings = [
     wageShortfall: 0,
     quit: [],
     employeePromotions: [],
+    achievements: [],
     tax: 0,
     taxPaid: 0,
     taxDebt: 0,
@@ -2165,6 +2168,7 @@ export function endDay(state, goodsList, shopLevels, recipes = [], buildings = [
     report.restock = restock(state, goodsList, shopLevels);
   }
 
+  report.achievements = syncAchievements(state, achievementData);
   report.story = syncStory(state, storyData, endingData).advanced;
   return report;
 }
@@ -2457,6 +2461,7 @@ export function deserialize(payload, goodsList, shopLevels) {
     market: sanitizeMarket(raw.market),
     ending: sanitizeEnding(raw.ending),
     legacy: sanitizeLegacy(raw.legacy),
+    achievements: sanitizeAchievements(raw.achievements),
   };
 }
 
