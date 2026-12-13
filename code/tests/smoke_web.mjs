@@ -17,6 +17,8 @@ import * as Market from "../web/market.mjs";
 import * as Endings from "../web/endings.mjs";
 import * as Achievements from "../web/achievements.mjs";
 import * as Daily from "../web/daily.mjs";
+import * as Decorations from "../web/decorations.mjs";
+import { shopSceneSvg } from "../web/art.mjs";
 import * as SaveStore from "../web/save_store.mjs";
 import { portraitSvg, shopSvg, goodsIconSvg } from "../web/art.mjs";
 
@@ -31,6 +33,7 @@ const employeeTemplates = JSON.parse(readFileSync(path.join(DATA_ROOT, "employee
 const employeeTraits = JSON.parse(readFileSync(path.join(DATA_ROOT, "employee_traits.json"), "utf8"));
 const employeeLevels = JSON.parse(readFileSync(path.join(DATA_ROOT, "employee_levels.json"), "utf8"));
 const achievements = JSON.parse(readFileSync(path.join(DATA_ROOT, "achievements.json"), "utf8"));
+const decorations = JSON.parse(readFileSync(path.join(DATA_ROOT, "decorations.json"), "utf8"));
 const achievementMilestones = JSON.parse(readFileSync(path.join(DATA_ROOT, "achievement_milestones.json"), "utf8"));
 const dailyTaskDefs = JSON.parse(readFileSync(path.join(DATA_ROOT, "daily_tasks.json"), "utf8"));
 const buildings = JSON.parse(readFileSync(path.join(DATA_ROOT, "buildings.json"), "utf8"));
@@ -122,6 +125,13 @@ check(new Set(achievements.map((item) => item.id)).size === achievements.length,
 check(achievements.filter((item) => item.hidden === true).length === 5, "隐藏成就应为 5 个");
 check(achievementMilestones.length === 5, `成就阶段奖励应为 5 档，实际 ${achievementMilestones.length}`);
 check(dailyTaskDefs.length === 8, `每日任务模板应为 8 条，实际 ${dailyTaskDefs.length}`);
+check(decorations.length === 9, `装修项目应为 9 个，实际 ${decorations.length}`);
+check(new Set(decorations.map((item) => item.id)).size === decorations.length, "装修 id 不应重复");
+for (const item of decorations) {
+  check(Boolean(item.id && item.name && item.desc && item.category), `${item.id ?? "装修"} 缺少字段`);
+  check(Number(item.cost) > 0 && Number(item.required_level) >= 1, `${item.id} 数值异常`);
+  check(item.effects && typeof item.effects === "object", `${item.id} 缺少效果`);
+}
 for (const task of dailyTaskDefs) {
   check(Boolean(task.id && task.name && task.desc && task.type), `${task.id ?? "任务"} 缺少字段`);
   check(Number(task.value) >= 1 && Number(task.reward) >= 0, `${task.id} 数值异常`);
@@ -427,6 +437,49 @@ const dailySave = Game.deserialize(Game.serialize(dailyState), goodsList, shopLe
 check(dailySave?.daily?.tasks?.length === 3, "存档往返应保留每日任务");
 const oldDailySave = Game.deserialize({ version: 17, state: { day: 3, money: 800 } }, goodsList, shopLevels);
 check(oldDailySave?.daily?.tasks?.length === 0, "旧档应以空每日任务开始");
+
+// M10-D 装修：购置、效果、风格、存档、叠加层
+const decorState = Game.newGame(goodsList, shopLevels, 96001);
+decorState.shopLevel = 3;
+decorState.money = 100000;
+const levelGate = Decorations.buyDecoration(decorState, "deco_jade_screen", decorations);
+check(!levelGate.ok && levelGate.reason.includes("Lv.5"), "铺子等级不足不应能买高阶装修");
+const poorGate = (() => {
+  const poor = Game.newGame(goodsList, shopLevels, 96002);
+  poor.shopLevel = 5;
+  poor.money = 10;
+  return Decorations.buyDecoration(poor, "deco_lantern", decorations);
+})();
+check(!poorGate.ok && poorGate.reason.includes("灵石不足"), "灵石不足不应能买装修");
+const firstBuy = Decorations.buyDecoration(decorState, "deco_lantern", decorations);
+check(firstBuy.ok && firstBuy.cost === 600, "购置红灯笼应花 600");
+check(decorState.money === 99400, "购置后应扣灵石");
+check(!Decorations.buyDecoration(decorState, "deco_lantern", decorations).ok, "同一装修不应重复购买");
+Decorations.buyDecoration(decorState, "deco_incense", decorations);
+const decorSummary = Decorations.decorationSummary(decorState, decorations);
+check(decorSummary.ownedCount === 2, "应已购置 2 件装修");
+check(Math.abs(decorSummary.budgetBonus - 0.05) < 1e-9, `预算加成应为 5%，实际 ${decorSummary.budgetBonus}`);
+check(decorSummary.customerBonus === 1, "客流加成应为 1");
+check(decorSummary.waitBonus === 1, "耐心加成应为 1");
+check(Decorations.setDecorationStyle(decorState, "jade").ok, "应能切换装修风格");
+check(!Decorations.setDecorationStyle(decorState, "unknown").ok, "未知风格应被拒绝");
+const plainDecorQueue = Game.buildQueue(customers, 3, 4242, 5, shopLevels);
+const decorQueue = Game.buildQueue(
+  customers, 3, 4242, 5, shopLevels, decorSummary.waitBonus, null, decorSummary.budgetBonus, decorSummary.customerBonus,
+);
+check(decorQueue.length === plainDecorQueue.length + 1, "客流加成应多 1 位客人");
+const sumDecorBudget = (queue) => queue.reduce((sum, item) => sum + Number(item.budget ?? 0), 0);
+check(sumDecorBudget(decorQueue) > sumDecorBudget(plainDecorQueue), "装修预算加成应提高客群预算");
+const decorSave = Game.deserialize(Game.serialize(decorState), goodsList, shopLevels);
+check(decorSave?.decorations?.owned?.length === 2, "存档往返应保留已购置装修");
+check(decorSave?.decorations?.style === "jade", "存档往返应保留装修风格");
+const oldDecorSave = Game.deserialize({ version: 18, state: { day: 3, money: 800 } }, goodsList, shopLevels);
+check(oldDecorSave?.decorations?.owned?.length === 0, "旧档应以空装修开始");
+check(oldDecorSave?.decorations?.style === "classic", "旧档应使用默认风格");
+const plainShop = shopSceneSvg(3);
+const decoratedShop = shopSceneSvg(3, ["deco_lantern"], "classic");
+check(plainShop === shopSceneSvg(3, [], "classic"), "无装修时应与基础店面一致");
+check(decoratedShop !== plainShop && decoratedShop.includes("#C8402F"), "有装修时应叠加灯笼图层");
 
 // 坊市份额：按日记账、滚动 7 日、同日幂等、脏档清洗
 const marketState = Game.newGame(goodsList, shopLevels, 888);

@@ -8,6 +8,7 @@ const MarketSystem = preload("res://scripts/systems/market.gd")
 const EndingsSystem = preload("res://scripts/systems/endings.gd")
 const AchievementsSystem = preload("res://scripts/systems/achievements.gd")
 const DailySystem = preload("res://scripts/systems/daily_tasks.gd")
+const DecorationSystem = preload("res://scripts/systems/decorations.gd")
 
 var passed := 0
 var failures := 0
@@ -22,6 +23,7 @@ func _ready() -> void:
     _test_endings()
     _test_achievements()
     _test_daily_tasks()
+    _test_decorations()
     _test_deal()
     _test_realm()
     _test_end_day()
@@ -114,6 +116,7 @@ func _test_data() -> void:
     _check(Data.achievements.size() == 50, "成就应为 50 个，实际 %d" % Data.achievements.size())
     _check(Data.achievement_milestones.size() == 5, "成就阶段奖励应为 5 档，实际 %d" % Data.achievement_milestones.size())
     _check(Data.daily_tasks.size() == 8, "每日任务模板应为 8 条，实际 %d" % Data.daily_tasks.size())
+    _check(Data.decorations.size() == 9, "装修项目应为 9 个，实际 %d" % Data.decorations.size())
     var hidden_count := 0
     var achievement_ids: Dictionary = {}
     for achievement in Data.achievements:
@@ -459,6 +462,52 @@ func _test_daily_tasks() -> void:
     var old_payload := {"version": 10, "state": {"day": 3, "money": 800}}
     _check(GameState.from_payload(old_payload), "无每日任务旧档应能读取")
     _check((GameState.daily.get("tasks", []) as Array).is_empty(), "无每日任务旧档应以空任务开始")
+
+
+func _test_decorations() -> void:
+    GameState.new_game(65001)
+    GameState.shop_level = 3
+    GameState.money = 100000
+    var gate := DecorationSystem.buy(GameState, "deco_jade_screen", Data.decorations)
+    _check(not bool(gate.get("ok", true)), "铺子等级不足不应能买高阶装修")
+    _check(String(gate.get("reason", "")).contains("Lv.5"), "等级不足应提示所需等级")
+    var first := DecorationSystem.buy(GameState, "deco_lantern", Data.decorations)
+    _check(bool(first.get("ok", false)), "应能购置红灯笼")
+    _check(GameState.money == 99400, "购置红灯笼应扣 600")
+    _check(not bool(DecorationSystem.buy(GameState, "deco_lantern", Data.decorations).get("ok", true)), "同一装修不应重复购买")
+    DecorationSystem.buy(GameState, "deco_incense", Data.decorations)
+    var info := DecorationSystem.summary(GameState, Data.decorations)
+    _check(int(info.get("ownedCount", 0)) == 2, "应已购置 2 件装修")
+    _check(abs(float(info.get("budgetBonus", 0.0)) - 0.05) < 0.0001, "预算加成应为 5%")
+    _check(int(info.get("customerBonus", 0)) == 1, "客流加成应为 1")
+    _check(int(info.get("waitBonus", 0)) == 1, "耐心加成应为 1")
+    _check(bool(DecorationSystem.set_style(GameState, "jade").get("ok", false)), "应能切换装修风格")
+    _check(not bool(DecorationSystem.set_style(GameState, "unknown").get("ok", true)), "未知风格应被拒绝")
+
+    var plain := CustomerAI.build_queue(3, 4242, 5, Data.shop_levels)
+    var boosted := CustomerAI.build_queue(
+        3, 4242, 5, Data.shop_levels, int(info.get("waitBonus", 0)), {},
+        float(info.get("budgetBonus", 0.0)), int(info.get("customerBonus", 0)))
+    _check(boosted.size() == plain.size() + 1, "客流加成应多 1 位客人")
+    var plain_total := 0
+    var boosted_total := 0
+    for item in plain:
+        if item is Dictionary:
+            plain_total += int((item as Dictionary).get("budget", 0))
+    for item in boosted:
+        if item is Dictionary:
+            boosted_total += int((item as Dictionary).get("budget", 0))
+    _check(boosted_total > plain_total, "装修预算加成应提高客群预算")
+
+    var payload := {"version": SaveManager.SAVE_VERSION, "state": GameState.to_dict()}
+    GameState.new_game(65002)
+    _check(GameState.from_payload(payload), "带装修的存档应能读取")
+    _check((GameState.decorations.get("owned", []) as Array).size() == 2, "存档往返应保留已购置装修")
+    _check(String(GameState.decorations.get("style", "")) == "jade", "存档往返应保留装修风格")
+    var old_payload := {"version": 11, "state": {"day": 3, "money": 800}}
+    _check(GameState.from_payload(old_payload), "无装修旧档应能读取")
+    _check((GameState.decorations.get("owned", []) as Array).is_empty(), "无装修旧档应以空装修开始")
+    _check(String(GameState.decorations.get("style", "")) == "classic", "无装修旧档应使用默认风格")
 
 
 func _test_market() -> void:

@@ -62,18 +62,18 @@ build\tools\godot\Godot_v4.4-stable_win64_console.exe --headless --path code res
 | 路径 | 职责 |
 |---|---|
 | `web/game.mjs` | 纯逻辑：行情、客流、时辰、雇员、炼丹炼器、议价、补货、升级、存档（无 DOM） |
-| `web/story.mjs` / `web/market.mjs` / `web/endings.mjs` / `web/achievements.mjs` | 主线目标判定与推进 / 万通商会坊市份额记账与汇总 / 三结局与二周目 / 成就解锁与进度 |
+| `web/story.mjs` / `web/market.mjs` / `web/endings.mjs` / `web/achievements.mjs` / `web/daily.mjs` / `web/decorations.mjs` | 主线目标判定与推进 / 万通商会坊市份额记账与汇总 / 三结局与二周目 / 成就解锁与进度 / 每日任务 / 装修购置与加成 |
 | `web/art.mjs` | SVG 立绘：店主、顾客、店铺 5 级、货品图标 |
 | `web/ui.mjs` | 渲染与交互编排 |
 | `web/host/Program.cs` | 单文件 exe 外壳（内嵌资源 + 托盘） |
 | `scripts/core/` | Godot 单例：`EventBus` / `Data` / `SaveManager` / `GameState` / `Rules` |
-| `scripts/systems/` | Godot 纯逻辑：`Economy` / `CustomerAI` / `Trade` / `Crafting` / `Sect` / `EventsSystem` / `Auction` / `Regions` / `Story` / `Market` / `Endings` / `Employees` / `Achievements` |
+| `scripts/systems/` | Godot 纯逻辑：`Economy` / `CustomerAI` / `Trade` / `Crafting` / `Sect` / `EventsSystem` / `Auction` / `Regions` / `Story` / `Market` / `Endings` / `Employees` / `Achievements` / `DailyTasks` / `Decorations` |
 | `scripts/ui/` | Godot 面板组件：`main` 编排 + 标题 / 存档槽 / 道途选择 + 顶栏 / 客流 / 柜台 / 货架 / 底栏 / 主题 / 主线 / 结局 / `art` 立绘与图标 |
 | `assets/art/` | 外部 PNG 素材：`portraits/` 9 套角色立绘、`shop/` 店铺 5 档背景、`icons/` 9 类 × 5 稀有度图标；缺失时自动回退 SVG |
 | `tests/godot/` | Godot headless 冒烟测试场景与用例 |
-| `data/*.json` | 22 张配置表：货品 / 势力专属货 / 势力 / 顾客 / 店铺等级 / 行商 / 雇员 / 雇员特性 / 雇员等级 / 建筑 / 配方 / 宗门 / 事件 / 拍品 / 委托 / 地区 / 主线 / 商会 / 结局 / 成就 / 成就阶段奖励 / 每日任务，改数值不用改代码 |
+| `data/*.json` | 23 张配置表：货品 / 势力专属货 / 势力 / 顾客 / 店铺等级 / 行商 / 雇员 / 雇员特性 / 雇员等级 / 建筑 / 配方 / 宗门 / 事件 / 拍品 / 委托 / 地区 / 主线 / 商会 / 结局 / 成就 / 成就阶段奖励 / 每日任务 / 装修，改数值不用改代码 |
 
-## 当前已实现（M4-8 + M5 + M8-A/B/C + M9 + M10-A/B/C + M11-A/B · Web）
+## 当前已实现（M4-8 + M5 + M8-A/B/C + M9 + M10-A/B/C/D + M11-A/B · Web）
 
 - **55 种货品 / 9 类**：丹药 9、符箓 7、武器 7、法器 6、功法 5、傀儡 6、仙草 5、材料 6、灵兽 4（46 共享 + 9 势力专属）
 - **三势力（道途）**：玄清道 / 血河道 / 幽都道；决定店主立绘配色与 3 件专属货，当前版本不可改投
@@ -112,8 +112,9 @@ build\tools\godot\Godot_v4.4-stable_win64_console.exe --headless --path code res
 - **成就（M10-C）**：50 项跨系统目标（含 5 个隐藏彩蛋），覆盖经营 / 雇员 / 商会 / 主线 / 探索；只读状态、不改经济；店铺管理新增「成就」标签与进度条
 - **任务奖励（M11-A）**：主线 18 步每步发放灵石（合计约 66,700）；成就按 10/20/30/40/50 项发放阶段奖励（合计 40,000）；旧档补领已跨阶段，重复同步不重复发
 - **每日任务（M11-B）**：每天 3 条，按 day + seed 确定性生成；成交 / 营业额 / 炼制 / 事件 / 代接 / 净利 6 类条件；完成后领取灵石，日结重置
+- **装修（M10-D）**：9 项一次性装修，提升客群预算 / 客流 / 耐心 / 声望；3 种店面风格；Web 店面 SVG 叠加陈设，Godot 舞台叠加标记
 - **Q 版 SVG 立绘**：三头身、渐变材质、云纹装饰、5 组表情、呼吸/眨眼/点头/成交动效
-- 存档 v18，兼容旧档；3 个手动槽 + 自动槽；日结与空闲时自动存档；旧档缺少 `story` / `market` / `ending` / `legacy` / `achievements` / `achievements.milestones` / `daily` 时按未通关、无继承、空成就、空任务处理，旧雇员按 `level` / `skill` 折算修为与炼制/售卖并回到 Lv.1
+- 存档 v19，兼容旧档；3 个手动槽 + 自动槽；日结与空闲时自动存档；旧档缺少 `story` / `market` / `ending` / `legacy` / `achievements` / `achievements.milestones` / `daily` / `decorations` 时按未通关、无继承、空成就、空任务、空装修处理，旧雇员按 `level` / `skill` 折算修为与炼制/售卖并回到 Lv.1
 
 ## Godot 移植进度（G0~G4 + M5-4）
 
@@ -133,7 +134,8 @@ build\tools\godot\Godot_v4.4-stable_win64_console.exe --headless --path code res
 - **M10-C（成就）**：新增 `achievements.json` 与 `Achievements` 系统，50 项跨系统成就（含 5 个隐藏彩蛋）；店铺管理成就页、日结解锁提示；存档升 v9（兼容 v1~v8），旧档空成就。
 - **M11-A（任务奖励）**：主线每步 `reward.money` 自动发放；新增 `achievement_milestones.json`，成就阶段奖励按 10/20/30/40/50 项发放；存档升 v10（兼容 v1~v9），旧档补领已跨阶段。
 - **M11-B（每日任务）**：新增 `daily_tasks.json` 与 `DailyTasks` 系统；每天 3 条、确定性生成、完成领取；任务页；存档升 v11（兼容 v1~v10），旧档空任务。
-- 验证：headless 728 项断言 + 100 天模拟（第一~三章 12 步、份额 83%、成就 35、阶段 3）+ 160 天模拟（18 步全通、三结局解锁、成就 42、阶段 4）。
+- **M10-D（装修）**：新增 `decorations.json` 与 `Decorations` 系统；9 项装修影响预算 / 客流 / 耐心 / 声望，3 种店面风格；装修页与舞台叠加；存档升 v12（兼容 v1~v11），旧档空装修。
+- 验证：headless 748 项断言 + 100 天模拟（第一~三章 12 步、份额 83%、成就 35、装修 7~9）+ 160 天模拟（18 步全通、三结局解锁、成就 42、装修 9）。
 
 ## 尚未实现
 

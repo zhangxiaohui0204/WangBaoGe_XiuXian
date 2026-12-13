@@ -8,6 +8,7 @@ const EndingsSystem = preload("res://scripts/systems/endings.gd")
 const EmployeesSystem = preload("res://scripts/systems/employees.gd")
 const AchievementsSystem = preload("res://scripts/systems/achievements.gd")
 const DailySystem = preload("res://scripts/systems/daily_tasks.gd")
+const DecorationSystem = preload("res://scripts/systems/decorations.gd")
 
 var day := 1
 var month := 1
@@ -44,6 +45,7 @@ var ending: Dictionary = {}
 var legacy: Dictionary = {}
 var achievements: Dictionary = {}
 var daily: Dictionary = {}
+var decorations: Dictionary = {}
 
 
 func _ready() -> void:
@@ -128,6 +130,7 @@ func _apply_defaults(new_seed: int) -> void:
     legacy = EndingsSystem.default_legacy()
     achievements = AchievementsSystem.default_achievements()
     daily = DailySystem.empty_daily()
+    decorations = DecorationSystem.default_decorations()
     time_left = time_slots_for()
 
 
@@ -524,6 +527,7 @@ func to_dict() -> Dictionary:
         "legacy": legacy.duplicate(true),
         "achievements": achievements.duplicate(true),
         "daily": daily.duplicate(true),
+        "decorations": decorations.duplicate(true),
     }
 
 
@@ -585,6 +589,7 @@ func from_payload(payload: Dictionary) -> bool:
     legacy = EndingsSystem.sanitize_legacy(raw_dict.get("legacy", {}))
     achievements = AchievementsSystem.sanitize_achievements(raw_dict.get("achievements", {}))
     daily = DailySystem.sanitize_daily(raw_dict.get("daily", {}))
+    decorations = DecorationSystem.sanitize_decorations(raw_dict.get("decorations", {}))
 
     var slots := time_slots_for()
     time_left = clampi(_to_int(raw_dict.get("time_left", slots), slots), 0, slots)

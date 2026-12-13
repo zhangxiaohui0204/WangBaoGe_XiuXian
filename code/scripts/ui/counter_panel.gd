@@ -38,6 +38,9 @@ const SIGN_ANCHOR_SVG := Vector2(720, 164)
 
 var _stage: Control
 var _shop_bg: TextureRect
+var _deco_overlay: Control
+var _deco_key := ""
+const DecorationSystem = preload("res://scripts/systems/decorations.gd")
 var _sign: Label
 var _owner_art: TextureRect
 var _owner_cast := "owner"
@@ -124,6 +127,11 @@ func _build_stage() -> Control:
     _stage.add_child(_shop_bg)
     _stage_level = 1
 
+    _deco_overlay = Control.new()
+    _deco_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+    _deco_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    _stage.add_child(_deco_overlay)
+
     _sign = UITheme.label("万宝阁", 26, Color("#F7E3A8"))
     _sign.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     _sign.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -178,6 +186,7 @@ func refresh_stage(shop_level: int, guest_cast: String, guest_mood: String) -> v
         _stage_level = level
         _shop_bg.texture = GameArt.shop_texture(level)
         _place_sign()
+    _refresh_decor()
 
     if guest_cast.is_empty():
         _guest_cast = ""
@@ -195,6 +204,59 @@ func refresh_stage(shop_level: int, guest_cast: String, guest_mood: String) -> v
 
 
 ## 把招牌文字对到背景图里空白牌匾的中心：背景按 COVER 铺满舞台，需按裁切偏移换算。
+## 装修叠加层：用色块标出已购置陈设与店面风格；不依赖外部素材。
+func _refresh_decor() -> void:
+    if _deco_overlay == null or _stage == null or _stage.size.x <= 0.0:
+        return
+    var info := DecorationSystem.summary(GameState, Data.decorations)
+    var style := String(info.get("style", "classic"))
+    var owned: Array = []
+    for item in info.get("list", []):
+        if item is Dictionary and bool((item as Dictionary).get("owned", false)):
+            owned.append(String((item as Dictionary).get("id", "")))
+    var key := "%s|%s" % [style, ",".join(owned)]
+    if key == _deco_key:
+        return
+    _deco_key = key
+    for child in _deco_overlay.get_children():
+        child.queue_free()
+    var tints := {
+        "classic": Color("#8C6239"),
+        "crimson": Color("#B23A2A"),
+        "jade": Color("#4F8B7A"),
+    }
+    var tint: Color = tints.get(style, tints["classic"])
+    var w := _stage.size.x
+    var h := _stage.size.y
+    if style != "classic":
+        for x in [0.04, 0.92]:
+            var strip := ColorRect.new()
+            strip.color = Color(tint.r, tint.g, tint.b, 0.35)
+            strip.position = Vector2(w * x, h * 0.05)
+            strip.size = Vector2(w * 0.04, h * 0.8)
+            _deco_overlay.add_child(strip)
+    var marks := {
+        "deco_lantern": [0.18, 0.2],
+        "deco_sign": [0.5, 0.18],
+        "deco_carpet": [0.5, 0.88],
+        "deco_scroll": [0.12, 0.3],
+        "deco_jade_screen": [0.1, 0.75],
+        "deco_spirit_spring": [0.85, 0.85],
+        "deco_arrays": [0.5, 0.8],
+        "deco_incense": [0.9, 0.8],
+        "deco_lattice": [0.62, 0.45],
+    }
+    for id in owned:
+        var anchor = marks.get(id, null)
+        if anchor == null:
+            continue
+        var dot := ColorRect.new()
+        dot.color = Color(0.96, 0.87, 0.55, 0.7)
+        dot.size = Vector2(w * 0.035, w * 0.035)
+        dot.position = Vector2(w * float(anchor[0]), h * float(anchor[1]))
+        _deco_overlay.add_child(dot)
+
+
 func _place_sign() -> void:
     var texture := _shop_bg.texture
     if texture == null or _stage.size.x <= 0.0 or _stage.size.y <= 0.0:

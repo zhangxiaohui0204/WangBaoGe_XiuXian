@@ -19,9 +19,10 @@ import { defaultStory, sanitizeStory, syncStory } from "./story.mjs";
 import { defaultEnding, sanitizeEnding, defaultLegacy, sanitizeLegacy } from "./endings.mjs";
 import { defaultAchievements, sanitizeAchievements, syncAchievements, grantAchievementMilestones } from "./achievements.mjs";
 import { emptyDaily, sanitizeDaily, generateDaily } from "./daily.mjs";
+import { defaultDecorations, sanitizeDecorations } from "./decorations.mjs";
 import { emptyMarket, sanitizeMarket, recordMarketDay } from "./market.mjs";
 
-export const SAVE_VERSION = 18;
+export const SAVE_VERSION = 19;
 
 export const RULES = Object.freeze({
   startMoney: 500,
@@ -275,6 +276,7 @@ export function newGame(goodsList, shopLevels, seedValue = Date.now(), factionId
     legacy: carried,
     achievements: defaultAchievements(),
     daily: emptyDaily(),
+    decorations: defaultDecorations(),
   };
 }
 
@@ -1820,7 +1822,7 @@ export function crowdMix(customers, shopLevel) {
   return mix;
 }
 
-export function buildQueue(customers, day, seedValue, shopLevel, shopLevels, waitBonus = 0, regionMods = null, budgetBonus = 0) {
+export function buildQueue(customers, day, seedValue, shopLevel, shopLevels, waitBonus = 0, regionMods = null, budgetBonus = 0, customerBonus = 0) {
   const queue = [];
   const pool = (Array.isArray(customers) ? customers : []).filter((item) => weightAt(item, shopLevel) > 0);
   if (pool.length === 0) return queue;
@@ -1828,7 +1830,8 @@ export function buildQueue(customers, day, seedValue, shopLevel, shopLevels, wai
   const rng = createRng(`queue|${day}|${seedValue}`);
   const info = levelInfo({ shopLevel }, shopLevels);
   const baseCount = Math.max(1, Math.floor(Number(info.customers_per_day ?? 3) + (rng() < 0.35 ? 1 : 0)));
-  const count = Math.max(1, Math.floor(baseCount * Math.max(0.1, Number(regionMods?.customerModifier ?? 1))));
+  const extraCustomers = Math.max(0, Math.min(2, Math.floor(Number(customerBonus ?? 0))));
+  const count = Math.max(1, Math.floor(baseCount * Math.max(0.1, Number(regionMods?.customerModifier ?? 1))) + extraCustomers);
   const budgetScale = Number(info.budget_scale ?? 1)
     * Math.max(0.1, Number(regionMods?.budgetModifier ?? 1))
     * (1 + Math.max(0, Math.min(0.15, Number(budgetBonus ?? 0))));
@@ -2475,6 +2478,7 @@ export function deserialize(payload, goodsList, shopLevels) {
     legacy: sanitizeLegacy(raw.legacy),
     achievements: sanitizeAchievements(raw.achievements),
     daily: sanitizeDaily(raw.daily),
+    decorations: sanitizeDecorations(raw.decorations),
   };
 }
 
