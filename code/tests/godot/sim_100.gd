@@ -126,6 +126,9 @@ func _ready() -> void:
         "realmIndex": GameState.realm_index,
         "travels": travels,
         "upgrades": upgrades,
+        "storyStep": int(GameState.story.get("step", 0)),
+        "storyCompleted": (GameState.story.get("completed", []) as Array).size(),
+        "storyFlags": (GameState.story.get("flags", []) as Array).size(),
     }
     print("GODOT SIM 100D: ", summary)
     get_tree().quit(0)

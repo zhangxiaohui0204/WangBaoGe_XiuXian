@@ -654,6 +654,30 @@ body {
 .modal-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
 .modal-note { margin: 10px 0 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
 
+/* ───────── 主线目标 ───────── */
+
+.story-chip { white-space: nowrap; }
+.story-modal { width: min(620px, calc(100vw - 40px)); }
+.story-step-title { margin: 4px 0 2px; color: var(--gold); font-size: 18px; font-weight: 700; }
+.story-objectives { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; }
+.story-objective {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel-2);
+}
+.story-objective.done { border-color: var(--jade); }
+.story-objective.done .story-objective-label { color: var(--jade); }
+.story-objective-value { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.story-reward { margin: 10px 0 0; color: var(--gold); font-size: 12.5px; line-height: 1.6; }
+.story-done-title { margin: 16px 0 6px; font-size: 14px; color: var(--gold); }
+.story-done-list { display: flex; flex-direction: column; gap: 4px; }
+.story-done-item { color: var(--muted); font-size: 12px; line-height: 1.5; }
+
 .slot-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
 .slot-card {
   padding: 9px 10px;

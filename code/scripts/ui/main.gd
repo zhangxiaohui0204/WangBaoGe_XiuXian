@@ -2,6 +2,8 @@ extends Control
 ## 主界面编排：组装顶栏 / 客流 / 柜台 / 货架 / 底栏，处理营业流程。
 ## 只做表现与交互；数值判定在 systems/，状态在 GameState 单例。
 
+const StorySystem = preload("res://scripts/systems/story.gd")
+
 var MOOD_TEXT := {
     "happy": "（眉开眼笑）",
     "thinking": "（眯着眼盘算）",
@@ -37,6 +39,7 @@ var manage_panel: ManagePanel
 var title_screen: TitleScreen
 var faction_picker: FactionPicker
 var save_slot_panel: SaveSlotPanel
+var story_panel: StoryPanel
 
 
 func _ready() -> void:
@@ -78,6 +81,7 @@ func _build_ui() -> void:
     top_bar.rules_pressed.connect(_on_rules)
     top_bar.upgrade_pressed.connect(_on_upgrade_shop)
     top_bar.breakthrough_pressed.connect(_on_breakthrough)
+    top_bar.story_pressed.connect(_on_story)
     root.add_child(top_bar)
 
     var body := HBoxContainer.new()
@@ -140,6 +144,9 @@ func _build_ui() -> void:
     save_slot_panel = SaveSlotPanel.new()
     save_slot_panel.slot_selected.connect(_on_slot_selected)
     add_child(save_slot_panel)
+
+    story_panel = StoryPanel.new()
+    add_child(story_panel)
 
     title_screen = TitleScreen.new()
     title_screen.new_game_requested.connect(_on_title_new_game)
@@ -930,6 +937,11 @@ func _on_rules() -> void:
     _toast("流程：下一位客人 → 选多件货进篮子 → 报整单价 / 接受还价 → 成交；「进货」页可手动补货；行商可买 / 砍价 / 换货，赝品有被识破的风险。")
 
 
+func _on_story() -> void:
+    StorySystem.sync(GameState, Data.story)
+    story_panel.open(StorySystem.status(GameState, Data.story))
+
+
 func _on_upgrade_shop() -> void:
     var result := Economy.upgrade_shop(GameState, Data.goods.values(), Data.shop_levels)
     if bool(result.get("ok", false)):
@@ -988,6 +1000,11 @@ func _basket_name_list() -> String:
 # ────────────────────────── 刷新 ──────────────────────────
 
 func _refresh_all() -> void:
+    var story_result := StorySystem.sync(GameState, Data.story)
+    var story_advanced: Array = story_result.get("advanced", [])
+    if not story_advanced.is_empty():
+        var last: Dictionary = story_advanced[story_advanced.size() - 1]
+        hint_text = "主线推进：%s" % String(last.get("title", ""))
     top_bar.refresh(_shop_state_text())
     queue_panel.refresh(queue, GameState.events.get("pending", []))
     var stage_cast := ""

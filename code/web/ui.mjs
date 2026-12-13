@@ -7,6 +7,7 @@
  */
 
 import * as Game from "./game.mjs";
+import * as Story from "./story.mjs";
 import * as SaveStore from "./save_store.mjs";
 import { shopSvg, portraitSvg, goodsIconSvg, shopPng, portraitPng, goodsIconPng } from "./art.mjs";
 
@@ -83,6 +84,7 @@ let auctionPool = [];
 let commissionTemplates = [];
 let regions = [];
 let factions = [];
+let storyData = [];
 
 let state = null;
 let queue = [];
@@ -131,12 +133,13 @@ async function boot() {
       fetch("/data/regions.json", { cache: "no-store" }),
       fetch("/data/factions.json", { cache: "no-store" }),
       fetch("/data/faction_goods.json", { cache: "no-store" }),
+      fetch("/data/story.json", { cache: "no-store" }),
     ]);
     const [
       goodsResponse, customersResponse, levelsResponse, peddlersResponse,
       employeesResponse, buildingsResponse, recipesResponse, sectsResponse,
       eventsResponse, auctionsResponse, commissionsResponse, regionsResponse,
-      factionsResponse, factionGoodsResponse,
+      factionsResponse, factionGoodsResponse, storyResponse,
     ] = responses;
     if (responses.some((item) => !item.ok)) {
       throw new Error(`数据表请求失败（${responses.map((item) => item.status).join(" / ")}）`);
@@ -157,6 +160,7 @@ async function boot() {
     commissionTemplates = await commissionsResponse.json();
     regions = await regionsResponse.json();
     factions = await factionsResponse.json();
+    storyData = await storyResponse.json();
     goodsById = new Map(goodsList.map((goods) => [goods.id, goods]));
     renderRules();
     const migration = SaveStore.migrateLegacy(undefined, goodsList, shopLevels);
@@ -528,7 +532,7 @@ function closeShop() {
     if (!sure) return;
   }
   state.queue = queue;
-  const report = Game.endDay(state, goodsList, shopLevels, recipes, buildings, sects);
+  const report = Game.endDay(state, goodsList, shopLevels, recipes, buildings, sects, storyData);
   queue = Game.buildQueue(customers, state.day, state.seed, state.shopLevel, shopLevels, Game.clerkCount(state), state.region);
   state.queue = queue;
   state.peddler = Game.rollPeddler(state, peddlers, goodsList, shopLevels);
@@ -1594,6 +1598,48 @@ function assignFaction(factionId) {
   render();
 }
 
+function openStoryModal() {
+  const status = Story.storyStatus(state, storyData);
+  const panel = el("div", "modal story-modal");
+  const head = el("div", "modal-head");
+  head.append(
+    el("h1", "modal-title", status.finished ? "主线 · 已通" : `第 ${status.chapter} 章 · ${status.chapter_title}`),
+    miniButton("关闭", "", closeModal),
+  );
+  panel.append(head);
+  panel.append(el("p", "modal-sub", `主线进度 ${status.completed}/${status.total} · 旗标 ${status.flags.length}`));
+
+  if (status.finished) {
+    panel.append(el("p", "story-step-title", "当前主线已全部完成"));
+    panel.append(el("p", "modal-sub", "万通商会的记分板与第二幕将在后续版本接入。"));
+  } else {
+    panel.append(el("p", "story-step-title", status.title));
+    panel.append(el("p", "modal-sub", status.desc));
+    const list = el("div", "story-objectives");
+    for (const objective of status.objectives) {
+      const row = el("div", `story-objective${objective.done ? " done" : ""}`);
+      row.append(
+        el("span", "story-objective-label", `${objective.done ? "✓ " : ""}${objective.label}`),
+        el("span", "story-objective-value", `${Math.min(objective.current, objective.target)} / ${objective.target}`),
+      );
+      list.append(row);
+    }
+    panel.append(list);
+    if (status.reward?.text) panel.append(el("p", "story-reward", `奖励：${status.reward.text}`));
+  }
+
+  const doneSteps = storyData.slice(0, status.completed);
+  if (doneSteps.length > 0) {
+    panel.append(el("h2", "story-done-title", "已完成"));
+    const doneList = el("div", "story-done-list");
+    for (const step of doneSteps) {
+      doneList.append(el("div", "story-done-item", `第 ${step.chapter} 章 · ${step.title}${step.reward?.title ? ` · ${step.reward.title}` : ""}`));
+    }
+    panel.append(doneList);
+  }
+  openModal(panel);
+}
+
 function showStartScreen(migration = null) {
   const recent = SaveStore.mostRecentSlot();
   const panel = el("div", "modal start-modal");
@@ -1817,6 +1863,11 @@ function render() {
     dom.dialogue.textContent = dialogueText;
     return;
   }
+  const storyResult = Story.syncStory(state, storyData);
+  if (storyResult.advanced.length > 0) {
+    const last = storyResult.advanced[storyResult.advanced.length - 1];
+    hintText = `主线推进：${last.title}${last.reward?.title ? ` · 获得「${last.reward.title}」` : ""}。`;
+  }
   renderTop();
   renderQueueList();
   renderStage();
@@ -1851,6 +1902,14 @@ function renderTop() {
     el("span", "stat muted", `灵潮 ${tideText()}`),
     el("span", "stat muted", `客群 练气${mix.qi}% 筑基${mix.foundation}% 金丹${mix.golden}%`),
   );
+  const story = Story.storyStatus(state, storyData);
+  const storyChip = miniButton(
+    story.finished ? "主线已通" : `第 ${story.chapter} 章 · ${story.title} ${story.doneCount}/${story.objectiveCount}`,
+    story.finished ? "" : "jade",
+    openStoryModal,
+  );
+  storyChip.classList.add("story-chip");
+  left.append(storyChip);
 
   const right = el("div", "row");
   right.append(

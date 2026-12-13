@@ -2,6 +2,8 @@ extends Node
 ## 全局游戏状态：日历 / 灵石 / 修为 / 库存 / 雇员 / 宗门 / 生产 / 拍卖 / 地区。
 ## 数值变更统一走这里；规则计算在 systems/，UI 只读状态与发指令。
 
+const StorySystem = preload("res://scripts/systems/story.gd")
+
 var day := 1
 var month := 1
 var shop_level := 1
@@ -31,6 +33,7 @@ var suspect: Dictionary = {}
 var suspect_checks := 0
 var stolen_heat := 0
 var last_sales: Dictionary = {}
+var story: Dictionary = {}
 
 
 func _ready() -> void:
@@ -108,6 +111,7 @@ func _apply_defaults(new_seed: int) -> void:
     suspect_checks = 0
     stolen_heat = 0
     last_sales = {}
+    story = StorySystem.default_story()
     time_left = time_slots_for()
 
 
@@ -440,6 +444,7 @@ func end_day() -> Dictionary:
     if auto_restock:
         report["restock"] = Economy.restock(self, Data.goods.values(), Data.shop_levels)
 
+    report["story"] = StorySystem.sync(self, Data.story).get("advanced", [])
     EventBus.day_ended.emit(report)
     return report
 
@@ -476,6 +481,7 @@ func to_dict() -> Dictionary:
         "suspect_checks": suspect_checks,
         "stolen_heat": stolen_heat,
         "last_sales": last_sales.duplicate(true),
+        "story": story.duplicate(true),
     }
 
 
@@ -531,6 +537,7 @@ func from_payload(payload: Dictionary) -> bool:
     region = _sanitize_region(raw_dict.get("region", {}))
     suspect = _sanitize_int_map(raw_dict.get("suspect", {}))
     last_sales = _sanitize_int_map(raw_dict.get("last_sales", {}))
+    story = StorySystem.sanitize_story(raw_dict.get("story", {}))
 
     var slots := time_slots_for()
     time_left = clampi(_to_int(raw_dict.get("time_left", slots), slots), 0, slots)
