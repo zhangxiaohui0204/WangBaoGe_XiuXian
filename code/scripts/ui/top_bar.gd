@@ -2,9 +2,12 @@ class_name TopBar
 extends PanelContainer
 ## 顶栏：日期 / 灵潮 / 灵石 / 修为 / 声望。只读 GameState，不参与规则计算。
 
+const StorySystem = preload("res://scripts/systems/story.gd")
+
 signal rules_pressed
 signal upgrade_pressed
 signal breakthrough_pressed
+signal story_pressed
 
 var lbl_day: Label
 var lbl_time: Label
@@ -16,6 +19,7 @@ var lbl_reputation: Label
 var btn_rules: Button
 var btn_upgrade: Button
 var btn_breakthrough: Button
+var btn_story: Button
 
 
 func _init() -> void:
@@ -36,6 +40,10 @@ func _init() -> void:
     row.add_child(lbl_time)
     row.add_child(lbl_region)
     row.add_child(lbl_faction)
+    btn_story = UITheme.button("主线", UITheme.C_PANEL_2)
+    btn_story.add_theme_font_size_override("font_size", 13)
+    btn_story.pressed.connect(func(): story_pressed.emit())
+    row.add_child(btn_story)
     var spacer := Control.new()
     spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     row.add_child(spacer)
@@ -76,8 +84,21 @@ func refresh(shop_state_text: String) -> void:
         GameState.cultivation, GameState.next_realm_need(), GameState.realm_name(),
     ]
     lbl_reputation.text = "声望 %d" % GameState.reputation
+    _refresh_story()
     _refresh_breakthrough()
     _refresh_upgrade()
+
+
+func _refresh_story() -> void:
+    var info := StorySystem.status(GameState, Data.story)
+    if bool(info.get("finished", false)):
+        btn_story.text = "主线已通"
+    else:
+        btn_story.text = "第 %d 章 · %s %d/%d" % [
+            int(info.get("chapter", 0)), String(info.get("title", "")),
+            int(info.get("doneCount", 0)), int(info.get("objectiveCount", 0)),
+        ]
+    btn_story.tooltip_text = "查看当前主线目标"
 
 
 func _refresh_breakthrough() -> void:

@@ -3,6 +3,8 @@ extends Node
 ## 运行：
 ##   Godot_v4.4-stable_win64_console.exe --headless --path code res://tests/godot/test_scene.tscn
 
+const StorySystem = preload("res://scripts/systems/story.gd")
+
 var passed := 0
 var failures := 0
 
@@ -11,6 +13,7 @@ func _ready() -> void:
     _test_data()
     _test_faction()
     _test_new_game()
+    _test_story()
     _test_deal()
     _test_realm()
     _test_end_day()
@@ -73,6 +76,7 @@ func _test_data() -> void:
     _check(Data.sects.size() == 3, "宗门应为 3 家")
     _check(Data.factions.size() == 3, "道途应为 3 个")
     _check(Data.faction_goods.size() == 9, "专属货应为 9 件")
+    _check(Data.story.size() == 6, "主线首批目标应为 6 个，实际 %d" % Data.story.size())
 
 
 func _test_faction() -> void:
@@ -117,6 +121,48 @@ func _test_new_game() -> void:
     _check(GameState.stock_of("pill_taiyi_1") == 0, "五级货不应有库存")
     _check(GameState.region.get("current", "") == "region_luoxia", "默认地区应为落霞坊市")
     _check(GameState.time_left == 4, "Lv.1 每日应有 4 个时辰")
+
+
+func _test_story() -> void:
+    GameState.new_game(61001)
+    _check(int(GameState.story.get("step", -1)) == 0, "新档主线应停在第 1 步")
+    _check((GameState.story.get("flags", []) as Array).is_empty(), "新档主线旗标应为空")
+    var start := StorySystem.status(GameState, Data.story)
+    _check(String(start.get("title", "")) == "开门第一单", "初始主线应为开门第一单")
+    _check(int(start.get("objectiveCount", 0)) == 2, "初始主线应有 2 条目标")
+    _check(int(start.get("doneCount", -1)) < int(start.get("objectiveCount", 0)), "初始主线不应提前整步完成")
+
+    GameState.totals["deals"] = 1
+    GameState.money = 520
+    var first := StorySystem.sync(GameState, Data.story)
+    _check((first.get("advanced", []) as Array).size() == 1, "完成第一单后应推进 1 步")
+    _check((GameState.story.get("flags", []) as Array).has("opened"), "推进后应写入 opened 旗标")
+    _check(int(GameState.story.get("step", 0)) == 1, "推进后应进入第 2 步")
+    _check(String(StorySystem.status(GameState, Data.story).get("title", "")) == "第一笔像样的买卖", "第 2 步标题应同步")
+
+    GameState.totals["revenue"] = 25000
+    GameState.totals["deals"] = 12
+    GameState.totals["commissionReward"] = 600
+    GameState.shop_level = 3
+    GameState.money = 12000
+    GameState.employees = [{"id": "story_employee", "role": "clerk"}]
+    GameState.sect["favor"] = 6
+    GameState.production["alchemy"]["level"] = 1
+    var all := StorySystem.sync(GameState, Data.story)
+    _check((all.get("advanced", []) as Array).size() == 5, "补齐条件后应连续推进 5 步")
+    _check(int(GameState.story.get("step", 0)) == 6, "主线首批 6 步应全部完成")
+    _check((GameState.story.get("flags", []) as Array).has("chapter1_done"), "第一章完成旗标应写入")
+    _check(bool((all.get("status", {}) as Dictionary).get("finished", false)), "主线完成后应标记 finished")
+
+    var payload := {"version": SaveManager.SAVE_VERSION, "state": GameState.to_dict()}
+    GameState.new_game(61002)
+    _check(GameState.from_payload(payload), "带主线的存档应能读取")
+    _check(int(GameState.story.get("step", 0)) == 6, "存档往返应保留主线进度")
+    _check((GameState.story.get("flags", []) as Array).has("chapter1_done"), "存档往返应保留主线旗标")
+
+    var legacy := {"version": 3, "state": {"day": 4, "money": 800}}
+    _check(GameState.from_payload(legacy), "无主线旧档应能读取")
+    _check(int(GameState.story.get("step", -1)) == 0, "无主线旧档应从第 1 步开始")
 
 
 func _test_deal() -> void:

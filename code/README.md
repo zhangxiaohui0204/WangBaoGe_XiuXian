@@ -66,13 +66,13 @@ build\tools\godot\Godot_v4.4-stable_win64_console.exe --headless --path code res
 | `web/ui.mjs` | 渲染与交互编排 |
 | `web/host/Program.cs` | 单文件 exe 外壳（内嵌资源 + 托盘） |
 | `scripts/core/` | Godot 单例：`EventBus` / `Data` / `SaveManager` / `GameState` / `Rules` |
-| `scripts/systems/` | Godot 纯逻辑：`Economy` / `CustomerAI` / `Trade` |
+| `scripts/systems/` | Godot 纯逻辑：`Economy` / `CustomerAI` / `Trade` / `Crafting` / `Sect` / `EventsSystem` / `Auction` / `Regions` / `Story` |
 | `scripts/ui/` | Godot 面板组件：`main` 编排 + 标题 / 存档槽 / 道途选择 + 顶栏 / 客流 / 柜台 / 货架 / 底栏 / 主题 / `art` 立绘与图标 |
 | `assets/art/` | 外部 PNG 素材：`portraits/` 9 套角色立绘、`shop/` 店铺 5 档背景、`icons/` 9 类 × 5 稀有度图标；缺失时自动回退 SVG |
 | `tests/godot/` | Godot headless 冒烟测试场景与用例 |
-| `data/*.json` | 14 张配置表：货品 / 势力专属货 / 势力 / 顾客 / 店铺等级 / 行商 / 雇员 / 建筑 / 配方 / 宗门 / 事件 / 拍品 / 委托 / 地区，改数值不用改代码 |
+| `data/*.json` | 15 张配置表：货品 / 势力专属货 / 势力 / 顾客 / 店铺等级 / 行商 / 雇员 / 建筑 / 配方 / 宗门 / 事件 / 拍品 / 委托 / 地区 / 主线，改数值不用改代码 |
 
-## 当前已实现（M4-8 + M5 · Web）
+## 当前已实现（M4-8 + M5 + M8-A · Web）
 
 - **55 种货品 / 9 类**：丹药 9、符箓 7、武器 7、法器 6、功法 5、傀儡 6、仙草 5、材料 6、灵兽 4（46 共享 + 9 势力专属）
 - **三势力（道途）**：玄清道 / 血河道 / 幽都道；决定店主立绘配色与 3 件专属货，当前版本不可改投
@@ -102,8 +102,9 @@ build\tools\godot\Godot_v4.4-stable_win64_console.exe --headless --path code res
 - **三地区经营**：落霞坊市 / 云海渡（Lv.3+筑基）/ 赤砂城（Lv.4+金丹）
 - **迁店**：扣路费、当日歇业；地区影响日租、税、风险、客流与客群预算
 - **手动突破**：修为满后在顶栏花灵石突破；筑基中期后 6,000 / 12,000 / 24,000 / 48,000 / 96,000 / 180,000
+- **主线目标（M8-A）**：顶栏「主线」入口，序章 + 第一章 6 个目标；累计成交/营业额、铺子等级、雇员、宗门好感、委托收益、建筑等级逐条推进，不锁沙盒
 - **Q 版 SVG 立绘**：三头身、渐变材质、云纹装饰、5 组表情、呼吸/眨眼/点头/成交动效
-- 存档 v10，兼容 v1~v9；3 个手动槽 + 自动槽；日结与空闲时自动存档
+- 存档 v11，兼容旧档；3 个手动槽 + 自动槽；日结与空闲时自动存档；旧档缺少 `story` 时从第 1 步开始
 
 ## Godot 移植进度（G0~G4 + M5-4）
 
@@ -114,7 +115,8 @@ build\tools\godot\Godot_v4.4-stable_win64_console.exe --headless --path code res
 - **G4（M4）**：时辰/排队/雇员/工资、炼丹炼器、宗门税/豁免/供货、骚扰事件、拍卖/委托/寄卖、三地区迁店、手动突破。
 - **G4-UI（正式界面）**：立绘 / 店铺 / 图标优先读取 `assets/art/` 外部 PNG（9 套立绘 happy、5 档店铺、9 类 × 5 稀有度图标），缺失时逐张回退 `ui/art.gd` 运行时 SVG；柜台舞台、客流头像、管理面板头像与心情联动。
 - **M5-4（多存档 + 势力）**：存档升 v3（兼容 v1/v2），自动槽 + 3 手动槽、原子写入 + `.bak` 回退、旧 `save_slot1.json` 迁移；标题界面「继续/选档/新游戏」、旧档缺势力时补选、道途页、店主立绘按道途切换、货架/补货/行商/拍卖/委托/炼制统一走 `Economy.is_available`。
-- 验证：headless 287 项断言 + 100 天全系统模拟（`FACTION`/`SEED` 可指定道途与种子）。
+- **M8-A（主线目标）**：新增 `Story` 系统与 `story.json`；顶栏主线入口、目标弹层、自动推进与旗标；存档升 v4（兼容 v1~v3），旧档从第 1 步开始。
+- 验证：headless 306 项断言 + 100 天全系统模拟（`FACTION`/`SEED` 可指定道途与种子；主线 6 步全通）。
 
 ## 尚未实现
 

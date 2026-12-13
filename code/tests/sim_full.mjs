@@ -34,6 +34,7 @@ const events = read("events.json");
 const auctions = read("auctions.json");
 const commissions = read("commissions.json");
 const regions = read("regions.json");
+const story = read("story.json");
 
 const state = Game.newGame(goods, shopLevels, seed, factionId, Boolean(factionId));
 const metrics = { deals: 0, autoServed: 0, left: 0, travel: 0, craftedOk: 0, craftedFail: 0 };
@@ -255,7 +256,7 @@ function sellDay() {
 
 for (let day = 1; day <= 100; day += 1) {
   if (tryTravel()) {
-    const report = Game.endDay(state, goods, shopLevels, recipes, buildings, sects);
+    const report = Game.endDay(state, goods, shopLevels, recipes, buildings, sects, story);
     metrics.left += report.leftUnserved;
     metrics.craftedOk += report.crafted.filter((item) => item.ok).length;
     metrics.craftedFail += report.crafted.filter((item) => !item.ok).length;
@@ -275,7 +276,7 @@ for (let day = 1; day <= 100; day += 1) {
   handleConsignment();
   sellDay();
 
-  const report = Game.endDay(state, goods, shopLevels, recipes, buildings, sects);
+  const report = Game.endDay(state, goods, shopLevels, recipes, buildings, sects, story);
   metrics.left += report.leftUnserved;
   metrics.craftedOk += report.crafted.filter((item) => item.ok).length;
   metrics.craftedFail += report.crafted.filter((item) => !item.ok).length;
@@ -349,6 +350,9 @@ console.log("FACTION_SUMMARY " + JSON.stringify({
   commissionReward: state.totals.commissionReward,
   events: state.events.history.length,
   region: state.region.current,
+  storyStep: state.story.step,
+  storyCompleted: state.story.completed.length,
+  storyFlags: state.story.flags.length,
 }));
 if (process.env.GOODS_STATS) {
   const rows = [...goodsStats.entries()]

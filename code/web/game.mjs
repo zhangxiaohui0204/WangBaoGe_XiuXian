@@ -11,9 +11,12 @@
  * M4-5 新增：每日骚扰事件、修为/护卫/宗门防御、事件结算与历史、存档 v7。
  * M4-6 新增：月度拍卖、宗门委托、寄卖托管、存档 v8。
  * M4-7 新增：三地区经营、迁店、地区税金/租金/风险/客流修正、存档 v9。
+ * M8-A 新增：主线目标、旗标、章节推进、存档 v11。
  */
 
-export const SAVE_VERSION = 10;
+import { defaultStory, sanitizeStory, syncStory } from "./story.mjs";
+
+export const SAVE_VERSION = 11;
 
 export const RULES = Object.freeze({
   startMoney: 500,
@@ -252,6 +255,7 @@ export function newGame(goodsList, shopLevels, seedValue = Date.now(), factionId
     suspect: {},
     stolenHeat: 0,
     lastSales: {},
+    story: defaultStory(),
   };
 }
 
@@ -1819,7 +1823,7 @@ export function exposureCheck(state, goods) {
   return { exposed: false, left: count };
 }
 
-export function endDay(state, goodsList, shopLevels, recipes = [], buildings = [], sects = []) {
+export function endDay(state, goodsList, shopLevels, recipes = [], buildings = [], sects = [], storyData = []) {
   addCultivation(state, RULES.meditateGain);
 
   // 收店前处理等候队列：伙计代接低阶客，剩下的直接离开（不扣声望）
@@ -1926,6 +1930,7 @@ export function endDay(state, goodsList, shopLevels, recipes = [], buildings = [
     report.restock = restock(state, goodsList, shopLevels);
   }
 
+  report.story = syncStory(state, storyData).advanced;
   return report;
 }
 
@@ -2212,6 +2217,7 @@ export function deserialize(payload, goodsList, shopLevels) {
     suspect,
     stolenHeat: Math.max(0, Math.floor(toNumber(raw.stolenHeat, 0))),
     lastSales,
+    story: sanitizeStory(raw.story),
   };
 }
 
