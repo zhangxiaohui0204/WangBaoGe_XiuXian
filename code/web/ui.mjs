@@ -8,6 +8,7 @@
 
 import * as Game from "./game.mjs";
 import * as Story from "./story.mjs";
+import * as Market from "./market.mjs";
 import * as SaveStore from "./save_store.mjs";
 import { shopSvg, portraitSvg, goodsIconSvg, shopPng, portraitPng, goodsIconPng } from "./art.mjs";
 
@@ -85,6 +86,7 @@ let commissionTemplates = [];
 let regions = [];
 let factions = [];
 let storyData = [];
+let marketData = [];
 
 let state = null;
 let queue = [];
@@ -134,12 +136,13 @@ async function boot() {
       fetch("/data/factions.json", { cache: "no-store" }),
       fetch("/data/faction_goods.json", { cache: "no-store" }),
       fetch("/data/story.json", { cache: "no-store" }),
+      fetch("/data/rivals.json", { cache: "no-store" }),
     ]);
     const [
       goodsResponse, customersResponse, levelsResponse, peddlersResponse,
       employeesResponse, buildingsResponse, recipesResponse, sectsResponse,
       eventsResponse, auctionsResponse, commissionsResponse, regionsResponse,
-      factionsResponse, factionGoodsResponse, storyResponse,
+      factionsResponse, factionGoodsResponse, storyResponse, rivalsResponse,
     ] = responses;
     if (responses.some((item) => !item.ok)) {
       throw new Error(`数据表请求失败（${responses.map((item) => item.status).join(" / ")}）`);
@@ -161,6 +164,7 @@ async function boot() {
     regions = await regionsResponse.json();
     factions = await factionsResponse.json();
     storyData = await storyResponse.json();
+    marketData = await rivalsResponse.json();
     goodsById = new Map(goodsList.map((goods) => [goods.id, goods]));
     renderRules();
     const migration = SaveStore.migrateLegacy(undefined, goodsList, shopLevels);
@@ -532,7 +536,7 @@ function closeShop() {
     if (!sure) return;
   }
   state.queue = queue;
-  const report = Game.endDay(state, goodsList, shopLevels, recipes, buildings, sects, storyData);
+  const report = Game.endDay(state, goodsList, shopLevels, recipes, buildings, sects, storyData, marketData);
   queue = Game.buildQueue(customers, state.day, state.seed, state.shopLevel, shopLevels, Game.clerkCount(state), state.region);
   state.queue = queue;
   state.peddler = Game.rollPeddler(state, peddlers, goodsList, shopLevels);
@@ -1611,7 +1615,7 @@ function openStoryModal() {
 
   if (status.finished) {
     panel.append(el("p", "story-step-title", "当前主线已全部完成"));
-    panel.append(el("p", "modal-sub", "万通商会的记分板与第二幕将在后续版本接入。"));
+    panel.append(el("p", "modal-sub", "第四~五章与三结局将在 M8-C 接入。"));
   } else {
     panel.append(el("p", "story-step-title", status.title));
     panel.append(el("p", "modal-sub", status.desc));
@@ -1626,6 +1630,31 @@ function openStoryModal() {
     }
     panel.append(list);
     if (status.reward?.text) panel.append(el("p", "story-reward", `奖励：${status.reward.text}`));
+  }
+
+  const market = Market.marketSummary(state, marketData);
+  if (market.days > 0 || status.step >= 6) {
+    const box = el("div", "market-box");
+    box.append(el("h2", "story-done-title", `${market.name} · 坊市份额`));
+    box.append(el("p", "modal-sub",
+      market.days > 0
+        ? `近 ${market.days} 日流水：万宝阁 ${market.player7} 灵石 · ${market.name} ${market.rival7} 灵石`
+        : "收店后开始按日记账，每 7 天滚动计算份额。"));
+    const bar = el("div", "market-bar");
+    const fill = el("div", "market-fill");
+    fill.style.width = `${Math.min(100, market.share)}%`;
+    bar.append(fill);
+    for (const milestone of market.milestones) {
+      const tick = el("span", "market-tick");
+      tick.style.left = `${milestone}%`;
+      tick.title = `${milestone}% 里程碑`;
+      bar.append(tick);
+    }
+    box.append(bar);
+    box.append(el("p", "market-line", `当前份额 ${market.share}% · 历史最高 ${market.best}%`));
+    box.append(el("p", "modal-note",
+      `里程碑 ${market.milestones.join(" / ")}%；份额只影响主线与称号，不扣灵石、不锁玩法。`));
+    panel.append(box);
   }
 
   const doneSteps = storyData.slice(0, status.completed);
@@ -1910,6 +1939,18 @@ function renderTop() {
   );
   storyChip.classList.add("story-chip");
   left.append(storyChip);
+
+  const market = Market.marketSummary(state, marketData);
+  if (market.days > 0 || story.step >= 6) {
+    const shareChip = miniButton(
+      market.days > 0 ? `${market.name} · 份额 ${market.share}%` : `${market.name} · 记账中`,
+      "",
+      openStoryModal,
+    );
+    shareChip.classList.add("story-chip", "share-chip");
+    shareChip.title = `近 ${market.days} 日：万宝阁 ${market.player7} / ${market.name} ${market.rival7}`;
+    left.append(shareChip);
+  }
 
   const right = el("div", "row");
   right.append(

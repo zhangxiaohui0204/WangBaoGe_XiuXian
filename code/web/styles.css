@@ -678,6 +678,14 @@ body {
 .story-done-list { display: flex; flex-direction: column; gap: 4px; }
 .story-done-item { color: var(--muted); font-size: 12px; line-height: 1.5; }
 
+.market-box { margin-top: 14px; padding: 10px 12px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); }
+.market-box .story-done-title { margin-top: 0; }
+.market-bar { position: relative; height: 10px; margin: 10px 0 8px; border-radius: 5px; background: #1d1916; overflow: hidden; }
+.market-fill { height: 100%; border-radius: 5px; background: linear-gradient(90deg, #7a5c1e, var(--gold)); transition: width 240ms ease; }
+.market-tick { position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(239, 231, 218, 0.45); }
+.market-line { margin: 0; color: var(--text); font-size: 13px; }
+.share-chip { color: var(--gold); }
+
 .slot-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
 .slot-card {
   padding: 9px 10px;

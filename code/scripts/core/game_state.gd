@@ -3,6 +3,7 @@ extends Node
 ## 数值变更统一走这里；规则计算在 systems/，UI 只读状态与发指令。
 
 const StorySystem = preload("res://scripts/systems/story.gd")
+const MarketSystem = preload("res://scripts/systems/market.gd")
 
 var day := 1
 var month := 1
@@ -34,6 +35,7 @@ var suspect_checks := 0
 var stolen_heat := 0
 var last_sales: Dictionary = {}
 var story: Dictionary = {}
+var market: Dictionary = {}
 
 
 func _ready() -> void:
@@ -53,7 +55,7 @@ func _default_totals() -> Dictionary:
     return {
         "revenue": 0, "cost": 0, "deals": 0, "days": 0, "restock": 0, "wages": 0,
         "left": 0, "autoServed": 0, "crafted": 0, "tax": 0, "rent": 0,
-        "auctionSpend": 0, "consignment": 0, "commissionReward": 0,
+        "auctionSpend": 0, "auctionWins": 0, "consignment": 0, "commissionReward": 0,
     }
 
 
@@ -112,6 +114,7 @@ func _apply_defaults(new_seed: int) -> void:
     stolen_heat = 0
     last_sales = {}
     story = StorySystem.default_story()
+    market = MarketSystem.empty_market()
     time_left = time_slots_for()
 
 
@@ -431,6 +434,7 @@ func end_day() -> Dictionary:
     if today.get("byCategory") is Dictionary:
         last_sales = (today["byCategory"] as Dictionary).duplicate()
 
+    MarketSystem.record_market_day(self, Data.rivals)
     totals["days"] = int(totals.get("days", 0)) + 1
     day += 1
     month = int(floor(float(day - 1) / 30.0)) + 1
@@ -482,6 +486,7 @@ func to_dict() -> Dictionary:
         "stolen_heat": stolen_heat,
         "last_sales": last_sales.duplicate(true),
         "story": story.duplicate(true),
+        "market": market.duplicate(true),
     }
 
 
@@ -538,6 +543,7 @@ func from_payload(payload: Dictionary) -> bool:
     suspect = _sanitize_int_map(raw_dict.get("suspect", {}))
     last_sales = _sanitize_int_map(raw_dict.get("last_sales", {}))
     story = StorySystem.sanitize_story(raw_dict.get("story", {}))
+    market = MarketSystem.sanitize_market(raw_dict.get("market", {}))
 
     var slots := time_slots_for()
     time_left = clampi(_to_int(raw_dict.get("time_left", slots), slots), 0, slots)

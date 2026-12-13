@@ -95,5 +95,101 @@
             "flags": ["chapter1_done"],
             "title": "坊市新面孔"
         }
+    },
+    {
+        "id": "story_7_auction",
+        "chapter": 2,
+        "chapter_title": "第二章 · 扩张",
+        "title": "拍卖会的位子",
+        "desc": "万通商会在拍卖会上压了你一头。想在这条街上说话有分量，先举一次牌，把东西拿下来。",
+        "objectives": [
+            { "id": "shop", "type": "shop_level", "value": 4, "label": "铺子升到 Lv.4" },
+            { "id": "auction", "type": "auction_wins", "value": 1, "label": "拍下 1 件拍品" }
+        ],
+        "reward": {
+            "text": "落槌声响起，拍卖师念出了万宝阁的名字。",
+            "flags": ["auctioneer"],
+            "title": "拍卖席上的名字"
+        }
+    },
+    {
+        "id": "story_8_yunhai",
+        "chapter": 2,
+        "chapter_title": "第二章 · 扩张",
+        "title": "云海渡的请帖",
+        "desc": "落霞坊市装不下你的野心。带着铺子去云海渡开一次门，让高阶客人认认脸。",
+        "objectives": [
+            { "id": "region", "type": "region_visited", "region": "region_yunhai", "value": 1, "label": "在云海渡开过店" },
+            { "id": "rep", "type": "reputation", "value": 20, "label": "声望达到 20" }
+        ],
+        "reward": {
+            "text": "云海渡的管事递来一张常客帖，万通商会的人也看见了。",
+            "flags": ["yunhai_guest"],
+            "title": "云海渡的常客"
+        }
+    },
+    {
+        "id": "story_9_share40",
+        "chapter": 2,
+        "chapter_title": "第二章 · 扩张",
+        "title": "四成",
+        "desc": "万通商会的记分板挂在对街茶楼。近七日流水占到坊市四成，才算真正挤上牌桌。",
+        "objectives": [
+            { "id": "share", "type": "market_share", "value": 40, "label": "近七日坊市份额 ≥ 40%" },
+            { "id": "revenue", "type": "total_revenue", "value": 80000, "label": "累计营业额 80,000" }
+        ],
+        "reward": {
+            "text": "茶楼里的账房抬头看了你一眼，第一次把你的名字写进正册。",
+            "flags": ["share_40"],
+            "title": "挤上牌桌"
+        }
+    },
+    {
+        "id": "story_10_commission",
+        "chapter": 3,
+        "chapter_title": "第三章 · 对垒",
+        "title": "难单也有人接",
+        "desc": "万通把几单又急又杂的委托丢到你门口，等着看笑话。接住它们，宗门自然会记住谁更靠得住。",
+        "objectives": [
+            { "id": "commission", "type": "commission_reward", "value": 3000, "label": "委托累计收益 3,000" },
+            { "id": "favor", "type": "sect_favor", "value": 8, "label": "宗门好感达到 8" }
+        ],
+        "reward": {
+            "text": "宗门管事绕过万通，直接把下一批单子放在了你柜台上。",
+            "flags": ["commission_veteran"],
+            "title": "难单也有人接"
+        }
+    },
+    {
+        "id": "story_11_chisha",
+        "chapter": 3,
+        "chapter_title": "第三章 · 对垒",
+        "title": "赤砂城的门路",
+        "desc": "万通在赤砂城压价收货。你得亲自去一趟，把那条门路走通。",
+        "objectives": [
+            { "id": "region", "type": "region_visited", "region": "region_chisha", "value": 1, "label": "在赤砂城开过店" },
+            { "id": "day", "type": "day", "value": 50, "label": "经营到第 50 天" }
+        ],
+        "reward": {
+            "text": "赤砂城的货把头收了你的定金，答应绕开万通，先给你留货。",
+            "flags": ["chisha_visited"],
+            "title": "赤砂城的门路"
+        }
+    },
+    {
+        "id": "story_12_share60",
+        "chapter": 3,
+        "chapter_title": "第三章 · 对垒",
+        "title": "六成",
+        "desc": "把铺子做到 Lv.5，再拿下坊市六成流水——到那时，万通商会就得按你的规矩做生意。",
+        "objectives": [
+            { "id": "share", "type": "market_share", "value": 60, "label": "近七日坊市份额 ≥ 60%" },
+            { "id": "shop", "type": "shop_level", "value": 5, "label": "铺子升到 Lv.5" }
+        ],
+        "reward": {
+            "text": "第三章完成。万通商会遣人送来一封烫金请帖，落款是「商会会首」。",
+            "flags": ["chapter3_done"],
+            "title": "落霞之主"
+        }
     }
 ]

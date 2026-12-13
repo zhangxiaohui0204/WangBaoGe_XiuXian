@@ -35,6 +35,7 @@ const auctions = read("auctions.json");
 const commissions = read("commissions.json");
 const regions = read("regions.json");
 const story = read("story.json");
+const rivals = read("rivals.json");
 
 const state = Game.newGame(goods, shopLevels, seed, factionId, Boolean(factionId));
 const metrics = { deals: 0, autoServed: 0, left: 0, travel: 0, craftedOk: 0, craftedFail: 0 };
@@ -256,7 +257,7 @@ function sellDay() {
 
 for (let day = 1; day <= 100; day += 1) {
   if (tryTravel()) {
-    const report = Game.endDay(state, goods, shopLevels, recipes, buildings, sects, story);
+    const report = Game.endDay(state, goods, shopLevels, recipes, buildings, sects, story, rivals);
     metrics.left += report.leftUnserved;
     metrics.craftedOk += report.crafted.filter((item) => item.ok).length;
     metrics.craftedFail += report.crafted.filter((item) => !item.ok).length;
@@ -276,7 +277,7 @@ for (let day = 1; day <= 100; day += 1) {
   handleConsignment();
   sellDay();
 
-  const report = Game.endDay(state, goods, shopLevels, recipes, buildings, sects, story);
+  const report = Game.endDay(state, goods, shopLevels, recipes, buildings, sects, story, rivals);
   metrics.left += report.leftUnserved;
   metrics.craftedOk += report.crafted.filter((item) => item.ok).length;
   metrics.craftedFail += report.crafted.filter((item) => !item.ok).length;
@@ -333,6 +334,7 @@ console.log("FACTION_SUMMARY " + JSON.stringify({
   level: state.shopLevel,
   realm: Game.realmName(state),
   cultivation: state.cultivation,
+  reputation: state.reputation,
   deals: metrics.deals,
   left: state.totals.left,
   autoServed: state.totals.autoServed,
@@ -353,6 +355,11 @@ console.log("FACTION_SUMMARY " + JSON.stringify({
   storyStep: state.story.step,
   storyCompleted: state.story.completed.length,
   storyFlags: state.story.flags.length,
+  sectFavor: state.sect.favor,
+  auctionWins: state.totals.auctionWins,
+  marketShare: state.market.share,
+  marketBest: state.market.best,
+  marketDays: state.market.history.length,
 }));
 if (process.env.GOODS_STATS) {
   const rows = [...goodsStats.entries()]

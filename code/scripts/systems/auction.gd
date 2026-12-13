@@ -93,6 +93,7 @@ static func bid(state, index: int, goods_list: Array, shop_levels: Array) -> Dic
             return {"ok": false, "reason": "库存已满，吃不下这件拍品"}
         state.money -= total
         state.totals["auctionSpend"] = int(state.totals.get("auctionSpend", 0)) + total
+        state.totals["auctionWins"] = int(state.totals.get("auctionWins", 0)) + 1
         state.add_stock(goods_id, 1)
         lot["currentBid"] = bid_value
         lot["total"] = total

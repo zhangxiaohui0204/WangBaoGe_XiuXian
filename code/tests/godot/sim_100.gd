@@ -123,12 +123,18 @@ func _ready() -> void:
         "consignment": GameState.totals.get("consignment", 0),
         "rent": GameState.totals.get("rent", 0),
         "region": GameState.region.get("current", ""),
+        "reputation": GameState.reputation,
         "realmIndex": GameState.realm_index,
         "travels": travels,
         "upgrades": upgrades,
         "storyStep": int(GameState.story.get("step", 0)),
         "storyCompleted": (GameState.story.get("completed", []) as Array).size(),
         "storyFlags": (GameState.story.get("flags", []) as Array).size(),
+        "sectFavor": int(GameState.sect.get("favor", 0)),
+        "auctionWins": int(GameState.totals.get("auctionWins", 0)),
+        "marketShare": int(GameState.market.get("share", 0)),
+        "marketBest": int(GameState.market.get("best", 0)),
+        "marketDays": (GameState.market.get("history", []) as Array).size(),
     }
     print("GODOT SIM 100D: ", summary)
     get_tree().quit(0)

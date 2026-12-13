@@ -76,6 +76,15 @@ static func objective_value(state, objective) -> int:
             return int((production.get(wanted, {}) as Dictionary).get("level", 0))
         "sect_favor":
             return int(state.sect.get("favor", 0))
+        "auction_wins":
+            return int(state.totals.get("auctionWins", 0))
+        "region_visited":
+            var unlocked: Array = state.region.get("unlocked", [])
+            return 1 if unlocked.has(String(item.get("region", ""))) else 0
+        "market_share":
+            if state.market is Dictionary:
+                return int(state.market.get("share", 0))
+            return 0
         "flag":
             var story := ensure_story(state)
             return 1 if (story.get("flags", []) as Array).has(String(item.get("flag", ""))) else 0

@@ -1,0 +1,14 @@
+[
+    {
+        "id": "wantong",
+        "name": "万通商会",
+        "daily_base": 7600,
+        "daily_growth": 12,
+        "region_modifier": {
+            "region_luoxia": 1.0,
+            "region_yunhai": 1.3,
+            "region_chisha": 1.15
+        },
+        "milestones": [40, 60, 80]
+    }
+]

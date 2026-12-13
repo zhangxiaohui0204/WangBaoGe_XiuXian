@@ -3,6 +3,7 @@ extends PanelContainer
 ## 顶栏：日期 / 灵潮 / 灵石 / 修为 / 声望。只读 GameState，不参与规则计算。
 
 const StorySystem = preload("res://scripts/systems/story.gd")
+const MarketSystem = preload("res://scripts/systems/market.gd")
 
 signal rules_pressed
 signal upgrade_pressed
@@ -20,6 +21,7 @@ var btn_rules: Button
 var btn_upgrade: Button
 var btn_breakthrough: Button
 var btn_story: Button
+var btn_share: Button
 
 
 func _init() -> void:
@@ -44,6 +46,11 @@ func _init() -> void:
     btn_story.add_theme_font_size_override("font_size", 13)
     btn_story.pressed.connect(func(): story_pressed.emit())
     row.add_child(btn_story)
+    btn_share = UITheme.button("份额", UITheme.C_PANEL_2)
+    btn_share.add_theme_font_size_override("font_size", 13)
+    btn_share.visible = false
+    btn_share.pressed.connect(func(): story_pressed.emit())
+    row.add_child(btn_share)
     var spacer := Control.new()
     spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     row.add_child(spacer)
@@ -85,6 +92,7 @@ func refresh(shop_state_text: String) -> void:
     ]
     lbl_reputation.text = "声望 %d" % GameState.reputation
     _refresh_story()
+    _refresh_share()
     _refresh_breakthrough()
     _refresh_upgrade()
 
@@ -99,6 +107,21 @@ func _refresh_story() -> void:
             int(info.get("doneCount", 0)), int(info.get("objectiveCount", 0)),
         ]
     btn_story.tooltip_text = "查看当前主线目标"
+
+
+func _refresh_share() -> void:
+    var story_info := StorySystem.status(GameState, Data.story)
+    var market := MarketSystem.summary(GameState, Data.rivals)
+    var days := int(market.get("days", 0))
+    var step := int(story_info.get("step", 0))
+    btn_share.visible = days > 0 or step >= 6
+    if days > 0:
+        btn_share.text = "%s · 份额 %d%%" % [String(market.get("name", "万通商会")), int(market.get("share", 0))]
+    else:
+        btn_share.text = "%s · 记账中" % String(market.get("name", "万通商会"))
+    btn_share.tooltip_text = "近 %d 日：万宝阁 %d / %s %d" % [
+        days, int(market.get("player7", 0)), String(market.get("name", "万通商会")), int(market.get("rival7", 0)),
+    ]
 
 
 func _refresh_breakthrough() -> void:

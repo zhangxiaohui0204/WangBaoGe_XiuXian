@@ -18,6 +18,7 @@ const TABLE_PATHS := {
     "factions": "res://data/factions.json",
     "faction_goods": "res://data/faction_goods.json",
     "story": "res://data/story.json",
+    "rivals": "res://data/rivals.json",
 }
 
 var goods: Dictionary = {}
@@ -35,6 +36,7 @@ var auctions: Array = []
 var commissions: Array = []
 var regions: Array = []
 var story: Array = []
+var rivals: Array = []
 var loaded := false
 
 
@@ -62,6 +64,7 @@ func reload() -> void:
     regions = _read_array(TABLE_PATHS["regions"])
     factions = _read_array(TABLE_PATHS["factions"])
     story = _read_array(TABLE_PATHS["story"])
+    rivals = _read_array(TABLE_PATHS["rivals"])
     loaded = true
 
 
