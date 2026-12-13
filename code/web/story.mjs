@@ -79,6 +79,14 @@ export function objectiveValue(state, objective) {
     }
     case "sect_favor":
       return num(state.sect?.favor);
+    case "auction_wins":
+      return num(state.totals?.auctionWins);
+    case "region_visited": {
+      const wanted = String(objective?.region ?? "");
+      return asArray(state.region?.unlocked).includes(wanted) ? 1 : 0;
+    }
+    case "market_share":
+      return num(state.market?.share);
     case "flag":
       return story.flags.includes(String(objective?.flag ?? "")) ? 1 : 0;
     default:

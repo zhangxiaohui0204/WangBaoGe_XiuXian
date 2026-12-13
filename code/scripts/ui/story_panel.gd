@@ -2,6 +2,8 @@ class_name StoryPanel
 extends Control
 ## 主线弹层：当前章节、目标进度、奖励与已完成记录。只读 GameState / Data。
 
+const MarketSystem = preload("res://scripts/systems/market.gd")
+
 signal closed
 
 var _body: VBoxContainer
@@ -83,7 +85,7 @@ func _populate(status: Dictionary) -> void:
     if finished:
         _body.add_child(UITheme.label("当前主线已全部完成", 16, UITheme.C_TEXT))
         _body.add_child(UITheme.label(
-            "万通商会的记分板与第二幕将在后续版本接入。", 13, UITheme.C_MUTED))
+            "第四~五章与三结局将在 M8-C 接入。", 13, UITheme.C_MUTED))
     else:
         _body.add_child(UITheme.label(String(status.get("title", "")), 17, UITheme.C_TEXT))
         var desc := UITheme.label(String(status.get("desc", "")), 13, UITheme.C_MUTED)
@@ -97,6 +99,8 @@ func _populate(status: Dictionary) -> void:
             var reward_label := UITheme.label("奖励：" + String((reward as Dictionary).get("text", "")), 13, UITheme.C_GOLD)
             reward_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
             _body.add_child(reward_label)
+
+    _populate_market(int(status.get("step", 0)))
 
     var done_count: int = mini(int(status.get("completed", 0)), Data.story.size())
     if done_count > 0:
@@ -115,6 +119,46 @@ func _populate(status: Dictionary) -> void:
                 "第 %d 章 · %s%s" % [
                     int(step_dict.get("chapter", 0)), String(step_dict.get("title", "")), suffix,
                 ], 12, UITheme.C_MUTED))
+
+
+func _populate_market(story_step: int) -> void:
+    var market := MarketSystem.summary(GameState, Data.rivals)
+    var days := int(market.get("days", 0))
+    if days <= 0 and story_step < 6:
+        return
+
+    var box := UITheme.make_panel(UITheme.C_PANEL_2, UITheme.C_LINE)
+    var col := VBoxContainer.new()
+    col.add_theme_constant_override("separation", 6)
+    box.add_child(col)
+    col.add_child(UITheme.label("%s · 坊市份额" % String(market.get("name", "万通商会")), 14, UITheme.C_GOLD))
+    if days > 0:
+        col.add_child(UITheme.label(
+            "近 %d 日流水：万宝阁 %d · %s %d" % [
+                days, int(market.get("player7", 0)),
+                String(market.get("name", "万通商会")), int(market.get("rival7", 0)),
+            ], 12, UITheme.C_MUTED))
+    else:
+        col.add_child(UITheme.label("收店后开始按日记账，每 7 天滚动计算份额。", 12, UITheme.C_MUTED))
+
+    var bar := ProgressBar.new()
+    bar.min_value = 0
+    bar.max_value = 100
+    bar.value = int(market.get("share", 0))
+    bar.show_percentage = false
+    bar.custom_minimum_size = Vector2(0, 12)
+    col.add_child(bar)
+    col.add_child(UITheme.label(
+        "当前份额 %d%% · 历史最高 %d%%" % [int(market.get("share", 0)), int(market.get("best", 0))],
+        13, UITheme.C_TEXT))
+    var milestones: Array = market.get("milestones", [])
+    var texts: Array = []
+    for value in milestones:
+        texts.append("%d%%" % int(value))
+    col.add_child(UITheme.label(
+        "里程碑 %s；份额只影响主线与称号，不扣灵石、不锁玩法。" % " / ".join(texts),
+        12, UITheme.C_MUTED))
+    _body.add_child(box)
 
 
 func _objective_row(objective: Dictionary) -> Control:

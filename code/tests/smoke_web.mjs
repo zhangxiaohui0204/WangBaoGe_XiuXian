@@ -5,7 +5,7 @@
  *
  * 覆盖：数据完整性、客流确定性、价格边界、预算生效、议价四分支、
  *      按昨日销量补货、店铺升级、货品解锁、时辰/排队/雇员、100 天经营、
- *      骚扰事件/修为威慑、拍卖/委托/寄卖、地区迁店、主线目标、存档 v11 与旧档迁移。
+ *      骚扰事件/修为威慑、拍卖/委托/寄卖、地区迁店、主线目标、坊市份额、存档 v12 与旧档迁移。
  */
 
 import { readFileSync } from "node:fs";
@@ -13,6 +13,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as Game from "../web/game.mjs";
 import * as Story from "../web/story.mjs";
+import * as Market from "../web/market.mjs";
 import * as SaveStore from "../web/save_store.mjs";
 import { portraitSvg, shopSvg, goodsIconSvg } from "../web/art.mjs";
 
@@ -32,6 +33,7 @@ const auctionPool = JSON.parse(readFileSync(path.join(DATA_ROOT, "auctions.json"
 const commissionTemplates = JSON.parse(readFileSync(path.join(DATA_ROOT, "commissions.json"), "utf8"));
 const regions = JSON.parse(readFileSync(path.join(DATA_ROOT, "regions.json"), "utf8"));
 const story = JSON.parse(readFileSync(path.join(DATA_ROOT, "story.json"), "utf8"));
+const rivals = JSON.parse(readFileSync(path.join(DATA_ROOT, "rivals.json"), "utf8"));
 const goodsList = [...Object.values(goodsJson), ...Object.values(factionGoodsJson)];
 const goodsById = new Map(goodsList.map((goods) => [goods.id, goods]));
 const factions = JSON.parse(readFileSync(path.join(DATA_ROOT, "factions.json"), "utf8"));
@@ -50,12 +52,13 @@ check(shopLevels.length === 5, `店铺等级应为 5 级，实际 ${shopLevels.l
 check(employeeTemplates.length === 10, `雇员模板应为 10 名，实际 ${employeeTemplates.length}`);
 check(buildings.length === 2, `建筑应为 2 座，实际 ${buildings.length}`);
 check(recipes.length === 18, `配方应为 18 个，实际 ${recipes.length}`);
-check(story.length === 6, `主线首批目标应为 6 个，实际 ${story.length}`);
+check(story.length === 12, `主线目标应为 12 个（第一~三章），实际 ${story.length}`);
 check(new Set(story.map((step) => step.id)).size === story.length, "主线目标 id 不应重复");
+check(story.every((step, index) => index === 0 || Number(step.chapter) >= Number(story[index - 1].chapter)), "主线章节应单调推进");
 const storyTypes = new Set([
   "money", "reputation", "shop_level", "realm_index", "day", "total_revenue",
   "total_deals", "total_days", "commission_reward", "employees", "building_level",
-  "sect_favor", "flag",
+  "sect_favor", "flag", "auction_wins", "region_visited", "market_share",
 ]);
 for (const step of story) {
   check(Boolean(step.id && step.title && step.chapter_title), `${step.id ?? "主线"} 缺少标题字段`);
@@ -135,17 +138,83 @@ storyState.production.alchemy.level = 1;
 storyState.money = 12000;
 const allStory = Story.syncStory(storyState, story);
 check(allStory.advanced.length === 5, `补齐条件后应连续推进 5 步，实际 ${allStory.advanced.length}`);
-check(storyState.story.step === 6 && storyState.story.completed.length === 6, "主线首批 6 步应全部完成");
+check(storyState.story.step === 6 && storyState.story.completed.length === 6, "主线第一批 6 步应全部完成");
 check(storyState.story.flags.includes("chapter1_done"), "第一章完成旗标应写入");
-check(allStory.status.finished, "主线完成后 status 应标记 finished");
+check(allStory.status.finished === false, "第一章完成后主线不应标记 finished");
+
+// 第二章：拍卖、地区、份额
+storyState.shopLevel = 4;
+storyState.totals.auctionWins = 1;
+storyState.region.unlocked = ["region_luoxia", "region_yunhai"];
+storyState.reputation = 32;
+const chapter2a = Story.syncStory(storyState, story);
+check(chapter2a.advanced.length === 2, `拍卖与云海渡应推进 2 步，实际 ${chapter2a.advanced.length}`);
+check(storyState.story.step === 8 && storyState.story.flags.includes("yunhai_guest"), "第二章前两步旗标应写入");
+storyState.totals.revenue = 90000;
+storyState.market.share = 41;
+const chapter2b = Story.syncStory(storyState, story);
+check(chapter2b.advanced.length === 1 && storyState.story.step === 9, "份额四成应完成第二章");
+check(storyState.story.flags.includes("share_40"), "四成份额旗标应写入");
+
+// 第三章：委托、赤砂城、六成
+storyState.totals.commissionReward = 3200;
+storyState.sect.favor = 9;
+storyState.region.unlocked.push("region_chisha");
+storyState.day = 55;
+storyState.market.share = 61;
+storyState.market.history = [{ day: 55, revenue: 6100, rival: 3900 }];
+storyState.shopLevel = 5;
+const chapter3 = Story.syncStory(storyState, story);
+check(chapter3.advanced.length === 3, `第三章应连续推进 3 步，实际 ${chapter3.advanced.length}`);
+check(storyState.story.step === 12 && storyState.story.completed.length === 12, "第一~三章 12 步应全部完成");
+check(storyState.story.flags.includes("chapter3_done"), "第三章完成旗标应写入");
+check(chapter3.status.finished, "三章完成后 status 应标记 finished");
 
 const storySave = Game.deserialize(Game.serialize(storyState), goodsList, shopLevels);
-check(storySave?.story?.step === 6, "存档往返应保留主线进度");
-check(storySave?.story?.flags?.includes("chapter1_done"), "存档往返应保留主线旗标");
+check(storySave?.story?.step === 12, "存档往返应保留主线进度");
+check(storySave?.story?.flags?.includes("chapter3_done"), "存档往返应保留主线旗标");
+check(storySave?.market?.share === 61, "存档往返应保留坊市份额");
+check(storySave?.market?.history?.length === 1, "存档往返应保留份额历史");
 const legacyNoStory = Game.deserialize({ version: 10, state: { day: 3, money: 800 } }, goodsList, shopLevels);
 check(legacyNoStory?.story?.step === 0, "旧档无 story 字段时应从第 1 步开始");
+check(legacyNoStory?.market?.share === 0, "旧档无 market 字段时份额应为 0");
 const dirtyStory = Story.sanitizeStory({ step: -4, flags: ["a", "a", ""], completed: ["x", "x"] });
 check(dirtyStory.step === 0 && dirtyStory.flags.length === 1 && dirtyStory.completed.length === 1, "主线存档字段应去重并夹取步数");
+
+// 坊市份额：按日记账、滚动 7 日、同日幂等、脏档清洗
+const marketState = Game.newGame(goodsList, shopLevels, 888);
+marketState.day = 1;
+marketState.today.revenue = 1000;
+Market.recordMarketDay(marketState, rivals);
+check(marketState.market.history.length === 1, "收店后应记录 1 天流水");
+check(marketState.market.player7 === 1000, "当日玩家流水应计入近 7 日");
+check(marketState.market.rival7 === 7600, "万通首日流水应按基准计算");
+check(marketState.market.share === 12, `首日份额应按 1000/(1000+7600) 取整，实际 ${marketState.market.share}`);
+Market.recordMarketDay(marketState, rivals);
+check(marketState.market.history.length === 1, "同日重复记账不应重复");
+marketState.day = 2;
+marketState.today.revenue = 2000;
+Market.recordMarketDay(marketState, rivals);
+check(marketState.market.history.length === 2 && marketState.market.player7 === 3000, "第二日应累计近 7 日流水");
+check(marketState.market.rival7 === 15212, `两日万通流水应为 7600 + 7612，实际 ${marketState.market.rival7}`);
+for (let day = 3; day <= 9; day += 1) {
+  marketState.day = day;
+  marketState.today.revenue = 1000;
+  Market.recordMarketDay(marketState, rivals);
+}
+check(marketState.market.history.length === 9, "记账应保留完整历史");
+check(marketState.market.player7 === 7000, "近 7 日只应统计最近 7 天玩家流水");
+const dirtyMarket = Market.sanitizeMarket({
+  history: [
+    { day: 2, revenue: 300, rival: 100 },
+    { day: 2, revenue: 999, rival: 999 },
+    { day: 1, revenue: 100, rival: 200 },
+  ],
+  share: 999,
+  best: 42,
+});
+check(dirtyMarket.history.length === 2 && dirtyMarket.history[0].day === 1, "份额历史应按天去重并排序");
+check(dirtyMarket.share === 57 && dirtyMarket.best === 57, `份额应按历史重算并保留最高值，实际 ${dirtyMarket.share}/${dirtyMarket.best}`);
 
 check(employeeTemplates.some((item) => item.role === "alchemist"), "缺少炼丹师模板");
 check(employeeTemplates.some((item) => item.role === "forge"), "缺少炼器师模板");
@@ -1042,6 +1111,7 @@ const moneyBeforeAuction = auctionState.money;
 const winBid = Game.auctionBid(auctionState, 0, goodsList, shopLevels);
 check(winBid.ok && winBid.won === true, "低对手上限应拍下");
 check(auctionState.money === moneyBeforeAuction - winBid.total, "拍下应扣含佣总价");
+check(auctionState.totals.auctionWins === 1, "拍下后胜场应 +1");
 check(winBid.total === Math.round(winBid.bid * 1.1), "成交价应含 10% 佣金");
 check(Game.stockOf(auctionState, auctionState.auction.lots[0].goodsId) === stockBeforeAuction + 1, "拍品应入库");
 check(!Game.auctionBid(auctionState, 0, goodsList, shopLevels).ok, "已结束拍品不应能再出价");
@@ -1342,7 +1412,7 @@ function runSimulation(days, options = {}) {
       }
     }
 
-    const report = Game.endDay(sim, goodsList, shopLevels, [], [], options.sects ?? [], story);
+    const report = Game.endDay(sim, goodsList, shopLevels, [], [], options.sects ?? [], story, rivals);
     autoServed += report.autoServed;
     leftCount += report.leftUnserved;
     capHistory.push(Game.capFor(sim, shopLevels));
@@ -1562,7 +1632,7 @@ const slotState = Game.newGame(goodsList, shopLevels, 4242);
 slotState.day = 12;
 slotState.money = 3456;
 const written = SaveStore.writeSlot("slot_1", slotState, mem);
-check(written !== null && written.version === Game.SAVE_VERSION, "写入存档应返回 v11 payload");
+check(written !== null && written.version === Game.SAVE_VERSION, "写入存档应返回 v12 payload");
 const slotList = SaveStore.listSlots(mem);
 const slot1 = slotList.find((item) => item.slot === "slot_1");
 check(slot1 && !slot1.empty && slot1.day === 12 && slot1.money === 3456, "槽位列表应读出手动档");
@@ -1584,7 +1654,7 @@ legacyMem.setItem("tobegod_shop_save_v1", JSON.stringify(legacyPayload));
 const migrated = SaveStore.migrateLegacy(legacyMem, goodsList, shopLevels);
 check(migrated.migrated === true && migrated.slot === "slot_1", "v9 旧档应迁移到 slot_1");
 check(legacyMem.getItem("tobegod_shop_save_v1") === null, "迁移后旧键应删除");
-check(SaveStore.readSlot("slot_1", legacyMem)?.version === Game.SAVE_VERSION, "迁移后应为 v11");
+check(SaveStore.readSlot("slot_1", legacyMem)?.version === Game.SAVE_VERSION, "迁移后应为 v12");
 
 const backupMem = SaveStore.createMemoryStorage();
 backupMem.setItem("tobegod_shop_save_v1", JSON.stringify(legacyPayload));

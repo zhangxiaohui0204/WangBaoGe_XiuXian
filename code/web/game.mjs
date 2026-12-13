@@ -12,11 +12,13 @@
  * M4-6 新增：月度拍卖、宗门委托、寄卖托管、存档 v8。
  * M4-7 新增：三地区经营、迁店、地区税金/租金/风险/客流修正、存档 v9。
  * M8-A 新增：主线目标、旗标、章节推进、存档 v11。
+ * M8-B 新增：第二~三章、拍卖胜场、地区到访、万通商会的坊市份额、存档 v12。
  */
 
 import { defaultStory, sanitizeStory, syncStory } from "./story.mjs";
+import { emptyMarket, sanitizeMarket, recordMarketDay } from "./market.mjs";
 
-export const SAVE_VERSION = 11;
+export const SAVE_VERSION = 12;
 
 export const RULES = Object.freeze({
   startMoney: 500,
@@ -56,11 +58,11 @@ export const RULES = Object.freeze({
   auctionUnlockLevel: 4,
   auctionInterval: 30,
   auctionLots: 3,
-  auctionBidStep: 0.05,
+  auctionBidStep: 0.15,
   auctionBuyerPremium: 0.1,
   auctionStartFactor: 0.8,
   auctionRivalMin: 1.0,
-  auctionRivalRange: 0.35,
+  auctionRivalRange: 0.25,
   commissionInterval: 30,
   commissionOffers: 2,
   consignmentDays: 7,
@@ -169,7 +171,7 @@ export function emptyTotals() {
   return {
     revenue: 0, cost: 0, deals: 0, days: 0, restock: 0, wages: 0,
     left: 0, autoServed: 0, crafted: 0, tax: 0, rent: 0,
-    auctionSpend: 0, consignment: 0, commissionReward: 0,
+    auctionSpend: 0, auctionWins: 0, consignment: 0, commissionReward: 0,
   };
 }
 
@@ -256,6 +258,7 @@ export function newGame(goodsList, shopLevels, seedValue = Date.now(), factionId
     stolenHeat: 0,
     lastSales: {},
     story: defaultStory(),
+    market: emptyMarket(),
   };
 }
 
@@ -1212,6 +1215,7 @@ export function auctionBid(state, index, goodsList, shopLevels) {
     if (stockOf(state, lot.goodsId) >= cap) return { ok: false, reason: "库存已满，吃不下这件拍品" };
     state.money -= total;
     state.totals.auctionSpend = Number(state.totals.auctionSpend ?? 0) + total;
+    state.totals.auctionWins = Number(state.totals.auctionWins ?? 0) + 1;
     addStock(state, lot.goodsId, 1);
     lot.currentBid = bid;
     lot.total = total;
@@ -1823,7 +1827,7 @@ export function exposureCheck(state, goods) {
   return { exposed: false, left: count };
 }
 
-export function endDay(state, goodsList, shopLevels, recipes = [], buildings = [], sects = [], storyData = []) {
+export function endDay(state, goodsList, shopLevels, recipes = [], buildings = [], sects = [], storyData = [], marketData = []) {
   addCultivation(state, RULES.meditateGain);
 
   // 收店前处理等候队列：伙计代接低阶客，剩下的直接离开（不扣声望）
@@ -1918,6 +1922,7 @@ export function endDay(state, goodsList, shopLevels, recipes = [], buildings = [
   report.supportOffer = taxResult.supportOffer;
 
   state.lastSales = { ...(state.today.byCategory ?? {}) };
+  recordMarketDay(state, marketData);
   state.totals.days += 1;
   state.day += 1;
   state.month = Math.floor((state.day - 1) / 30) + 1;
@@ -2194,6 +2199,7 @@ export function deserialize(payload, goodsList, shopLevels) {
       tax: Math.max(0, Math.floor(toNumber(totals.tax, 0))),
       rent: Math.max(0, Math.floor(toNumber(totals.rent, 0))),
       auctionSpend: Math.max(0, Math.floor(toNumber(totals.auctionSpend, 0))),
+      auctionWins: Math.max(0, Math.floor(toNumber(totals.auctionWins, 0))),
       consignment: Math.max(0, Math.floor(toNumber(totals.consignment, 0))),
       commissionReward: Math.max(0, Math.floor(toNumber(totals.commissionReward, 0))),
     },
@@ -2218,6 +2224,7 @@ export function deserialize(payload, goodsList, shopLevels) {
     stolenHeat: Math.max(0, Math.floor(toNumber(raw.stolenHeat, 0))),
     lastSales,
     story: sanitizeStory(raw.story),
+    market: sanitizeMarket(raw.market),
   };
 }
 

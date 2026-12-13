@@ -4,6 +4,7 @@ extends Node
 ##   Godot_v4.4-stable_win64_console.exe --headless --path code res://tests/godot/test_scene.tscn
 
 const StorySystem = preload("res://scripts/systems/story.gd")
+const MarketSystem = preload("res://scripts/systems/market.gd")
 
 var passed := 0
 var failures := 0
@@ -14,6 +15,7 @@ func _ready() -> void:
     _test_faction()
     _test_new_game()
     _test_story()
+    _test_market()
     _test_deal()
     _test_realm()
     _test_end_day()
@@ -76,7 +78,8 @@ func _test_data() -> void:
     _check(Data.sects.size() == 3, "宗门应为 3 家")
     _check(Data.factions.size() == 3, "道途应为 3 个")
     _check(Data.faction_goods.size() == 9, "专属货应为 9 件")
-    _check(Data.story.size() == 6, "主线首批目标应为 6 个，实际 %d" % Data.story.size())
+    _check(Data.story.size() == 12, "主线目标应为 12 个（第一~三章），实际 %d" % Data.story.size())
+    _check(Data.rivals.size() == 1, "万通商会配置应为 1 条，实际 %d" % Data.rivals.size())
 
 
 func _test_faction() -> void:
@@ -150,19 +153,95 @@ func _test_story() -> void:
     GameState.production["alchemy"]["level"] = 1
     var all := StorySystem.sync(GameState, Data.story)
     _check((all.get("advanced", []) as Array).size() == 5, "补齐条件后应连续推进 5 步")
-    _check(int(GameState.story.get("step", 0)) == 6, "主线首批 6 步应全部完成")
+    _check(int(GameState.story.get("step", 0)) == 6, "主线第一批 6 步应全部完成")
     _check((GameState.story.get("flags", []) as Array).has("chapter1_done"), "第一章完成旗标应写入")
-    _check(bool((all.get("status", {}) as Dictionary).get("finished", false)), "主线完成后应标记 finished")
+    _check(not bool((all.get("status", {}) as Dictionary).get("finished", false)), "第一章完成后主线不应标记 finished")
+
+    GameState.shop_level = 4
+    GameState.totals["auctionWins"] = 1
+    GameState.region["unlocked"] = ["region_luoxia", "region_yunhai"]
+    GameState.reputation = 32
+    var chapter2a := StorySystem.sync(GameState, Data.story)
+    _check((chapter2a.get("advanced", []) as Array).size() == 2, "拍卖与云海渡应推进 2 步")
+    _check(int(GameState.story.get("step", 0)) == 8, "第二章前两步后应进入第 9 步")
+    _check((GameState.story.get("flags", []) as Array).has("yunhai_guest"), "云海渡旗标应写入")
+
+    GameState.totals["revenue"] = 90000
+    GameState.market["share"] = 41
+    var chapter2b := StorySystem.sync(GameState, Data.story)
+    _check((chapter2b.get("advanced", []) as Array).size() == 1, "份额四成应完成第二章")
+    _check(int(GameState.story.get("step", 0)) == 9, "第二章完成后应进入第 10 步")
+    _check((GameState.story.get("flags", []) as Array).has("share_40"), "四成份额旗标应写入")
+
+    GameState.totals["commissionReward"] = 3200
+    GameState.sect["favor"] = 9
+    var unlocked: Array = GameState.region["unlocked"]
+    if not unlocked.has("region_chisha"):
+        unlocked.append("region_chisha")
+    GameState.region["unlocked"] = unlocked
+    GameState.day = 55
+    GameState.market["share"] = 61
+    GameState.market["history"] = [{"day": 55, "revenue": 6100, "rival": 3900}]
+    GameState.shop_level = 5
+    var chapter3 := StorySystem.sync(GameState, Data.story)
+    _check((chapter3.get("advanced", []) as Array).size() == 3, "第三章应连续推进 3 步")
+    _check(int(GameState.story.get("step", 0)) == 12, "第一~三章 12 步应全部完成")
+    _check((GameState.story.get("flags", []) as Array).has("chapter3_done"), "第三章完成旗标应写入")
+    _check(bool((chapter3.get("status", {}) as Dictionary).get("finished", false)), "三章完成后应标记 finished")
 
     var payload := {"version": SaveManager.SAVE_VERSION, "state": GameState.to_dict()}
     GameState.new_game(61002)
     _check(GameState.from_payload(payload), "带主线的存档应能读取")
-    _check(int(GameState.story.get("step", 0)) == 6, "存档往返应保留主线进度")
-    _check((GameState.story.get("flags", []) as Array).has("chapter1_done"), "存档往返应保留主线旗标")
+    _check(int(GameState.story.get("step", 0)) == 12, "存档往返应保留主线进度")
+    _check((GameState.story.get("flags", []) as Array).has("chapter3_done"), "存档往返应保留主线旗标")
+    _check(int(GameState.market.get("share", 0)) == 61, "存档往返应保留坊市份额")
+    _check((GameState.market.get("history", []) as Array).size() == 1, "存档往返应保留份额历史")
 
     var legacy := {"version": 3, "state": {"day": 4, "money": 800}}
     _check(GameState.from_payload(legacy), "无主线旧档应能读取")
     _check(int(GameState.story.get("step", -1)) == 0, "无主线旧档应从第 1 步开始")
+    _check(int(GameState.market.get("share", -1)) == 0, "无份额旧档应从 0 开始")
+
+
+func _test_market() -> void:
+    GameState.new_game(62001)
+    GameState.day = 1
+    GameState.today["revenue"] = 1000
+    MarketSystem.record_market_day(GameState, Data.rivals)
+    _check((GameState.market.get("history", []) as Array).size() == 1, "收店后应记录 1 天流水")
+    _check(int(GameState.market.get("player7", 0)) == 1000, "当日玩家流水应计入近 7 日")
+    _check(int(GameState.market.get("rival7", 0)) == 7600, "万通首日流水应按基准计算")
+    _check(int(GameState.market.get("share", 0)) == 12, "首日份额应为 12%")
+
+    MarketSystem.record_market_day(GameState, Data.rivals)
+    _check((GameState.market.get("history", []) as Array).size() == 1, "同日重复记账不应重复")
+
+    GameState.day = 2
+    GameState.today["revenue"] = 2000
+    MarketSystem.record_market_day(GameState, Data.rivals)
+    _check((GameState.market.get("history", []) as Array).size() == 2, "第二日应追加历史")
+    _check(int(GameState.market.get("player7", 0)) == 3000, "第二日应累计近 7 日玩家流水")
+    _check(int(GameState.market.get("rival7", 0)) == 15212, "两日万通流水应为 15212")
+
+    for day_index in range(3, 10):
+        GameState.day = day_index
+        GameState.today["revenue"] = 1000
+        MarketSystem.record_market_day(GameState, Data.rivals)
+    _check((GameState.market.get("history", []) as Array).size() == 9, "记账应保留完整历史")
+    _check(int(GameState.market.get("player7", 0)) == 7000, "近 7 日只统计最近 7 天玩家流水")
+
+    var dirty := MarketSystem.sanitize_market({
+        "history": [
+            {"day": 2, "revenue": 300, "rival": 100},
+            {"day": 2, "revenue": 999, "rival": 999},
+            {"day": 1, "revenue": 100, "rival": 200},
+        ],
+        "share": 999,
+        "best": 42,
+    })
+    _check((dirty.get("history", []) as Array).size() == 2, "份额历史应按天去重")
+    _check(int(dirty.get("share", 0)) == 57, "份额应按历史重算")
+    _check(int(dirty.get("best", 0)) == 57, "最高份额应保留并取较大值")
 
 
 func _test_deal() -> void:
@@ -884,6 +963,7 @@ func _test_auction() -> void:
     _check(String((GameState.auction["lots"][0] as Dictionary).get("status", "")) == "won", "拍得后状态应为 won")
     _check(GameState.stock_of(goods_id) == 1, "拍得后库存应 +1")
     _check(int(GameState.totals.get("auctionSpend", 0)) > 0, "应记录拍卖支出")
+    _check(int(GameState.totals.get("auctionWins", 0)) == 1, "拍卖胜场应 +1")
 
 
 func _test_commissions() -> void:
