@@ -33,7 +33,7 @@ code/
 ├─ web/        数值 oracle（game.mjs 及系统模块）+ 立绘 SVG（art.mjs）+ exe 外壳（host/）
 ├─ scripts/    Godot 4 工程（唯一产品实现：core 单例 / systems 纯逻辑 / ui 面板）
 ├─ assets/     字体与 PNG 素材（Godot 与导出共用）
-├─ data/       23 张 JSON 配置表：货品、势力专属货、势力、顾客、等级、行商、雇员、雇员特性、雇员等级、建筑、配方、宗门、事件、拍品、委托、地区、主线、商会、结局、成就、成就阶段奖励、每日任务、装修
+├─ data/       24 张 JSON 配置表：货品、势力专属货、势力、顾客、等级、行商、雇员、雇员特性、雇员等级、建筑、配方、宗门、事件、拍品、委托、地区、主线、商会、结局、成就、成就阶段奖励、每日任务、装修、新手引导
 ├─ tests/      逻辑冒烟 + 全系统模拟 + 一致性夹具；Godot headless 测试
 ├─ tools/      Godot Web 导出、brotli 压缩、静态服务器、exe 打包脚本
 docs/

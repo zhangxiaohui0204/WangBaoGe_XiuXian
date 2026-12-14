@@ -207,8 +207,16 @@ DAYS=160 node code/tests/sim_full.mjs    # 160 天终局
 |---|---|---|
 | M12-0 | ✅ 已完成（2026-12-14） | 6 处文档漂移已修；新增 `code/tests/run_all.ps1`，三组跑法验证：默认 `ALL CHECKS PASSED`、`-SkipBuild` 通过、`-WithGodot` 缺二进制时明确失败；评审 `docs/reviews/REVIEW-2026-12-14-m12-0-baseline.md` |
 | M12-0-3 | ✅ 已完成（2026-12-14，随 M15） | Godot 4.4 便携版 `build/tools/godot/`；导出模板 `%APPDATA%/Godot/export_templates/4.4.stable/`；`run_all -WithGodot` 748 断言 + 4 组 parity 全绿 |
-| M12-1 | ⏳ 待实施 | 口径已缩减为仅 GDScript（见 §三 说明）；M12-1-1 起 |
+| M12-1 | ⏳ 待实施 | M12-1-1 已完成；M12-1-2 起 |
 | M12-2 | ⏳ 待实施 | 数值同步 `game.mjs` + 重跑 `parity_gen` |
+
+### M12-1-1 实施说明（与方案差异）
+
+| 事项 | 方案原文 | 实际落地 | 原因 |
+|---|---|---|---|
+| `highlight` / `allow` 取值 | `btn-next-customer`、`nextCustomer` 等 Web 风格 id | `btn_next`、`next_customer` 等 Godot 控件名 / 动作键 | M15-C3 后 Web 独立 UI 已下线，仅 GDScript 消费；`btn_next` 等与 `bottom_bar.gd` / `top_bar.gd` 现有成员名一致，M12-1-3 可直接绑定 |
+| 旧档缺 `tutorial` 字段 | 属 M12-1-4 迁移用例 | `_sanitize_tutorial` 对缺失字段默认 `step:6, done:true` 在本批落地 | 序列化容错属于「状态字段」批次；M12-1-4 剩余工作为 `SAVE_VERSION` 12→13 与迁移用例补充 |
+| 二周目新档默认跳过 | §3.3 `legacyRuns >= 1` 时 `done: true` | 本批未实现，留 M12-1-2 | 属触发逻辑；本批尚无引导逻辑，提前实现无测试可驱动 |
 
 ### 与 M15 归一的差异（影响本方案）
 

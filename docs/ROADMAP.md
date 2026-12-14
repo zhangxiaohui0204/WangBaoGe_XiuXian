@@ -55,7 +55,7 @@
 | M12-0-1 | 文档一致性：修正 6 处漂移（README 状态、`code/README` 未实现项、`index.html` 标题、`smoke_web.mjs` 头注释、文档索引、GDD 结尾） | 文档改动 | — | ✅ |
 | M12-0-2 | 一键回归脚本 `code/tests/run_all.ps1`（node --check → smoke → sim 100/160 → 打包 exe） | 新脚本 + README 用法 | M12-0-1 | ✅ |
 | M12-0-3 | Godot 环境固化：版本/模板安装步骤写进 README，脚本校验 `godot --headless --quit` | README + 校验脚本 | — | ✅（M15 已装 4.4 + 模板） |
-| M12-1-1 | 新增 `code/data/tutorial.json`（6 步）与 `state.tutorial` 字段 | 数据表 + 状态 | M12-0-2 | ⏳ |
+| M12-1-1 | 新增 `code/data/tutorial.json`（6 步）与 `state.tutorial` 字段 | 数据表 + 状态 | M12-0-2 | ✅ |
 | M12-1-2 | 引导逻辑：推进条件、跳过、旧档不触发（**仅 Godot 实现**） | `systems/tutorial.gd` + `game_state.gd` | M12-1-1 | ⏳ |
 | M12-1-3 | 引导表现：老周对话框 + 高亮 + 非目标入口置灰 | UI 改动 | M12-1-2 | ⏳ |
 | M12-1-4 | 存档迁移 Godot v12→v13 + 旧档默认已引导 | 迁移 + 用例 | M12-1-2 | ⏳ |
@@ -128,3 +128,4 @@
 | 2026-12-14 | M15 完成：模拟器策略对齐后 4 组夹具 48 项断言全过；Web 改由 Godot Web 导出（48.9 MB），下线独立 UI |
 | 2026-12-14 | M15-D12 完成：brotli 预压缩，首屏传输 48.9 → 13.3 MB；D11 定为暂不启用线程导出；提交 `bd65b79` / `4fc274c` |
 | 2026-12-14 | 文档更新：M12-0-3 标记完成（Godot 4.4 + 模板已装）、M12-1/-2 口径改为仅 GDScript、基线表换为归一后指标；下一步 M12-1-1 |
+| 2026-12-14 | M12-1-1 完成：`tutorial.json`（6 步）+ `state.tutorial` 字段与清洗；Godot 断言 748 → 808；评审见 `reviews/REVIEW-2026-12-14-m12-1-1-tutorial-data.md` |

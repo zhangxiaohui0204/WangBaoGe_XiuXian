@@ -16,6 +16,7 @@ var failures := 0
 
 func _ready() -> void:
     _test_data()
+    _test_tutorial()
     _test_faction()
     _test_new_game()
     _test_story()
@@ -129,6 +130,74 @@ func _test_data() -> void:
         if bool(achievement.get("hidden", false)):
             hidden_count += 1
     _check(hidden_count == 5, "隐藏成就应为 5 个，实际 %d" % hidden_count)
+
+
+func _test_tutorial() -> void:
+    # 数据表：结构、字段与判定键按 docs/M12_PLAN.md §3.1~3.2。
+    _check(not Data.tutorial.is_empty(), "引导数据表应已加载")
+    _check(int(Data.tutorial.get("version", 0)) == 1, "引导数据表版本应为 1")
+    _check(String(Data.tutorial.get("npc", "")) == "老周", "引导 NPC 应为老周")
+    var steps: Array = Data.tutorial.get("steps", [])
+    _check(steps.size() == 6, "引导应为 6 步，实际 %d" % steps.size())
+    var valid_advances := [
+        "customer_at_counter", "basket_not_empty", "deal_done_today",
+        "day_advanced", "story_panel_opened", "realm_ge_1",
+    ]
+    var seen_ids: Dictionary = {}
+    var seen_advances: Dictionary = {}
+    for step in steps:
+        if not (step is Dictionary):
+            _check(false, "引导步骤应为对象")
+            continue
+        var row: Dictionary = step
+        var sid := String(row.get("id", ""))
+        _check(not sid.is_empty() and not seen_ids.has(sid), "引导步骤 id 应唯一且非空")
+        seen_ids[sid] = true
+        _check(not String(row.get("title", "")).is_empty(), "%s 缺少标题" % sid)
+        var text := String(row.get("text", ""))
+        _check(not text.is_empty() and text.length() <= 30, "%s 文案应为 1~30 字" % sid)
+        _check(not String(row.get("highlight", "")).is_empty(), "%s 缺少高亮目标" % sid)
+        var allow: Array = row.get("allow", [])
+        _check(allow is Array and not (allow as Array).is_empty(), "%s 缺少放行动作" % sid)
+        var advance := String(row.get("advance", ""))
+        _check(valid_advances.has(advance), "%s 判定键应合法：%s" % [sid, advance])
+        _check(not seen_advances.has(advance), "判定键 %s 不应重复" % advance)
+        seen_advances[advance] = true
+    if not steps.is_empty() and (steps[0] is Dictionary):
+        _check(String((steps[0] as Dictionary).get("id", "")) == "tut_greet", "第 1 步应为招呼客人")
+    if steps.size() >= 6 and (steps[5] is Dictionary):
+        _check(String((steps[5] as Dictionary).get("id", "")) == "tut_breakthrough", "第 6 步应为突破")
+    _check(seen_advances.size() == 6, "6 步应覆盖 6 个判定键")
+
+    # 新档默认：未开始、未完成、未跳过。
+    GameState.new_game(66001)
+    _check(GameState.tutorial == {"step": 0, "done": false, "skipped": false}, "新档引导应为第 0 步未完成")
+
+    # 存档往返：进度保留。
+    GameState.tutorial = {"step": 3, "done": false, "skipped": false}
+    var payload := {"version": SaveManager.SAVE_VERSION, "state": GameState.to_dict()}
+    GameState.new_game(66002)
+    _check(GameState.from_payload(payload), "带引导进度的存档应能读取")
+    _check(int(GameState.tutorial.get("step", -1)) == 3, "存档往返应保留引导步数")
+    _check(not bool(GameState.tutorial.get("done", true)), "存档往返应保留引导未完成状态")
+
+    # 旧档缺字段：视为已引导，不触发。
+    var old_payload := {"version": SaveManager.SAVE_VERSION, "state": {"day": 4, "money": 800}}
+    GameState.new_game(66003)
+    _check(GameState.from_payload(old_payload), "缺 tutorial 字段的旧档应能读取")
+    _check(bool(GameState.tutorial.get("done", false)), "旧档缺 tutorial 字段应默认已引导")
+    _check(int(GameState.tutorial.get("step", -1)) == 6, "旧档缺 tutorial 字段步数应为 6")
+
+    # 脏数据清洗：步数夹取、布尔归一。
+    var dirty_payload := {
+        "version": SaveManager.SAVE_VERSION,
+        "state": {"day": 2, "tutorial": {"step": 99, "done": "yes", "skipped": 2}},
+    }
+    GameState.new_game(66004)
+    _check(GameState.from_payload(dirty_payload), "脏 tutorial 字段的存档应能读取")
+    _check(int(GameState.tutorial.get("step", -1)) == 6, "引导步数越界应夹取到 6")
+    _check(bool(GameState.tutorial.get("done", false)), "引导 done 脏值应归一为真")
+    _check(bool(GameState.tutorial.get("skipped", false)), "引导 skipped 脏值应归一为真")
 
 
 func _test_faction() -> void:

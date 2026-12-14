@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "npc": "老周",
+  "steps": [
+    {
+      "id": "tut_greet",
+      "title": "招呼客人",
+      "text": "掌柜的，门口有客人探头，先请他进来。",
+      "highlight": "btn_next",
+      "allow": ["next_customer"],
+      "advance": "customer_at_counter"
+    },
+    {
+      "id": "tut_pick",
+      "title": "挑货",
+      "text": "客人要的货，从货架点进篮子。",
+      "highlight": "shelf_panel",
+      "allow": ["next_customer", "add_to_basket", "clear_basket"],
+      "advance": "basket_not_empty"
+    },
+    {
+      "id": "tut_quote",
+      "title": "报价成交",
+      "text": "按市价报价，谈拢了就是第一单。",
+      "highlight": "btn_quote",
+      "allow": ["add_to_basket", "clear_basket", "adjust_price", "quote", "accept_offer", "leave_customer"],
+      "advance": "deal_done_today"
+    },
+    {
+      "id": "tut_close",
+      "title": "收店",
+      "text": "时辰用尽前结账收店，看看日结。",
+      "highlight": "btn_close",
+      "allow": ["close_day"],
+      "advance": "day_advanced"
+    },
+    {
+      "id": "tut_story",
+      "title": "看目标",
+      "text": "点顶栏「主线」，看看掌柜要走的路。",
+      "highlight": "btn_story",
+      "allow": ["open_story"],
+      "advance": "story_panel_opened"
+    },
+    {
+      "id": "tut_breakthrough",
+      "title": "突破",
+      "text": "修为够了就点突破，跨入练气二层。",
+      "highlight": "btn_breakthrough",
+      "allow": ["breakthrough"],
+      "advance": "realm_ge_1"
+    }
+  ]
+}

@@ -46,6 +46,7 @@ var legacy: Dictionary = {}
 var achievements: Dictionary = {}
 var daily: Dictionary = {}
 var decorations: Dictionary = {}
+var tutorial: Dictionary = {}
 
 
 func _ready() -> void:
@@ -96,6 +97,11 @@ func _default_region() -> Dictionary:
     }
 
 
+func _default_tutorial() -> Dictionary:
+    # 新手引导状态：step 0~6（6 即走完），done 完成后不再触发，skipped 为主动跳过。
+    return {"step": 0, "done": false, "skipped": false}
+
+
 func _apply_defaults(new_seed: int) -> void:
     day = 1
     month = 1
@@ -131,6 +137,7 @@ func _apply_defaults(new_seed: int) -> void:
     achievements = AchievementsSystem.default_achievements()
     daily = DailySystem.empty_daily()
     decorations = DecorationSystem.default_decorations()
+    tutorial = _default_tutorial()
     time_left = time_slots_for()
 
 
@@ -528,6 +535,7 @@ func to_dict() -> Dictionary:
         "achievements": achievements.duplicate(true),
         "daily": daily.duplicate(true),
         "decorations": decorations.duplicate(true),
+        "tutorial": tutorial.duplicate(true),
     }
 
 
@@ -590,6 +598,7 @@ func from_payload(payload: Dictionary) -> bool:
     achievements = AchievementsSystem.sanitize_achievements(raw_dict.get("achievements", {}))
     daily = DailySystem.sanitize_daily(raw_dict.get("daily", {}))
     decorations = DecorationSystem.sanitize_decorations(raw_dict.get("decorations", {}))
+    tutorial = _sanitize_tutorial(raw_dict.get("tutorial", null))
 
     var slots := time_slots_for()
     time_left = clampi(_to_int(raw_dict.get("time_left", slots), slots), 0, slots)
@@ -617,6 +626,35 @@ func _sanitize_totals(source) -> Dictionary:
         for key in result.keys():
             result[key] = max(0, _to_int((source as Dictionary).get(key, 0), 0))
     return result
+
+
+func _sanitize_tutorial(source) -> Dictionary:
+    # 步数上限由数据表决定，不在脚本写死（DEV_CONVENTIONS §二.1）。
+    var max_step := maxi(int((Data.tutorial.get("steps", []) as Array).size()), 1)
+    # 字段缺失或类型不对即旧档：默认已引导，老玩家不被强制教学（docs/M12_PLAN.md §3.5）。
+    if not (source is Dictionary):
+        return {"step": max_step, "done": true, "skipped": false}
+    var raw: Dictionary = source
+    var step := clampi(_to_int(raw.get("step", 0), 0), 0, max_step)
+    var done := _to_bool(raw.get("done", false))
+    var skipped := _to_bool(raw.get("skipped", false))
+    # 跳过视为完成；完成即走满上限步，保证状态自洽。
+    if skipped:
+        done = true
+    if done:
+        step = max_step
+    return {"step": step, "done": done, "skipped": skipped}
+
+
+func _to_bool(value) -> bool:
+    # 布尔归一：真值按 bool / 非零数 / 非空串处理，其余为假。
+    if value is bool:
+        return value
+    if value is int or value is float:
+        return value != 0
+    if value is String:
+        return not String(value).is_empty()
+    return false
 
 
 func _sanitize_employees(source) -> Array:
