@@ -1,6 +1,6 @@
 # M12 方案：可发布基线（工程自洽 + 新手引导 + 前期节奏）
 
-> 版本 v1.0 · 2026-12-14 · 状态：**M12-0 已完成；M12-1 / M12-2 待确认**
+> 版本 v1.1 · 2026-12-14 · 状态：**M12-0 已完成；M12-1 / M12-2 待实施（口径已按 M15 归一调整）**
 > 排期来源：`docs/ROADMAP.md` §三 M12；本文件只覆盖 M12 三批。
 
 ## 一、目标
@@ -46,9 +46,11 @@
 
 - README 写明：Godot 4.4 stable + 导出模板安装位置；`build/tools/godot/` 为可选便携路径。
 - `run_all.ps1 -WithGodot` 调 `--headless --quit` 与两个测试场景，缺二进制时明确报错而不是静默跳过。
-- **现状阻塞**：本机无 Godot、无导出模板，M12-1 / M12-2 的 Godot 侧改动无法验收。
+- **已完成**（M15 期间）：便携版 Godot 4.4 + 4.4.stable 导出模板已就位，`run_all.ps1 -WithGodot` 全绿（748 断言 + 4 组 parity）。
 
 ## 三、M12-1 新手引导
+
+> **口径修订（M15 后）**：Web 不再有独立实现。引导只写 GDScript（`systems/tutorial.gd` + `game_state.gd`），浏览器端由 Godot Web 导出自动获得。若引导影响数值（本方案不送数值，故无影响），需同步 `game.mjs` oracle 并重跑 `parity_gen`。原方案中的 `web/tutorial.mjs`、Web v19→v20 迁移、`#hint` 提示条**已取消**。
 
 ### 3.1 数据表 `code/data/tutorial.json`
 
@@ -107,15 +109,15 @@
 
 ### 3.4 表现
 
-- **Godot**：柜台区底部对话框（老周头像用 `scattered_happy`）+ 目标控件描边 + 非目标按钮置灰并显示原因；不做遮罩弹窗，避免打断节奏。
-- **Web**：复用现有 `#hint` 提示条与按钮 `disabled`，不加新面板。
+- 柜台区底部对话框（老周头像用 `scattered_happy`）+ 目标控件描边 + 非目标按钮置灰并显示原因；不做遮罩弹窗，避免打断节奏。
 - 引导与主线弹窗冲突时，引导优先，主线弹窗延后到引导结束。
+- 浏览器端与桌面同一份 UI（Godot Web 导出），无需单独实现。
 
 ### 3.5 存档
 
-- Web `SAVE_VERSION` 19 → 20；Godot `SaveManager.SAVE_VERSION` 12 → 13。
+- Godot `SaveManager.SAVE_VERSION` 12 → 13（Web 侧无独立存档，已由 Godot Web 导出统一）。
 - `state.tutorial = { step, done, skipped }`；字段缺失即旧档，默认 `done: true`。
-- 迁移用例：v19 存档载入 → 不触发；新档 → `step: 0`；跳过 → 重载后仍不触发。
+- 迁移用例：v12 存档载入 → 不触发；新档 → `step: 0`；跳过 → 重载后仍不触发。
 
 ## 四、M12-2 前期节奏校准
 
@@ -155,16 +157,15 @@
 ## 五、测试与验收
 
 ```powershell
-pwsh -File code/tests/run_all.ps1          # Node 段全绿 + 指标表
-pwsh -File code/tests/run_all.ps1 -WithGodot   # 需 Godot 4.4
-node code/tests/smoke_web.mjs
-DAYS=100 node code/tests/sim_full.mjs
-DAYS=160 node code/tests/sim_full.mjs
+powershell -ExecutionPolicy Bypass -File code/tests/run_all.ps1 -WithGodot   # 全链路（含导出/打包/parity）
+node code/tests/smoke_web.mjs            # 数值 oracle 冒烟
+DAYS=100 node code/tests/sim_full.mjs    # 100 天基线
+DAYS=160 node code/tests/sim_full.mjs    # 160 天终局
 ```
 
-- 冒烟新增：引导 6 步推进、跳过幂等、旧档不触发、存档往返、委托备货、保留金下限。
-- Godot headless 新增：同一批断言（748 → 约 790）。
-- 打包：两端 exe 重新构建并启动冒烟。
+- Godot headless 新增：引导 6 步推进、跳过幂等、旧档不触发、存档往返、委托备货、保留金下限（748 → 约 790）。
+- 若改动影响数值：同步 `game.mjs` oracle → 重跑 `parity_gen.mjs` 更新夹具 → `parity_check` 必须继续通过。
+- 打包：`build_godot_web.ps1` + `build_web_exe.ps1` 重新构建并启动冒烟。
 
 ## 六、方案自检
 
@@ -183,28 +184,40 @@ DAYS=160 node code/tests/sim_full.mjs
 | 11 | 保留金是否造成缺货 | 有可能，补货变少 | 只在「现金 < 房租+工资」时按比例少补，并观察 `left` |
 | 12 | 元婴 cost 下调是否破坏长线 | 可能提前到元婴，少 30 天 | 160 天终局与三结局必须仍可达；否则回退 |
 | 13 | 阈值断言会不会误报 | 种子固定，波动小 | 用固定种子 777 + 三势力各跑一遍再定阈值 |
-| 14 | Godot 侧无法验收怎么办 | 本机无 Godot | M12-0-3 置前；未解决则 Godot 改动只提交、不宣称已验证 |
+| 14 | Godot 侧无法验收怎么办 | 本机无 Godot | **已解决**（M15）：Godot 4.4 + 导出模板已装，`run_all -WithGodot` 全绿 |
 | 15 | 是否违反 DEV_CONVENTIONS | 需要方案 + Review + 回填 | 本文件为方案；每批出 `docs/reviews/REVIEW-*.md` 并回填 §八 |
 
 **自检结论**：M12 三批可落地，最大风险是「引导双端双写」与「本机无法验证 Godot」；前者用数据同源 + Web 最小实现压成本，后者必须先解决环境，否则 Godot 侧改动只能算「待验收」。节奏改动用同一固定种子对照，避免拿机器人缺陷当设计问题。
 
-## 七、待拍板
+## 七、已拍板
 
-| # | 事项 | 选项 | 推荐 |
+| # | 事项 | 结论 | 来源 |
 |---|---|---|---|
-| D3 | 是否在本机安装 Godot 4.4 + 导出模板 | A 装（能验收）/ B 不装（Godot 改动只提交） | **A** |
-| D6 | 委托节奏 | A 只降 `story_4` 门槛到 300 / B `commissionInterval` 30 → 15 天 / C 两者都改 | **A 先行，跑完对照再定 B** |
-| D7 | 元婴初期突破费 | A 96,000 保持 / B 降到 72,000 / C 降到 60,000 | **B**，以 160 天终局不塌为准 |
-| D8 | 补货保留金 | A 房租 + 工资 / B 固定 500 / C 不设 | **A**，取两者较大值 |
-| D9 | 引导是否可在设置里永久关闭 | A 只在引导内跳过 / B 加设置项 | **A**（少一个设置面板） |
+| D3 | 是否安装 Godot 4.4 + 导出模板 | **已装**（便携版 + 4.4.stable 模板） | 用户确认，M15 落地 |
+| D6 | 委托节奏 | **A 先行**：只把 `story_4` 委托收益 500 → 300，`commissionInterval` 保持 30 天 | 用户「按推荐」 |
+| D7 | 元婴初期突破费 | **B**：96,000 → 72,000，以 160 天终局不塌为准 | 用户「按推荐」 |
+| D8 | 补货保留金 | **A**：房租 + 工资，与固定 500 取较大值 | 用户「按推荐」 |
+| D9 | 引导是否可永久关闭 | **A**：只在引导内跳过，不加设置项 | 用户「按推荐」 |
 
-## 八、实施记录（待填）
+> `commissionInterval` 30 → 15 天（原 B 项）保留为备选：若 D6-A 跑完主线仍卡在 60 天，再对照。
+
+## 八、实施记录
 
 | 批次 | 结果 | 证据 |
 |---|---|---|
 | M12-0 | ✅ 已完成（2026-12-14） | 6 处文档漂移已修；新增 `code/tests/run_all.ps1`，三组跑法验证：默认 `ALL CHECKS PASSED`、`-SkipBuild` 通过、`-WithGodot` 缺二进制时明确失败；评审 `docs/reviews/REVIEW-2026-12-14-m12-0-baseline.md` |
-| M12-1 | 待实施 | — |
-| M12-2 | 待实施 | — |
+| M12-0-3 | ✅ 已完成（2026-12-14，随 M15） | Godot 4.4 便携版 `build/tools/godot/`；导出模板 `%APPDATA%/Godot/export_templates/4.4.stable/`；`run_all -WithGodot` 748 断言 + 4 组 parity 全绿 |
+| M12-1 | ⏳ 待实施 | 口径已缩减为仅 GDScript（见 §三 说明）；M12-1-1 起 |
+| M12-2 | ⏳ 待实施 | 数值同步 `game.mjs` + 重跑 `parity_gen` |
+
+### 与 M15 归一的差异（影响本方案）
+
+| 原方案 | 现行口径 | 原因 |
+|---|---|---|
+| `web/tutorial.mjs` + `systems/tutorial.gd` 双写 | 只写 `systems/tutorial.gd` | Web 独立 UI 已下线（M15-C3） |
+| Web `SAVE_VERSION` 19 → 20 | 不需要 | 浏览器端存档改由 Godot Web 导出（IndexedDB） |
+| Web 用 `#hint` 提示条 | 不需要 | 同上一份 UI |
+| 冒烟新增引导断言 | 改到 Godot `test_runner.gd` | oracle 不承载引导 |
 
 ## 九、后续接口
 

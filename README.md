@@ -35,11 +35,11 @@ code/
 ├─ assets/     字体与 PNG 素材（Godot 与导出共用）
 ├─ data/       23 张 JSON 配置表：货品、势力专属货、势力、顾客、等级、行商、雇员、雇员特性、雇员等级、建筑、配方、宗门、事件、拍品、委托、地区、主线、商会、结局、成就、成就阶段奖励、每日任务、装修
 ├─ tests/      逻辑冒烟 + 全系统模拟 + 一致性夹具；Godot headless 测试
-├─ tools/      静态服务器、Godot Web 导出、exe 打包脚本
+├─ tools/      Godot Web 导出、brotli 压缩、静态服务器、exe 打包脚本
 docs/
 ├─ GDD.md                 总设计
 ├─ ROADMAP.md             后续任务排期（唯一排期来源）
-├─ M1~M15_PLAN.md         里程碑方案（含方案自检）
+├─ M1~M12_PLAN.md、M15_PLAN.md   里程碑方案（含方案自检）
 ├─ GODOT_PORT_PLAN.md     Godot 移植方案
 ├─ DEV_CONVENTIONS.md     工程约定（每次编码后必须 CodeReview）
 └─ reviews/               CodeReview 报告

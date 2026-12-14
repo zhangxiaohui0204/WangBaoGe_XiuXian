@@ -69,7 +69,8 @@ build\tools\godot\Godot_v4.4-stable_win64_console.exe --headless --path code res
 | `web/story.mjs` / `web/market.mjs` / `web/endings.mjs` / `web/achievements.mjs` / `web/daily.mjs` / `web/decorations.mjs` | oracle 配套系统：主线目标 / 坊市份额 / 三结局 / 成就 / 每日任务 / 装修 |
 | `web/art.mjs` | SVG 立绘（冒烟测试用） |
 | `web/host/Program.cs` | 单文件 exe 外壳（内嵌 Godot Web 构建 + COOP/COEP + 托盘） |
-| `tools/build_godot_web.ps1` | Godot Web 导出到 `build/web` |
+| `tools/build_godot_web.ps1` | Godot Web 导出到 `build/web` + brotli 预压缩 |
+| `tools/compress_web.mjs` | 生成 `.br` 副本（q9） |
 | `tests/parity_gen.mjs` / `tests/fixtures/` | 生成双端一致性夹具（Web oracle 产出，Godot 断言） |
 | `scripts/core/` | Godot 单例：`EventBus` / `Data` / `SaveManager` / `GameState` / `Rules` |
 | `scripts/systems/` | Godot 纯逻辑：`Economy` / `CustomerAI` / `Trade` / `Crafting` / `Sect` / `EventsSystem` / `Auction` / `Regions` / `Story` / `Market` / `Endings` / `Employees` / `Achievements` / `DailyTasks` / `Decorations` |

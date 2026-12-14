@@ -1,7 +1,7 @@
 # M15 方案：双端实现归一（一致性夹具 + Godot Web 导出）
 
-> 版本 v1.0 · 2026-12-14 · 状态：**已确认执行（A+C）**
-> 排期来源：`docs/ROADMAP.md` §三 M15；决策见 §六 D10。
+> 版本 v1.1 · 2026-12-14 · 状态：**已完成（A+C + D12）**，评审 `reviews/REVIEW-2026-12-14-m15-normalize.md`
+> 排期来源：`docs/ROADMAP.md` §三 M15；决策见 §六 D10、§八 D11/D12。
 
 ## 一、背景与问题
 
@@ -138,7 +138,6 @@ code/tests/godot/parity_check.tscn/.gd        # Godot 读夹具断言
 |---|---|---|
 | D10 | 双端实现归一 | 采用 **A+C**：先夹具止血，再以 Godot Web 导出取代 Web 版；Rust/QuickJS 方案否决 |
 | D1' | Web 定位 | 修订：Web 不再维护独立 UI/逻辑双写；`game.mjs` 降级为数值 oracle，浏览器端由 Godot Web 构建提供 |
-
 ## 七、实施记录（回填）
 
 | 批次 | 结果 | 证据 |
