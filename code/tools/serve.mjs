@@ -1,17 +1,13 @@
 #!/usr/bin/env node
 /**
- * 万宝阁 Web 验证版 · 零依赖静态服务器
+ * 万宝阁 · 开发态静态服务器（托管 Godot Web 导出）
  *
- * 用法：
+ * 用法（先跑 code/tools/build_godot_web.ps1 生成 build/web）：
  *   node code/tools/serve.mjs                # 127.0.0.1:8080
- *   node code/tools/serve.mjs --port=8090    # 指定端口
- *   PORT=8090 node code/tools/serve.mjs      # 环境变量
+ *   node code/tools/serve.mjs --port=8090
  *
  * 路由：
- *   /            -> code/web/index.html
- *   /data/*      -> code/data/*   （与 Godot 工程共用同一份 JSON，不复制）
- *   /assets/*    -> code/assets/* （与 Godot 工程共用同一份 PNG 素材）
- *   其余         -> code/web/*
+ *   /**  -> build/web/**（Godot Web 导出目录）
  */
 
 import http from "node:http";
@@ -21,9 +17,7 @@ import { fileURLToPath } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CODE_ROOT = path.resolve(HERE, "..");
-const WEB_ROOT = path.join(CODE_ROOT, "web");
-const DATA_ROOT = path.join(CODE_ROOT, "data");
-const ASSET_ROOT = path.join(CODE_ROOT, "assets");
+const ROOT = path.resolve(CODE_ROOT, "..", "build", "web");
 
 const MIME = new Map([
   [".html", "text/html; charset=utf-8"],
@@ -31,6 +25,8 @@ const MIME = new Map([
   [".mjs", "text/javascript; charset=utf-8"],
   [".js", "text/javascript; charset=utf-8"],
   [".json", "application/json; charset=utf-8"],
+  [".wasm", "application/wasm"],
+  [".pck", "application/octet-stream"],
   [".svg", "image/svg+xml"],
   [".png", "image/png"],
   [".jpg", "image/jpeg"],
@@ -60,8 +56,14 @@ function safeResolve(root, relativePath) {
   return full;
 }
 
+const CROSS_ORIGIN_ISOLATION = {
+  "Cross-Origin-Opener-Policy": "same-origin",
+  "Cross-Origin-Embedder-Policy": "require-corp",
+  "Cross-Origin-Resource-Policy": "cross-origin",
+};
+
 function send(res, status, body, contentType = "text/plain; charset=utf-8") {
-  res.writeHead(status, { "Content-Type": contentType, "Cache-Control": "no-store" });
+  res.writeHead(status, { "Content-Type": contentType, "Cache-Control": "no-store", ...CROSS_ORIGIN_ISOLATION });
   res.end(body);
 }
 
@@ -81,26 +83,12 @@ const server = http.createServer(async (req, res) => {
 
   if (pathname === "/") pathname = "/index.html";
   if (pathname === "/favicon.ico") {
-    res.writeHead(204, { "Cache-Control": "no-store" });
+    res.writeHead(204, { "Cache-Control": "no-store", ...CROSS_ORIGIN_ISOLATION });
     res.end();
     return;
   }
 
-  const isData = pathname.startsWith("/data/");
-  const isAsset = pathname.startsWith("/assets/");
-  const root = isData ? DATA_ROOT : isAsset ? ASSET_ROOT : WEB_ROOT;
-  const relative = isData
-    ? pathname.slice("/data/".length)
-    : isAsset
-      ? pathname.slice("/assets/".length)
-      : pathname.slice(1);
-
-  if (!relative) {
-    send(res, 400, "400 Bad Request");
-    return;
-  }
-
-  const file = safeResolve(root, relative);
+  const file = safeResolve(ROOT, pathname.slice(1));
   if (!file) {
     send(res, 403, "403 Forbidden");
     return;
@@ -109,7 +97,7 @@ const server = http.createServer(async (req, res) => {
   try {
     const buffer = await readFile(file);
     const type = MIME.get(path.extname(file).toLowerCase()) ?? "application/octet-stream";
-    res.writeHead(200, { "Content-Type": type, "Cache-Control": "no-store" });
+    res.writeHead(200, { "Content-Type": type, "Cache-Control": "no-store", ...CROSS_ORIGIN_ISOLATION });
     if (req.method === "HEAD") {
       res.end();
       return;
@@ -132,10 +120,9 @@ server.on("error", (err) => {
 });
 
 server.listen(port, "127.0.0.1", () => {
-  console.log("万宝阁 Web 验证版已启动");
+  console.log("万宝阁 · Godot Web 构建已启动");
   console.log(`  打开： http://127.0.0.1:${port}`);
-  console.log(`  页面根目录： ${WEB_ROOT}`);
-  console.log(`  数据目录：   ${DATA_ROOT}`);
-  console.log(`  素材目录：   ${ASSET_ROOT}`);
+  console.log(`  导出目录： ${ROOT}`);
+  console.log("  提示：改完代码先跑 code/tools/build_godot_web.ps1");
   console.log("  Ctrl+C 停止");
 });

@@ -193,6 +193,13 @@ function tryCraft() {
       if (!recipe) break;
       if (!procure(recipe)) break;
       const result = Game.startRecipe(state, recipe, goods, buildings);
+      if (process.env.DEBUG_CRAFT) {
+        console.log("DEBUG_CRAFT " + JSON.stringify({
+          day: state.day, b: buildingId, recipe: recipe.id, ok: result.ok,
+          stockOut: stock(recipe.output), cap: Game.capFor(state, shopLevels),
+          money: state.money,
+        }));
+      }
       if (!result.ok) break;
     }
   }
@@ -375,6 +382,27 @@ for (let day = 1; day <= totalDays; day += 1) {
     employees: state.employees.length,
     region: state.region.current,
   });
+  if (process.env.DEBUG_DAY) {
+    console.log("DEBUG_DAY " + JSON.stringify({
+      day: state.day,
+      money: state.money,
+      revenue: state.totals.revenue,
+      cost: state.totals.cost,
+      restock: state.totals.restock,
+      wages: state.totals.wages,
+      tax: state.totals.tax,
+      rent: state.totals.rent,
+      crafted: state.totals.crafted,
+      deals: metrics.deals,
+      consignment: state.totals.consignment,
+      auctionSpend: state.totals.auctionSpend,
+      employees: state.employees.length,
+      alchemy: state.production.alchemy.level,
+      forge: state.production.forge.level,
+      storyStep: state.story.step,
+      share: state.market.share,
+    }));
+  }
 }
 
 const checkpoints = days.filter((item) =>

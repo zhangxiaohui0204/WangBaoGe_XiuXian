@@ -3,22 +3,25 @@
 > 修仙售货铺经营模拟。你是一个五行缺灵根的散修，靠一间破杂货铺"以财证道"——
 > 赚灵石换修为，升境界换更大的生意，在九洲坊市里把买卖做成修行。
 
-**当前状态**：Web 验证版 M5 全功能可玩；Godot 4 移植版（G0~G4 + M5-4 多存档/三势力）已落地。详细的运行方式、系统清单与操作说明见 [`code/README.md`](code/README.md)。
+**当前状态**：Godot 4 为唯一产品实现；浏览器版由 **Godot Web 导出**提供（M15 双端归一），`game.mjs` 仅保留为数值 oracle 与 Node 模拟。运行方式、系统清单与操作说明见 [`code/README.md`](code/README.md)；**后续任务排期见 [`docs/ROADMAP.md`](docs/ROADMAP.md)**。
 
 ## 一分钟上手
 
-**最省事**：双击 `build/TobeGodShop.exe`（自动起本地服务并打开浏览器，托盘常驻）。exe 不进版本库，在本机执行一次下面的脚本即可生成：
+**最省事**：双击 `build/TobeGodShop.exe`（内置 Godot Web 构建 + 本地服务，托盘常驻）。exe 不进版本库，在本机执行一次下面的脚本即可生成：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File code/tools/build_web_exe.ps1
+powershell -ExecutionPolicy Bypass -File code/tools/build_godot_web.ps1   # Godot 导出 Web
+powershell -ExecutionPolicy Bypass -File code/tools/build_web_exe.ps1      # 打包单文件 exe
 ```
 
 **开发态**：
 
 ```powershell
+powershell -ExecutionPolicy Bypass -File code/tools/build_godot_web.ps1
 node code/tools/serve.mjs          # 打开 http://127.0.0.1:8080
-node code/tests/smoke_web.mjs      # 冒烟测试
-node code/tests/sim_full.mjs       # 全系统 100 天模拟
+node code/tests/smoke_web.mjs      # 逻辑 oracle 冒烟
+node code/tests/sim_full.mjs       # 100 天模拟（数值基准）
+node code/tests/parity_gen.mjs     # 重新生成双端一致性夹具
 ```
 
 **Godot 版**：Godot 4.4 打开 `code/project.godot`，F5 运行；或双击 `build/TobeGodShopGodot.exe`。headless 测试见 `code/README.md`。
@@ -27,17 +30,19 @@ node code/tests/sim_full.mjs       # 全系统 100 天模拟
 
 ```
 code/
-├─ web/        Web 验证版（纯逻辑 game.mjs / 立绘 art.mjs / 渲染 ui.mjs / exe 外壳 host/）
-├─ scripts/    Godot 4 工程（core 单例 / systems 纯逻辑 / ui 面板）
+├─ web/        数值 oracle（game.mjs 及系统模块）+ 立绘 SVG（art.mjs）+ exe 外壳（host/）
+├─ scripts/    Godot 4 工程（唯一产品实现：core 单例 / systems 纯逻辑 / ui 面板）
+├─ assets/     字体与 PNG 素材（Godot 与导出共用）
 ├─ data/       23 张 JSON 配置表：货品、势力专属货、势力、顾客、等级、行商、雇员、雇员特性、雇员等级、建筑、配方、宗门、事件、拍品、委托、地区、主线、商会、结局、成就、成就阶段奖励、每日任务、装修
-├─ tests/      Web 冒烟 + 全系统模拟；Godot headless 测试
-├─ tools/      静态服务器、exe 打包脚本
+├─ tests/      逻辑冒烟 + 全系统模拟 + 一致性夹具；Godot headless 测试
+├─ tools/      静态服务器、Godot Web 导出、exe 打包脚本
 docs/
 ├─ GDD.md                 总设计
-├─ M1~M8_PLAN.md          里程碑方案（含方案自检）
+├─ ROADMAP.md             后续任务排期（唯一排期来源）
+├─ M1~M15_PLAN.md         里程碑方案（含方案自检）
 ├─ GODOT_PORT_PLAN.md     Godot 移植方案
 ├─ DEV_CONVENTIONS.md     工程约定（每次编码后必须 CodeReview）
-└─ reviews/               41 份 CodeReview 报告
+└─ reviews/               CodeReview 报告
 build/                    交付产物（不入库）
 ```
 

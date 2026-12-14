@@ -14,11 +14,16 @@ static var C_JADE := Color("#4FB3A8")
 
 
 static func install_font() -> void:
-    var font := SystemFont.new()
-    font.font_names = PackedStringArray([
-        "Microsoft YaHei UI", "Microsoft YaHei", "SimHei", "Noto Sans CJK SC", "sans-serif",
-    ])
-    ThemeDB.fallback_font = font
+    # Web 导出没有系统字体，必须用打包进 pck 的字体；桌面端同样优先用它，保证双端一致。
+    var bundled := ResourceLoader.load("res://assets/fonts/NotoSansSC-subset.ttf")
+    if bundled is Font:
+        ThemeDB.fallback_font = bundled
+    else:
+        var font := SystemFont.new()
+        font.font_names = PackedStringArray([
+            "Microsoft YaHei UI", "Microsoft YaHei", "SimHei", "Noto Sans CJK SC", "sans-serif",
+        ])
+        ThemeDB.fallback_font = font
     ThemeDB.fallback_font_size = 16
 
 

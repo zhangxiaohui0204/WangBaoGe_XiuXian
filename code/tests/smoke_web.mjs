@@ -5,7 +5,7 @@
  *
  * 覆盖：数据完整性、客流确定性、价格边界、预算生效、议价四分支、
  *      按昨日销量补货、店铺升级、货品解锁、时辰/排队/雇员、100 天经营、
- *      骚扰事件/修为威慑、拍卖/委托/寄卖、地区迁店、主线目标、坊市份额、三结局、雇员属性与培养、成就与阶段奖励、每日任务、存档 v18 与旧档迁移。
+ *      骚扰事件/修为威慑、拍卖/委托/寄卖、地区迁店、主线目标、坊市份额、三结局、雇员属性与培养、成就与阶段奖励、每日任务、装修、存档 v19 与旧档迁移。
  */
 
 import { readFileSync } from "node:fs";
@@ -2073,7 +2073,7 @@ const slotState = Game.newGame(goodsList, shopLevels, 4242);
 slotState.day = 12;
 slotState.money = 3456;
 const written = SaveStore.writeSlot("slot_1", slotState, mem);
-check(written !== null && written.version === Game.SAVE_VERSION, "写入存档应返回 v18 payload");
+check(written !== null && written.version === Game.SAVE_VERSION, "写入存档应返回当前版本 payload");
 const slotList = SaveStore.listSlots(mem);
 const slot1 = slotList.find((item) => item.slot === "slot_1");
 check(slot1 && !slot1.empty && slot1.day === 12 && slot1.money === 3456, "槽位列表应读出手动档");
@@ -2095,7 +2095,7 @@ legacyMem.setItem("tobegod_shop_save_v1", JSON.stringify(legacyPayload));
 const migrated = SaveStore.migrateLegacy(legacyMem, goodsList, shopLevels);
 check(migrated.migrated === true && migrated.slot === "slot_1", "v9 旧档应迁移到 slot_1");
 check(legacyMem.getItem("tobegod_shop_save_v1") === null, "迁移后旧键应删除");
-check(SaveStore.readSlot("slot_1", legacyMem)?.version === Game.SAVE_VERSION, "迁移后应为 v18");
+check(SaveStore.readSlot("slot_1", legacyMem)?.version === Game.SAVE_VERSION, "迁移后应为当前版本");
 
 const backupMem = SaveStore.createMemoryStorage();
 backupMem.setItem("tobegod_shop_save_v1", JSON.stringify(legacyPayload));

@@ -24,7 +24,7 @@ namespace TobeGodShop
 {
     internal static class Program
     {
-        private const string AppTitle = "万宝阁 · Web 验证版";
+        private const string AppTitle = "万宝阁";
         private const int DefaultPort = 8080;
         private const int PortScanLimit = 20;
 
@@ -42,6 +42,8 @@ namespace TobeGodShop
                 { ".js", "text/javascript; charset=utf-8" },
                 { ".json", "application/json; charset=utf-8" },
                 { ".txt", "text/plain; charset=utf-8" },
+                { ".wasm", "application/wasm" },
+                { ".pck", "application/octet-stream" },
                 { ".png", "image/png" },
                 { ".jpg", "image/jpeg" },
                 { ".svg", "image/svg+xml" },
@@ -329,6 +331,10 @@ namespace TobeGodShop
             head.Append("Content-Length: ").Append(body.Length).Append("\r\n");
             head.Append("Cache-Control: no-store\r\n");
             head.Append("X-TobeGod-Shop: 1\r\n");
+            // Godot Web 构建需要跨源隔离头（SharedArrayBuffer / 多线程导出）
+            head.Append("Cross-Origin-Opener-Policy: same-origin\r\n");
+            head.Append("Cross-Origin-Embedder-Policy: require-corp\r\n");
+            head.Append("Cross-Origin-Resource-Policy: cross-origin\r\n");
             head.Append("Connection: close\r\n\r\n");
 
             byte[] headerBytes = Encoding.ASCII.GetBytes(head.ToString());

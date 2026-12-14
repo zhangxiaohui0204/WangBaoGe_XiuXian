@@ -1,7 +1,7 @@
-# 万宝阁 · M5 验证版
+# 万宝阁 · M15 双端归一
 
-Web 版（`code/web/`）：多存档（3 手动槽 + 自动槽）+ 三势力（玄清/血河/幽都）+ 多件交易 + 店铺等级 + 九类 55 件货品 + 修为分层客群 + 行商易物 + 时辰接待/雇员 + 炼丹房/炼器房 + 宗门税赋/豁免/支持 + 骚扰事件/修为威慑 + 拍卖/委托/寄卖 + 三地区经营 + 手动突破 + Q 版立绘动效（优先外部 PNG，缺失回退 SVG）。
-Godot 版（`code/scripts/`）：G0~G4 全部落地，并完成 M5-4 移植——标题界面、3 手动槽 + 自动槽、旧档迁移、三势力（店主立绘 / 专属货 / 道途页 / 旧档补选）。正式 UI 读取外部 PNG，缺失时回退运行时 SVG；方案见 `docs/GODOT_PORT_PLAN.md`、`docs/M5_PLAN.md`。
+Godot 版（`code/scripts/`）：**唯一产品实现**。标题界面、3 手动槽 + 自动槽、旧档迁移、三势力、雇员/炼制/装修/成就/每日任务/引导；正式 UI 读取外部 PNG，缺失时回退运行时 SVG。
+浏览器版：由 **Godot Web 导出**提供（同一份实现，天然与桌面一致）；`code/web/game.mjs` 仅保留为数值 oracle 与 Node 模拟，不再有独立 UI。
 
 ## 运行
 
@@ -14,21 +14,21 @@ Godot 版（`code/scripts/`）：G0~G4 全部落地，并完成 M5-4 移植—�
 godot --path . --headless --quit
 ```
 
-## Web 验证版（双击 exe 就能玩）
+## 浏览器版（Godot Web 构建，双击 exe 就能玩）
 
-**首选：双击 `build\TobeGodShop.exe`** —— 自动起本地服务并打开浏览器，托盘常驻（右键可退出）。
-不需要 Node、不会弹命令行窗口。
+**首选：双击 `build\TobeGodShop.exe`** —— 内置 Godot Web 构建 + 本地服务，自动打开浏览器，托盘常驻（右键可退出）；服务端带 COOP/COEP 头。
 
-改了前端或数据表后需要重新打包，否则跑的还是旧内容：
+改代码或数据表后重新导出再打包：
 
 ```
-powershell -ExecutionPolicy Bypass -File code\tools\build_web_exe.ps1
+powershell -ExecutionPolicy Bypass -File code\tools\build_godot_web.ps1   # Godot -> build\web
+powershell -ExecutionPolicy Bypass -File code\tools\build_web_exe.ps1      # 单文件 exe
 ```
 
 exe 支持两个参数：`--port=8090`（换端口）、`--no-browser`（只起服务不开浏览器）。
 重复双击不会开第二份服务：第二个实例检测到已有实例后会直接打开浏览器并退出。
 
-**备选：Node 直跑（开发用，改完刷新即生效）**
+**备选：Node 托管导出目录（开发用）**
 
 ```
 node code/tools/serve.mjs
@@ -37,13 +37,16 @@ node code/tools/serve.mjs
 
 端口被占用时：`node code/tools/serve.mjs --port=8090`
 
-> `build/` 是交付产物目录，不进版本库；换机器后跑一次上面的打包脚本即可重新生成 exe。
+> `build/` 是交付产物目录，不进版本库；换机器后先装 Godot 4.4 + 导出模板，再跑上面的两个脚本。
 
 自检：
 
 ```
-node code/tests/smoke_web.mjs     # 100 天经营模拟 + 预算/补货/升级/雇员/炼丹炼器/存档迁移用例
-node code/tests/sim_full.mjs      # 全系统 100 天模拟（雇员/炼制/税/事件/拍卖/委托/寄卖/迁店/突破）
+powershell -ExecutionPolicy Bypass -File code/tests/run_all.ps1              # node --check + 冒烟 + 100/160 天模拟 + Web 导出 + 打包
+powershell -ExecutionPolicy Bypass -File code\tests\run_all.ps1 -WithGodot   # 额外跑 Godot headless + 一致性夹具
+node code\tests\smoke_web.mjs     # 逻辑 oracle 冒烟（预算/补货/升级/雇员/炼丹炼器/存档迁移）
+node code\tests\sim_full.mjs      # 全系统 100 天模拟（数值基准）
+node code\tests\parity_gen.mjs    # 重新生成双端一致性夹具（fixtures/）
 ```
 
 Godot headless 自检（需 Godot 4.4，示例用便携版）：
@@ -53,19 +56,20 @@ build\tools\godot\Godot_v4.4-stable_win64_console.exe --headless --path code res
 build\tools\godot\Godot_v4.4-stable_win64_console.exe --headless --path code res://tests/godot/sim_100.tscn
 ```
 
-- 规则常数与 GDScript 版对齐，数据表共用 `code/data/*.json`（服务端把 `/data/` 映射过去，不复制）
-- 存档用浏览器 `localStorage`，**与 Godot 的 `user://` 存档不互通**
-- 定位是"可玩验证版"，正式版仍以 Godot 为准；方案见 `docs/WEB_BUILD_PLAN.md`、`docs/M1_PLAN.md`
+- 浏览器与桌面同一份 Godot 实现；`code/web/game.mjs` 是数值 oracle，用于 Node 模拟与一致性夹具
+- 存档：Godot Web 使用浏览器 IndexedDB，桌面用 `user://`，两端不互通
+- 所有中文文本依赖 `code/assets/fonts/NotoSansSC-subset.ttf`（子集字体，Web 无系统字体）
 
 ## 目录
 
 | 路径 | 职责 |
 |---|---|
-| `web/game.mjs` | 纯逻辑：行情、客流、时辰、雇员、炼丹炼器、议价、补货、升级、存档（无 DOM） |
-| `web/story.mjs` / `web/market.mjs` / `web/endings.mjs` / `web/achievements.mjs` / `web/daily.mjs` / `web/decorations.mjs` | 主线目标判定与推进 / 万通商会坊市份额记账与汇总 / 三结局与二周目 / 成就解锁与进度 / 每日任务 / 装修购置与加成 |
-| `web/art.mjs` | SVG 立绘：店主、顾客、店铺 5 级、货品图标 |
-| `web/ui.mjs` | 渲染与交互编排 |
-| `web/host/Program.cs` | 单文件 exe 外壳（内嵌资源 + 托盘） |
+| `web/game.mjs` | 数值 oracle：行情、客流、时辰、雇员、炼丹炼器、议价、补货、升级、存档（无 DOM，供模拟与一致性夹具） |
+| `web/story.mjs` / `web/market.mjs` / `web/endings.mjs` / `web/achievements.mjs` / `web/daily.mjs` / `web/decorations.mjs` | oracle 配套系统：主线目标 / 坊市份额 / 三结局 / 成就 / 每日任务 / 装修 |
+| `web/art.mjs` | SVG 立绘（冒烟测试用） |
+| `web/host/Program.cs` | 单文件 exe 外壳（内嵌 Godot Web 构建 + COOP/COEP + 托盘） |
+| `tools/build_godot_web.ps1` | Godot Web 导出到 `build/web` |
+| `tests/parity_gen.mjs` / `tests/fixtures/` | 生成双端一致性夹具（Web oracle 产出，Godot 断言） |
 | `scripts/core/` | Godot 单例：`EventBus` / `Data` / `SaveManager` / `GameState` / `Rules` |
 | `scripts/systems/` | Godot 纯逻辑：`Economy` / `CustomerAI` / `Trade` / `Crafting` / `Sect` / `EventsSystem` / `Auction` / `Regions` / `Story` / `Market` / `Endings` / `Employees` / `Achievements` / `DailyTasks` / `Decorations` |
 | `scripts/ui/` | Godot 面板组件：`main` 编排 + 标题 / 存档槽 / 道途选择 + 顶栏 / 客流 / 柜台 / 货架 / 底栏 / 主题 / 主线 / 结局 / `art` 立绘与图标 |
@@ -139,7 +143,8 @@ build\tools\godot\Godot_v4.4-stable_win64_console.exe --headless --path code res
 
 ## 尚未实现
 
-装修系统、难度与沙盒模式等长期项。
+新手引导、音频、内容扩充（随机事件 / 顾客模板 / 货品与配方）、难度与沙盒模式。
+排期与验收阈值见 [`docs/ROADMAP.md`](../docs/ROADMAP.md) 与 [`docs/M12_PLAN.md`](../docs/M12_PLAN.md)。
 
 ## 工程约束
 

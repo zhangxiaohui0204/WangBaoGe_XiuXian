@@ -1,11 +1,13 @@
-# Build the single-file web player: embed web pages and data tables into the exe.
+# Build the single-file web player: embed the Godot Web export into the exe.
 #   powershell -ExecutionPolicy Bypass -File code\tools\build_web_exe.ps1
 # Output: build\TobeGodShop.exe
-# Requires: .NET Framework 4.x csc.exe (ships with Windows).
+# Requires: .NET Framework 4.x csc.exe (ships with Windows) + a prior Godot Web export
+#           (run code\tools\build_godot_web.ps1 first; output goes to build\web\).
 # NOTE: keep this file ASCII-only. Windows PowerShell 5.1 reads BOM-less scripts as ANSI.
 
 param(
-    [string]$OutputDir = (Join-Path $PSScriptRoot '..\..\build')
+    [string]$OutputDir = (Join-Path $PSScriptRoot '..\..\build'),
+    [string]$WebBuildDir = (Join-Path $PSScriptRoot '..\..\build\web')
 )
 
 $ErrorActionPreference = 'Stop'
@@ -16,36 +18,18 @@ if (-not (Test-Path $csc)) {
 }
 
 $codeRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
-$webRoot = Join-Path $codeRoot 'web'
-$dataRoot = Join-Path $codeRoot 'data'
-$source = Join-Path $webRoot 'host\Program.cs'
+$source = Join-Path $codeRoot 'web\host\Program.cs'
 
 if (-not (Test-Path $source)) { throw "missing source: $source" }
+if (-not (Test-Path $WebBuildDir)) { throw "missing Godot Web export: $WebBuildDir (run build_godot_web.ps1 first)" }
 
-# Auto-collect assets so adding a new .mjs or .json never needs script edits.
-$webAssets = Get-ChildItem -Path $webRoot -File | Where-Object {
-    $_.Extension -in @('.html', '.css', '.mjs')
-}
-$dataAssets = Get-ChildItem -Path $dataRoot -File -Filter '*.json'
-# PNG art is shared with the Godot project. Flatten its relative path into the
-# assembly resource name so the exe server can map /assets/art/... to art_....
-$artRoot = Join-Path $codeRoot 'assets\art'
-$artAssets = @()
-if (Test-Path $artRoot) {
-    $artAssets = Get-ChildItem -Path $artRoot -Recurse -File -Filter '*.png'
-}
-
+# All Godot Web export files are flat already (index.html / index.js / index.wasm / index.pck ...).
 $assets = @()
-foreach ($asset in @($webAssets) + @($dataAssets)) {
+foreach ($asset in Get-ChildItem -Path $WebBuildDir -File) {
     $assets += [pscustomobject]@{ FullName = $asset.FullName; Name = $asset.Name }
 }
-foreach ($asset in $artAssets) {
-    $relative = $asset.FullName.Substring($artRoot.Length).TrimStart('\', '/')
-    $logical = 'art_' + $relative.Replace('\', '_').Replace('/', '_')
-    $assets += [pscustomobject]@{ FullName = $asset.FullName; Name = $logical }
-}
 
-if ($assets.Count -eq 0) { throw "no assets found under $webRoot or $dataRoot" }
+if ($assets.Count -eq 0) { throw "no assets found under $WebBuildDir" }
 
 $names = @{}
 foreach ($asset in $assets) {
@@ -55,7 +39,7 @@ foreach ($asset in $assets) {
     $names[$asset.Name] = $true
 }
 
-foreach ($required in @('index.html', 'ui.mjs', 'game.mjs', 'art.mjs', 'goods.json', 'customers.json', 'shop_levels.json', 'art_portraits_owner_happy.png', 'art_shop_lv1.png')) {
+foreach ($required in @('index.html', 'index.js', 'index.wasm', 'index.pck')) {
     if (-not $names.ContainsKey($required)) { throw "missing required asset: $required" }
 }
 
