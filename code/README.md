@@ -59,6 +59,7 @@ build\tools\godot\Godot_v4.4-stable_win64_console.exe --headless --path code res
 - 浏览器与桌面同一份 Godot 实现；`code/web/game.mjs` 是数值 oracle，用于 Node 模拟与一致性夹具
 - 存档：Godot Web 使用浏览器 IndexedDB，桌面用 `user://`，两端不互通
 - 所有中文文本依赖 `code/assets/fonts/NotoSansSC-subset.ttf`（子集字体，Web 无系统字体）
+- 首屏传输约 13.3 MB：wasm 由 `compress_web.mjs` 预压缩为 brotli（6.9 MB），宿主按 `Accept-Encoding` 协商返回 `Content-Encoding: br`
 
 ## 目录
 

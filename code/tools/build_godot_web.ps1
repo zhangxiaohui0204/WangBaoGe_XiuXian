@@ -41,9 +41,15 @@ Write-Host "export web -> $index"
 if ($LASTEXITCODE -ne 0) { throw "godot web export failed (exit $LASTEXITCODE)" }
 if (-not (Test-Path -LiteralPath $index)) { throw "export did not produce $index" }
 
+# Godot 4.4 不再在导出阶段压缩，这里生成 brotli 预压缩副本（宿主命中 .br 时返回 Content-Encoding: br）
+& node (Join-Path $codeRoot 'tools\compress_web.mjs') $resolvedOut
+if ($LASTEXITCODE -ne 0) { throw "brotli precompression failed (exit $LASTEXITCODE)" }
+
 $total = 0
 foreach ($file in Get-ChildItem -LiteralPath $resolvedOut -File) {
     $total += $file.Length
     Write-Host ("  {0,-32} {1,10:N0} KB" -f $file.Name, ($file.Length / 1KB))
 }
-Write-Host ("done: {0} files, {1:N0} KB" -f (Get-ChildItem -LiteralPath $resolvedOut -File).Count, ($total / 1KB))
+$raw = (Get-ChildItem -LiteralPath $resolvedOut -File | Where-Object { $_.Extension -ne '.br' } | Measure-Object -Property Length -Sum).Sum
+$br = (Get-ChildItem -LiteralPath $resolvedOut -File -Filter '*.br' | Measure-Object -Property Length -Sum).Sum
+Write-Host ("done: raw {0:N0} KB / brotli payload {1:N0} KB / on-disk {2:N0} KB" -f ($raw / 1KB), ($br / 1KB), ($total / 1KB))

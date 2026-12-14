@@ -130,14 +130,25 @@ Cross-Origin-Embedder-Policy: require-corp
 | 设计 | 90 | 模拟核心抽出复用；夹具由 oracle 生成；Web 归一为单一实现 |
 | 可读性 | 88 | 脚本与文档口径统一；`sim_core` 仍较长但结构清晰 |
 | 安全性 | 92 | 宿主仅回环监听、扁平资源名、无路径穿越；导出排除 tests |
-| 性能 | 85 | 包体 48.9 MB（未压缩）、wasm 42.6 MB；首屏秒级但冷启动偏重 |
+| 性能 | 92 | 实际传输 13.3 MB（wasm brotli 7.2 MB + pck 6.0 MB）；冷启动秒级 |
 | 可测试性 | 94 | 夹具 + 断言进一键回归；DEBUG 开关可复现分歧 |
 
-**总分 91 · allow_merge = true**（无 critical / high 遗留）
+**总分 92 · allow_merge = true**（无 critical / high 遗留）
 
 ## 八、待决策
 
-| # | 事项 | 推荐 |
+| # | 事项 | 结论 |
 |---|---|---|
-| D11 | Web 是否切线程导出（SharedArrayBuffer，需 COOP/COEP） | 暂不切；先观察包体/加载，后续 A/B |
-| D12 | 是否对 wasm/pck 做 brotli 预压缩以减小首屏 | 做；预计 48.9 MB → 约 18 MB |
+| D11 | Web 是否切线程导出（SharedArrayBuffer，需 COOP/COEP） | **暂不切**：回合制无实时压力，单线程已实测流畅；线程模式会收窄兼容性（隐私模式/旧浏览器）并加大内存。保留 A/B 空间 |
+| D12 | 是否对 wasm/pck 做 brotli 预压缩以减小首屏 | **已实施**：`compress_web.mjs` q9，wasm 41.7→6.9 MB（83%），实测浏览器传输 7,230,325 字节；pck 收益仅 1.9% 故跳过 |
+
+### D12 实施记录
+
+| 项 | 结果 |
+|---|---|
+| Godot 侧 | 4.4 已移除导出期压缩选项，改为服务器侧协商 |
+| 工具 | `code/tools/compress_web.mjs`（默认 q9，8 秒；q11 可再省 0.9 MB 但需 144 秒，不采用） |
+| 宿主 | `.br` 命中 + `Accept-Encoding: br` 时返回 `Content-Encoding: br` + 原 MIME + `Vary` |
+| Node 服务 | `serve.mjs` 同规则 |
+| 实测（exe 宿主） | `Content-Length: 7230325` + `Content-Encoding: br`；浏览器 `encodedBodySize=7230325`、`decodedBodySize=43682606` |
+| 包体 | exe 56.1 MB（含原始与压缩两份）；网络传输 13.3 MB |

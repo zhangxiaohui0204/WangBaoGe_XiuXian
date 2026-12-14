@@ -67,6 +67,19 @@ function send(res, status, body, contentType = "text/plain; charset=utf-8") {
   res.end(body);
 }
 
+/** 优先返回 <file>.br：命中时保留原始 MIME 并加 Content-Encoding */
+async function readAsset(file, acceptBrotli) {
+  if (acceptBrotli) {
+    try {
+      const compressed = await readFile(file + ".br");
+      return { buffer: compressed, encoding: "br" };
+    } catch {
+      // 没有预压缩副本，回落到原文件
+    }
+  }
+  return { buffer: await readFile(file), encoding: null };
+}
+
 const server = http.createServer(async (req, res) => {
   if (req.method !== "GET" && req.method !== "HEAD") {
     send(res, 405, "405 Method Not Allowed");
@@ -95,9 +108,12 @@ const server = http.createServer(async (req, res) => {
   }
 
   try {
-    const buffer = await readFile(file);
+    const acceptBrotli = String(req.headers["accept-encoding"] ?? "").includes("br");
+    const { buffer, encoding } = await readAsset(file, acceptBrotli);
     const type = MIME.get(path.extname(file).toLowerCase()) ?? "application/octet-stream";
-    res.writeHead(200, { "Content-Type": type, "Cache-Control": "no-store", ...CROSS_ORIGIN_ISOLATION });
+    const headers = { "Content-Type": type, "Cache-Control": "no-store", Vary: "Accept-Encoding", ...CROSS_ORIGIN_ISOLATION };
+    if (encoding) headers["Content-Encoding"] = encoding;
+    res.writeHead(200, headers);
     if (req.method === "HEAD") {
       res.end();
       return;

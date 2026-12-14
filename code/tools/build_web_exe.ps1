@@ -23,7 +23,8 @@ $source = Join-Path $codeRoot 'web\host\Program.cs'
 if (-not (Test-Path $source)) { throw "missing source: $source" }
 if (-not (Test-Path $WebBuildDir)) { throw "missing Godot Web export: $WebBuildDir (run build_godot_web.ps1 first)" }
 
-# All Godot Web export files are flat already (index.html / index.js / index.wasm / index.pck ...).
+# Embed all Godot Web export files (flat: index.html / index.js / index.wasm / index.pck,
+# plus optional brotli copies index.*.br).
 $assets = @()
 foreach ($asset in Get-ChildItem -Path $WebBuildDir -File) {
     $assets += [pscustomobject]@{ FullName = $asset.FullName; Name = $asset.Name }

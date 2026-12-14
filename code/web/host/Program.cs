@@ -160,10 +160,12 @@ namespace TobeGodShop
                     client.Client.LingerState = new LingerOption(true, 1);
 
                     NetworkStream stream = client.GetStream();
-                    string requestLine = ReadRequestHead(stream);
-                    if (requestLine == null) return;
+                    string requestHead = ReadRequestHead(stream);
+                    if (requestHead == null) return;
+                    bool acceptBrotli = requestHead.IndexOf("br", StringComparison.OrdinalIgnoreCase) >= 0
+                        && requestHead.IndexOf("accept-encoding", StringComparison.OrdinalIgnoreCase) >= 0;
 
-                    string[] parts = requestLine.Split(' ');
+                    string[] parts = requestHead.Split(' ');
                     if (parts.Length < 2)
                     {
                         WriteText(stream, 400, "400 Bad Request", "text/plain; charset=utf-8", false);
@@ -183,8 +185,9 @@ namespace TobeGodShop
 
                     byte[] body;
                     string contentType;
-                    int status = ResolveAsset(path, out body, out contentType);
-                    WriteResponse(stream, status, contentType, body, method == "HEAD");
+                    bool brotli;
+                    int status = ResolveAsset(path, acceptBrotli, out body, out contentType, out brotli);
+                    WriteResponse(stream, status, contentType, body, method == "HEAD", brotli);
                     try { client.Client.Shutdown(SocketShutdown.Send); } catch { }
                 }
             }
@@ -231,12 +234,12 @@ namespace TobeGodShop
             }
 
             string text = Encoding.ASCII.GetString(buffer.ToArray());
-            int lineEnd = text.IndexOf("\r\n", StringComparison.Ordinal);
-            return lineEnd >= 0 ? text.Substring(0, lineEnd) : null;
+            return text.Length > 0 ? text : null;
         }
 
-        private static int ResolveAsset(string path, out byte[] body, out string contentType)
+        private static int ResolveAsset(string path, bool acceptBrotli, out byte[] body, out string contentType, out bool brotliUsed)
         {
+            brotliUsed = false;
             if (path == "/favicon.ico")
             {
                 body = new byte[0];
@@ -244,30 +247,33 @@ namespace TobeGodShop
                 return 204;
             }
 
-            // 资源以扁平名字嵌在程序集里：/data/x.json -> x.json，其余 /x.mjs -> x.mjs
-            string name;
+            // Godot Web 导出的文件名是扁平的：/index.wasm -> index.wasm
+            string name = path.TrimStart('/');
             if (path == "/" || path == "/index.html")
             {
                 name = "index.html";
-            }
-            else if (path.StartsWith("/data/", StringComparison.Ordinal))
-            {
-                name = path.Substring("/data/".Length);
-            }
-            else if (path.StartsWith("/assets/art/", StringComparison.Ordinal))
-            {
-                // PNG art is embedded with a flattened logical name: art_<subdir>_<file>.png
-                name = "art_" + path.Substring("/assets/art/".Length).Replace('/', '_').Replace('\\', '_');
-            }
-            else
-            {
-                name = path.TrimStart('/');
             }
 
             // 只接受扁平文件名，杜绝 ../ 与子目录
             if (name.Length == 0 || name.Contains("..") || name.Contains("/") || name.Contains("\\"))
             {
                 return WriteTextOut("404 Not Found", out body, out contentType);
+            }
+
+            // 预压缩副本优先：xxx.br 命中且客户端接受 br 时直接返回，附带 Content-Encoding
+            if (acceptBrotli)
+            {
+                string sizedExtension = Path.GetExtension(name).ToLowerInvariant();
+                if (sizedExtension == ".wasm" || sizedExtension == ".pck" || sizedExtension == ".js" || sizedExtension == ".html" || sizedExtension == ".json")
+                {
+                    int precompressed = LoadAsset(name + ".br", out body, out contentType);
+                    if (precompressed == 200)
+                    {
+                        contentType = MimeMap.ContainsKey(sizedExtension) ? MimeMap[sizedExtension] : "application/octet-stream";
+                        brotliUsed = true;
+                        return 200;
+                    }
+                }
             }
 
             return LoadAsset(name, out body, out contentType);
@@ -309,10 +315,10 @@ namespace TobeGodShop
 
         private static void WriteText(NetworkStream stream, int status, string text, string contentType, bool headOnly)
         {
-            WriteResponse(stream, status, contentType, Encoding.UTF8.GetBytes(text), headOnly);
+            WriteResponse(stream, status, contentType, Encoding.UTF8.GetBytes(text), headOnly, false);
         }
 
-        private static void WriteResponse(NetworkStream stream, int status, string contentType, byte[] body, bool headOnly)
+        private static void WriteResponse(NetworkStream stream, int status, string contentType, byte[] body, bool headOnly, bool brotli)
         {
             string reason;
             switch (status)
@@ -329,6 +335,8 @@ namespace TobeGodShop
             head.Append("HTTP/1.1 ").Append(status).Append(' ').Append(reason).Append("\r\n");
             head.Append("Content-Type: ").Append(contentType).Append("\r\n");
             head.Append("Content-Length: ").Append(body.Length).Append("\r\n");
+            if (brotli) head.Append("Content-Encoding: br\r\n");
+            head.Append("Vary: Accept-Encoding\r\n");
             head.Append("Cache-Control: no-store\r\n");
             head.Append("X-TobeGod-Shop: 1\r\n");
             // Godot Web 构建需要跨源隔离头（SharedArrayBuffer / 多线程导出）

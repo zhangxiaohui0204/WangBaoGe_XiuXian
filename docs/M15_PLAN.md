@@ -152,5 +152,12 @@ code/tests/godot/parity_check.tscn/.gd        # Godot 读夹具断言
 |---|---|---|---|
 | Web 字体 | 未提及 | 新增子集字体 + `theme/custom_font` | Web 无系统字体，`SystemFont` 在 Web 导出不可用，中文全是方块 |
 | art.mjs | 计划删除 | 保留 | `smoke_web.mjs` 断言 SVG，删除会破坏 oracle 测试；无 UI 引用 |
-| Web 包体验收 | ≤60 MB | 48.9 MB（未压缩） | 通过；gzip 后约 20 MB |
+| Web 包体验收 | ≤60 MB | 56.1 MB 磁盘 / **13.3 MB 传输** | 见 D12 |
 | curve marks | 严格相等 | realm15/16 允许 ±1 天 | 迁店日采样点差一天，汇总字段仍完全一致 |
+
+## 八、D11 / D12 结论
+
+| # | 事项 | 结论 |
+|---|---|---|
+| D11 | Web 线程导出 | **暂不启用**。回合制经营无实时渲染压力，单线程实测流畅；线程模式要求 SharedArrayBuffer（COOP/COEP 已具备）但会收窄兼容性并增加内存。待有实时表现需求或用户反馈卡顿时再 A/B |
+| D12 | wasm/pck brotli 预压缩 | **已实施**。Godot 4.4 不再导出期压缩，改由 `compress_web.mjs` 生成 `.br`（q9，8 秒）；宿主与 Node 服务按 `Accept-Encoding` 协商返回 `Content-Encoding: br`。wasm 41.7 MB → 6.9 MB（83%），pck 收益 1.9% 跳过 |
