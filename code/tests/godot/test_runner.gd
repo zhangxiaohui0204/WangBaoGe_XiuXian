@@ -32,6 +32,7 @@ func _ready() -> void:
     _test_end_day()
     _test_save_roundtrip()
     _test_v1_migration()
+    _test_v12_to_v13_migration()
     _test_save_slots()
     _test_market_deterministic()
     _test_rng_parity()
@@ -832,6 +833,48 @@ func _test_v1_migration() -> void:
     _check(GameState.shop_level == 1, "v1 旧档默认 Lv.1")
     _check(GameState.region.get("current", "") == "region_luoxia", "v1 旧档默认落霞坊市")
     _check(GameState.time_left == 4, "v1 旧档默认 4 时辰")
+
+
+func _test_v12_to_v13_migration() -> void:
+    # v13 起带 tutorial 字段（M12-1）。v12 旧档缺该字段时，必须视为「已引导」，不得弹出教学。
+    _check(int(SaveManager.SAVE_VERSION) == 13, "存档版本应升到 13，实际 %d" % SaveManager.SAVE_VERSION)
+
+    var v12_payload := {
+        "version": 12,
+        "state": {
+            "day": 40,
+            "money": 6000,
+            "reputation": 20,
+            "cultivation": 9000,
+            "realm_index": 7,
+            "inventory": {"pill_huiling_1": 3},
+            "totals": {"revenue": 8000, "cost": 5000, "deals": 60, "days": 39},
+            "decorations": {"owned": [], "active": {}},
+        },
+    }
+    GameState.new_game(72001)
+    _check(GameState.from_payload(v12_payload), "v12 存档应能读取")
+    _check(GameState.day == 40, "v12 天数应保留")
+    _check(GameState.money == 6000, "v12 灵石应保留")
+    _check(bool(GameState.tutorial.get("done", false)), "v12 旧档应默认已引导")
+    _check(int(GameState.tutorial.get("step", -1)) == 6, "v12 旧档引导步数应为上限")
+    _check(not bool(GameState.tutorial.get("skipped", true)), "v12 旧档不应标记为主动跳过")
+    _check((GameState.tutorial.get("marks", {}) as Dictionary).is_empty(), "v12 旧档不应有引导标记")
+    _check(not bool(TutorialSystem.status(GameState, Data.tutorial).get("active", true)), "v12 旧档不应触发引导")
+
+    # 版本上界：大于当前版本的存档必须拒绝，避免读到未来字段。
+    var future_payload := {"version": int(SaveManager.SAVE_VERSION) + 1, "state": {"day": 1, "money": 100}}
+    GameState.new_game(72002)
+    _check(not GameState.from_payload(future_payload), "高于当前版本的存档应拒绝读取")
+
+    # v13 存档带 tutorial 时应完整往返。
+    GameState.new_game(72003)
+    GameState.tutorial = {"step": 2, "done": false, "skipped": false, "marks": {"basket_not_empty": true}}
+    var v13_payload := {"version": SaveManager.SAVE_VERSION, "state": GameState.to_dict()}
+    GameState.new_game(72004)
+    _check(GameState.from_payload(v13_payload), "v13 存档应能读取")
+    _check(int(GameState.tutorial.get("step", -1)) == 2, "v13 引导步数应往返")
+    _check(bool((GameState.tutorial.get("marks", {}) as Dictionary).get("basket_not_empty", false)), "v13 引导标记应往返")
 
 
 func _test_save_slots() -> void:

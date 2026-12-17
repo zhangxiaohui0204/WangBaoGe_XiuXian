@@ -207,8 +207,18 @@ DAYS=160 node code/tests/sim_full.mjs    # 160 天终局
 |---|---|---|
 | M12-0 | ✅ 已完成（2026-12-14） | 6 处文档漂移已修；新增 `code/tests/run_all.ps1`，三组跑法验证：默认 `ALL CHECKS PASSED`、`-SkipBuild` 通过、`-WithGodot` 缺二进制时明确失败；评审 `docs/reviews/REVIEW-2026-12-14-m12-0-baseline.md` |
 | M12-0-3 | ✅ 已完成（2026-12-14，随 M15） | Godot 4.4 便携版 `build/tools/godot/`；导出模板 `%APPDATA%/Godot/export_templates/4.4.stable/`；`run_all -WithGodot` 748 断言 + 4 组 parity 全绿 |
-| M12-1 | ✅ 已完成（2026-12-17） | M12-1-1 / M12-1-2 / M12-1-3 已落地；剩 M12-1-4 存档迁移 |
+| M12-1 | ✅ 已完成（2026-12-17） | M12-1-1 / M12-1-2 / M12-1-3 / M12-1-4 全部落地 |
 | M12-2 | ⏳ 待实施 | 数值同步 `game.mjs` + 重跑 `parity_gen` |
+
+### M12-1-4 实施说明
+
+| 事项 | 方案原文 | 实际落地 | 原因 |
+|---|---|---|---|
+| 版本号 | `SAVE_VERSION` 12 → 13 | 已升 13，版本注释补 v13 条目 | 方案 §3.5 |
+| 旧档默认已引导 | 「字段缺失即旧档，默认 `done: true`」 | M12-1-1 已在 `_sanitize_tutorial` 落地；本批补 v12 存档端到端用例 | 序列化容错先于版本号到位，本批补验收 |
+| 迁移用例 | v12 载入 → 不触发；新档 → `step: 0`；跳过 → 重载后仍不触发 | 三条全覆盖，另加「高于当前版本拒绝读取」与 v13 往返 | 防未来版本字段被旧代码误读 |
+
+> 引导状态字段自 v13 起写入；v12 及更早存档读入后 `tutorial = {step: 6, done: true, skipped: false, marks: {}}`，不会弹教学。
 
 ### M12-1-2 / M12-1-3 实施说明（与方案差异）
 
