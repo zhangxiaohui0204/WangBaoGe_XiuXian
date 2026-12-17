@@ -7,6 +7,7 @@ const EndingsSystem = preload("res://scripts/systems/endings.gd")
 const AchievementsSystem = preload("res://scripts/systems/achievements.gd")
 const DailySystem = preload("res://scripts/systems/daily_tasks.gd")
 const DecorationSystem = preload("res://scripts/systems/decorations.gd")
+const TutorialSystem = preload("res://scripts/systems/tutorial.gd")
 const EndingPanelScript = preload("res://scripts/ui/ending_panel.gd")
 
 var MOOD_TEXT := {
@@ -126,6 +127,7 @@ func _build_ui() -> void:
     bottom_bar.manage_pressed.connect(_on_manage)
     bottom_bar.close_pressed.connect(_on_close_shop)
     bottom_bar.save_pressed.connect(_on_save)
+    bottom_bar.skip_tutorial_pressed.connect(_on_skip_tutorial)
     bottom_bar.load_pressed.connect(_on_load)
     root.add_child(bottom_bar)
 
@@ -462,6 +464,8 @@ func _on_goods_pressed(goods_id: String) -> void:
     offered_price = Trade.basket_total_at_market(basket, GameState.day, GameState.seed_value)
     counter_price = 0
     phase = "serving"
+    # 引导：篮子非空由 UI 上报（篮子不进存档）。
+    TutorialSystem.note_action(GameState, "add_to_basket")
     dialogue_text = "你把「%s」摆到柜台上。\n%s" % [
         String(item.get("name", goods_id)),
         String(item.get("desc", "")),
@@ -1019,8 +1023,16 @@ func _on_rules() -> void:
 
 
 func _on_story() -> void:
+    # 引导：打开主线弹窗由 UI 上报。
+    TutorialSystem.note_action(GameState, "open_story")
     StorySystem.sync(GameState, Data.story, Data.endings)
     story_panel.open(StorySystem.status(GameState, Data.story, Data.endings))
+
+
+func _on_skip_tutorial() -> void:
+    TutorialSystem.skip(GameState)
+    _toast("已跳过引导，老周不唠叨了。")
+    _refresh_all()
 
 
 func _on_ending() -> void:
@@ -1144,6 +1156,43 @@ func _refresh_buttons() -> void:
         SaveManager.has_any_save(), not peddler.is_empty(),
     )
     bottom_bar.set_price(offered_price, has_offer)
+    _apply_tutorial_gate()
+
+
+## 引导门控：只放行当前步 allow 里的动作，其余入口置灰（不送数值、不改流程）。
+func _apply_tutorial_gate() -> void:
+    var info := TutorialSystem.status(GameState, Data.tutorial)
+    if not bool(info.get("active", false)):
+        bottom_bar.set_tutorial_hint("")
+        return
+    bottom_bar.set_tutorial_hint("%s：%s" % [
+        String(info.get("npc", "老周")), String(info.get("text", "")),
+    ])
+    var allow: Array = info.get("allow", [])
+    # 高亮目标对应的控件永远可用；其余按 allow 放行，未列出即置灰。
+    var gates: Array = [
+        [bottom_bar.btn_next, "next_customer", "btn_next"],
+        [bottom_bar.btn_peddler, "peddler", ""],
+        [bottom_bar.btn_minus, "adjust_price", ""],
+        [bottom_bar.btn_plus, "adjust_price", ""],
+        [bottom_bar.btn_market, "adjust_price", ""],
+        [bottom_bar.btn_quote, "quote", "btn_quote"],
+        [bottom_bar.btn_accept, "accept_offer", ""],
+        [bottom_bar.btn_leave, "leave_customer", ""],
+        [bottom_bar.btn_clear, "clear_basket", ""],
+        [bottom_bar.btn_manage, "manage", ""],
+        [bottom_bar.btn_close, "close_day", "btn_close"],
+    ]
+    var highlight := String(info.get("highlight", ""))
+    for gate in gates:
+        var button_node: Button = gate[0]
+        var action := String(gate[1])
+        var highlight_key := String(gate[2])
+        if not highlight_key.is_empty() and highlight == highlight_key:
+            continue
+        if allow.has(action):
+            continue
+        button_node.disabled = true
 
 
 func _shop_state_text() -> String:

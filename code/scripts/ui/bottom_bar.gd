@@ -14,6 +14,7 @@ signal manage_pressed
 signal close_pressed
 signal save_pressed
 signal load_pressed
+signal skip_tutorial_pressed
 
 var btn_next: Button
 var btn_peddler: Button
@@ -29,13 +30,32 @@ var btn_manage: Button
 var btn_save: Button
 var btn_load: Button
 var lbl_price: Label
+var tutorial_hint: Label
+var btn_skip_tutorial: Button
 
 
 func _init() -> void:
     add_theme_stylebox_override("panel", UITheme.panel_style(UITheme.C_PANEL, UITheme.C_LINE))
+    var col := VBoxContainer.new()
+    col.add_theme_constant_override("separation", 4)
+    add_child(col)
+
+    tutorial_hint = UITheme.label("", 15, UITheme.C_GOLD)
+    tutorial_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    tutorial_hint.visible = false
+    var hint_row := HBoxContainer.new()
+    hint_row.add_theme_constant_override("separation", 8)
+    hint_row.add_child(tutorial_hint)
+    tutorial_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    btn_skip_tutorial = UITheme.button("跳过引导", UITheme.C_PANEL_2)
+    btn_skip_tutorial.pressed.connect(func(): skip_tutorial_pressed.emit())
+    btn_skip_tutorial.visible = false
+    hint_row.add_child(btn_skip_tutorial)
+    col.add_child(hint_row)
+
     var row := HBoxContainer.new()
     row.add_theme_constant_override("separation", 8)
-    add_child(row)
+    col.add_child(row)
 
     btn_next = UITheme.button("下一位客人", UITheme.C_JADE)
     btn_next.pressed.connect(func(): next_pressed.emit())
@@ -115,3 +135,10 @@ func set_state(has_customer: bool, has_offer: bool, phase: String, can_next: boo
 
 func set_price(price: int, has_offer: bool) -> void:
     lbl_price.text = "%d 灵石" % price if has_offer else "—"
+
+
+## 引导提示条：空串即隐藏（老周对话框放在底栏上方，不新增面板）。
+func set_tutorial_hint(text: String) -> void:
+    tutorial_hint.text = text
+    tutorial_hint.visible = not text.is_empty()
+    btn_skip_tutorial.visible = not text.is_empty()

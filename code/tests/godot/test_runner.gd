@@ -9,6 +9,7 @@ const EndingsSystem = preload("res://scripts/systems/endings.gd")
 const AchievementsSystem = preload("res://scripts/systems/achievements.gd")
 const DailySystem = preload("res://scripts/systems/daily_tasks.gd")
 const DecorationSystem = preload("res://scripts/systems/decorations.gd")
+const TutorialSystem = preload("res://scripts/systems/tutorial.gd")
 
 var passed := 0
 var failures := 0
@@ -17,6 +18,7 @@ var failures := 0
 func _ready() -> void:
     _test_data()
     _test_tutorial()
+    _test_tutorial_flow()
     _test_faction()
     _test_new_game()
     _test_story()
@@ -55,6 +57,7 @@ func _ready() -> void:
     _test_consignment()
     _test_travel()
     _test_ui_basket()
+    _test_ui_tutorial()
     _test_ui_peddler()
     _test_ui_manage()
     _test_ui_faction()
@@ -135,7 +138,7 @@ func _test_data() -> void:
 func _test_tutorial() -> void:
     # 数据表：结构、字段与判定键按 docs/M12_PLAN.md §3.1~3.2。
     _check(not Data.tutorial.is_empty(), "引导数据表应已加载")
-    _check(int(Data.tutorial.get("version", 0)) == 1, "引导数据表版本应为 1")
+    _check(int(Data.tutorial.get("version", 0)) == 2, "引导数据表版本应为 2")
     _check(String(Data.tutorial.get("npc", "")) == "老周", "引导 NPC 应为老周")
     var steps: Array = Data.tutorial.get("steps", [])
     _check(steps.size() == 6, "引导应为 6 步，实际 %d" % steps.size())
@@ -171,10 +174,10 @@ func _test_tutorial() -> void:
 
     # 新档默认：未开始、未完成、未跳过。
     GameState.new_game(66001)
-    _check(GameState.tutorial == {"step": 0, "done": false, "skipped": false}, "新档引导应为第 0 步未完成")
+    _check(GameState.tutorial == {"step": 0, "done": false, "skipped": false, "marks": {}}, "新档引导应为第 0 步未完成")
 
     # 存档往返：进度保留。
-    GameState.tutorial = {"step": 3, "done": false, "skipped": false}
+    GameState.tutorial = {"step": 3, "done": false, "skipped": false, "marks": {"basket_not_empty": true}}
     var payload := {"version": SaveManager.SAVE_VERSION, "state": GameState.to_dict()}
     GameState.new_game(66002)
     _check(GameState.from_payload(payload), "带引导进度的存档应能读取")
@@ -198,6 +201,126 @@ func _test_tutorial() -> void:
     _check(int(GameState.tutorial.get("step", -1)) == 6, "引导步数越界应夹取到 6")
     _check(bool(GameState.tutorial.get("done", false)), "引导 done 脏值应归一为真")
     _check(bool(GameState.tutorial.get("skipped", false)), "引导 skipped 脏值应归一为真")
+
+
+func _test_tutorial_flow() -> void:
+    # 触发：仅新档（第 1 天、0 成交、未完成）出现引导。
+    GameState.new_game(67001)
+    var info := TutorialSystem.status(GameState, Data.tutorial)
+    _check(bool(info.get("active", false)), "新档应进入引导")
+    _check(int(info.get("step", -1)) == 0, "新档引导应从第 1 步开始")
+    _check(String(info.get("id", "")) == "tut_greet", "新档首个引导步骤应为招呼客人")
+    _check(String(info.get("highlight", "")) == "btn_next", "新档首个高亮应为下一位客人按钮")
+    _check(String(info.get("npc", "")) == "老周", "引导 NPC 应来自数据表")
+    _check((info.get("allow", []) as Array).has("next_customer"), "引导应放行高亮动作")
+    _check(not (info.get("allow", []) as Array).has("close_day"), "引导不应放行非目标动作")
+    # 推进：柜台有客人 → 第 2 步（挑货）。
+    GameState.queue = [{"id": "c1"}]
+    info = TutorialSystem.status(GameState, Data.tutorial)
+    _check(int(info.get("step", -1)) == 1, "柜台有客人应推进到挑货")
+    _check(String(info.get("highlight", "")) == "shelf_panel", "第 2 步高亮货架")
+
+    # 篮子非空 → 第 3 步（报价）。篮子属 UI 状态，由 note_action 上报。
+    GameState.queue = []
+    GameState.today["deals"] = 0
+    TutorialSystem.note_action(GameState, "add_to_basket")
+    info = TutorialSystem.status(GameState, Data.tutorial)
+    _check(int(info.get("step", -1)) == 2, "篮子有货应推进到报价")
+    _check(String(info.get("highlight", "")) == "btn_quote", "第 3 步高亮报价")
+
+    # 今日成交 ≥ 1 → 第 4 步（收店）。
+    GameState.today["deals"] = 1
+    info = TutorialSystem.status(GameState, Data.tutorial)
+    _check(int(info.get("step", -1)) == 3, "今日成交应推进到收店")
+    _check(String(info.get("highlight", "")) == "btn_close", "第 4 步高亮结账收店")
+
+    # 已收店（第 2 天）→ 第 5 步（看目标）。
+    GameState.today = GameState._default_today()
+    GameState.day = 2
+    info = TutorialSystem.status(GameState, Data.tutorial)
+    _check(int(info.get("step", -1)) == 4, "已收店应推进到看目标")
+    _check(String(info.get("highlight", "")) == "btn_story", "第 5 步高亮主线按钮")
+
+    # 打开过主线弹窗 → 第 6 步（突破）。主线弹窗同属 UI 状态，由 note_action 上报。
+    TutorialSystem.note_action(GameState, "open_story")
+    info = TutorialSystem.status(GameState, Data.tutorial)
+    _check(int(info.get("step", -1)) == 5, "打开主线弹窗应推进到突破")
+    _check(String(info.get("highlight", "")) == "btn_breakthrough", "第 6 步高亮突破按钮")
+
+    # 境界 ≥ 练气二层 → 引导完成。
+    GameState.realm_index = 1
+    info = TutorialSystem.status(GameState, Data.tutorial)
+    _check(not bool(info.get("active", true)), "走完 6 步后引导应结束")
+    _check(bool(GameState.tutorial.get("done", false)), "走完 6 步应标记完成")
+    _check(int(GameState.tutorial.get("step", -1)) == 6, "走完 6 步步数应为上限")
+    _check(not bool(GameState.tutorial.get("skipped", true)), "走完 6 步不应标记跳过")
+
+    # 一次性推进多步：跳过前置条件时直接补到当前进度。
+    GameState.new_game(67002)
+    GameState.day = 3
+    GameState.today["deals"] = 2
+    GameState.realm_index = 1
+    TutorialSystem.note_action(GameState, "add_to_basket")
+    TutorialSystem.note_action(GameState, "open_story")
+    info = TutorialSystem.status(GameState, Data.tutorial)
+    _check(int(GameState.tutorial.get("step", -1)) == 6, "一次性满足全部条件应直接走完")
+    _check(bool(GameState.tutorial.get("done", false)), "一次性走完应标记完成")
+
+    # marks 随存档往返保留。
+    var marks_payload := {"version": SaveManager.SAVE_VERSION, "state": GameState.to_dict()}
+    GameState.new_game(67011)
+    _check(GameState.from_payload(marks_payload), "带引导标记的存档应能读取")
+    _check(bool((GameState.tutorial.get("marks", {}) as Dictionary).get("basket_not_empty", false)), "引导标记应随存档往返")
+    _check(bool((GameState.tutorial.get("marks", {}) as Dictionary).get("story_panel_opened", false)), "主线标记应随存档往返")
+
+    # 跳过：幂等，且完成后不再推进。
+    GameState.new_game(67003)
+    var skipped := TutorialSystem.skip(GameState)
+    _check(bool(skipped.get("ok", false)), "跳过引导应成功")
+    _check(bool(GameState.tutorial.get("skipped", false)), "跳过应写入 skipped")
+    _check(bool(GameState.tutorial.get("done", false)), "跳过应视为完成")
+    var again := TutorialSystem.skip(GameState)
+    _check(bool(again.get("ok", false)), "重复跳过应幂等成功")
+    _check(not bool(TutorialSystem.status(GameState, Data.tutorial).get("active", true)), "跳过后不再出现引导")
+
+    # 旧档不触发：完成标记 / 非首日 / 已有成交。
+    GameState.new_game(67004)
+    GameState.tutorial = {"step": 6, "done": true, "skipped": false}
+    _check(not bool(TutorialSystem.status(GameState, Data.tutorial).get("active", true)), "已完成的老档不应触发引导")
+    GameState.new_game(67005)
+    GameState.day = 2
+    _check(not bool(TutorialSystem.status(GameState, Data.tutorial).get("active", true)), "非首日存档不应触发引导")
+    GameState.new_game(67006)
+    GameState.totals["deals"] = 3
+    _check(not bool(TutorialSystem.status(GameState, Data.tutorial).get("active", true)), "已有成交的存档不应触发引导")
+
+    # 二周目新档：默认跳过。
+    GameState.new_game(67007, "", false, {"runs": 1, "endings": ["ending_ascend"]})
+    _check(bool(GameState.tutorial.get("done", false)), "二周目新档引导应默认完成")
+    _check(not bool(TutorialSystem.status(GameState, Data.tutorial).get("active", true)), "二周目新档不应出现引导")
+    GameState.new_game(67008)
+    _check(not bool(GameState.tutorial.get("done", true)), "一周目新档引导不应默认完成")
+
+    # 异常输入：空数据表不崩，且视为不触发。
+    GameState.new_game(67009)
+    var empty := TutorialSystem.status(GameState, {})
+    _check(not bool(empty.get("active", true)), "数据表为空时不应触发引导")
+    _check(String(empty.get("id", "x")).is_empty(), "数据表为空时不应有步骤 id")
+
+    # 门控：引导期间只放行 allow 里的动作。
+    GameState.new_game(67010)
+    _check(TutorialSystem.allows(GameState, Data.tutorial, "next_customer"), "第 1 步应放行下一位客人")
+    _check(not TutorialSystem.allows(GameState, Data.tutorial, "quote"), "第 1 步不应放行报价")
+    _check(not TutorialSystem.allows(GameState, Data.tutorial, "close_day"), "第 1 步不应放行收店")
+    _check(TutorialSystem.allows(GameState, Data.tutorial, "manage"), "第 1 步应放行店铺入口")
+    GameState.tutorial = {"step": 6, "done": true, "skipped": false, "marks": {}}
+    _check(TutorialSystem.allows(GameState, Data.tutorial, "quote"), "引导结束后应放行全部动作")
+
+    # status 不得覆盖已上报的 marks。
+    GameState.new_game(67012)
+    TutorialSystem.note_action(GameState, "add_to_basket")
+    TutorialSystem.status(GameState, Data.tutorial)
+    _check(bool((GameState.tutorial.get("marks", {}) as Dictionary).get("basket_not_empty", false)), "status 不应清掉已上报的引导标记")
 
 
 func _test_faction() -> void:
@@ -1540,6 +1663,36 @@ func _test_ui_basket() -> void:
 
     main._on_customer_leave()
     _check(main.current.is_empty(), "送客后柜台应清空")
+    main.queue_free()
+
+
+func _test_ui_tutorial() -> void:
+    # 新档进入引导：底栏显示老周提示条与跳过按钮，非目标入口置灰。
+    GameState.new_game(68001)
+    var scene = load("res://scenes/main.tscn")
+    var main = scene.instantiate()
+    add_child(main)
+    main._refresh_all()
+
+    var bar = main.bottom_bar
+    _check(bar.tutorial_hint.visible, "引导期间底栏应显示提示条")
+    _check(bar.tutorial_hint.text.contains("老周"), "提示条应带 NPC 名")
+    _check(bar.btn_skip_tutorial.visible, "引导期间应显示跳过按钮")
+    _check(bar.btn_close.disabled, "第 1 步应置灰结账收店")
+    _check(not bar.btn_next.disabled, "第 1 步应保持下一位客人可用")
+
+    # 跳过：提示条消失，按钮恢复可用。
+    main._on_skip_tutorial()
+    _check(not bar.tutorial_hint.visible, "跳过后提示条应隐藏")
+    _check(not bar.btn_skip_tutorial.visible, "跳过后跳过按钮应隐藏")
+    _check(bool(GameState.tutorial.get("done", false)), "跳过应写入完成标记")
+
+    # 老档：不显示引导。
+    GameState.new_game(68002)
+    GameState.tutorial = {"step": 6, "done": true, "skipped": false, "marks": {}}
+    main._refresh_all()
+    _check(not bar.tutorial_hint.visible, "老档不应显示引导提示条")
+
     main.queue_free()
 
 

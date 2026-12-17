@@ -98,8 +98,9 @@ func _default_region() -> Dictionary:
 
 
 func _default_tutorial() -> Dictionary:
-    # 新手引导状态：step 0~6（6 即走完），done 完成后不再触发，skipped 为主动跳过。
-    return {"step": 0, "done": false, "skipped": false}
+    # 新手引导状态：step 0~6（6 即走完），done 完成后不再触发，skipped 为主动跳过；
+    # marks 记录 UI 侧上报的一次性判定键（篮子 / 主线弹窗）。
+    return {"step": 0, "done": false, "skipped": false, "marks": {}}
 
 
 func _apply_defaults(new_seed: int) -> void:
@@ -154,6 +155,9 @@ func new_game(new_seed: int = 0, faction_id: String = "", faction_chosen: bool =
     for goods_id in Data.goods_ids():
         var item: Dictionary = Data.get_goods(String(goods_id))
         inventory[String(goods_id)] = cap if Economy.is_available(self, item) else 0
+    # 二周目新档默认跳过引导（docs/M12_PLAN.md §3.3）。
+    if int(legacy.get("runs", 0)) > 0:
+        tutorial = {"step": int((Data.tutorial.get("steps", []) as Array).size()), "done": true, "skipped": false}
     time_left = time_slots_for()
 
 
@@ -633,17 +637,32 @@ func _sanitize_tutorial(source) -> Dictionary:
     var max_step := maxi(int((Data.tutorial.get("steps", []) as Array).size()), 1)
     # 字段缺失或类型不对即旧档：默认已引导，老玩家不被强制教学（docs/M12_PLAN.md §3.5）。
     if not (source is Dictionary):
-        return {"step": max_step, "done": true, "skipped": false}
+        return {"step": max_step, "done": true, "skipped": false, "marks": {}}
     var raw: Dictionary = source
     var step := clampi(_to_int(raw.get("step", 0), 0), 0, max_step)
     var done := _to_bool(raw.get("done", false))
     var skipped := _to_bool(raw.get("skipped", false))
+    var marks := _sanitize_marks(raw.get("marks", {}))
     # 跳过视为完成；完成即走满上限步，保证状态自洽。
     if skipped:
         done = true
     if done:
         step = max_step
-    return {"step": step, "done": done, "skipped": skipped}
+    return {"step": step, "done": done, "skipped": skipped, "marks": marks}
+
+
+## 引导标记：只保留值为真的字符串键，避免脏存档把任意数据带进状态。
+func _sanitize_marks(source) -> Dictionary:
+    var result := {}
+    if not (source is Dictionary):
+        return result
+    for key in (source as Dictionary).keys():
+        var name := String(key)
+        if name.is_empty():
+            continue
+        if _to_bool((source as Dictionary)[key]):
+            result[name] = true
+    return result
 
 
 func _to_bool(value) -> bool:

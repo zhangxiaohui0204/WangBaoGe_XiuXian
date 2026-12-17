@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "npc": "老周",
   "steps": [
     {
@@ -7,7 +7,7 @@
       "title": "招呼客人",
       "text": "掌柜的，门口有客人探头，先请他进来。",
       "highlight": "btn_next",
-      "allow": ["next_customer"],
+      "allow": ["next_customer", "manage", "open_story"],
       "advance": "customer_at_counter"
     },
     {
@@ -15,7 +15,7 @@
       "title": "挑货",
       "text": "客人要的货，从货架点进篮子。",
       "highlight": "shelf_panel",
-      "allow": ["next_customer", "add_to_basket", "clear_basket"],
+      "allow": ["next_customer", "add_to_basket", "clear_basket", "manage", "open_story"],
       "advance": "basket_not_empty"
     },
     {
@@ -23,7 +23,10 @@
       "title": "报价成交",
       "text": "按市价报价，谈拢了就是第一单。",
       "highlight": "btn_quote",
-      "allow": ["add_to_basket", "clear_basket", "adjust_price", "quote", "accept_offer", "leave_customer"],
+      "allow": [
+        "add_to_basket", "clear_basket", "adjust_price", "quote",
+        "accept_offer", "leave_customer", "manage", "open_story"
+      ],
       "advance": "deal_done_today"
     },
     {
@@ -31,7 +34,7 @@
       "title": "收店",
       "text": "时辰用尽前结账收店，看看日结。",
       "highlight": "btn_close",
-      "allow": ["close_day"],
+      "allow": ["close_day", "manage", "open_story"],
       "advance": "day_advanced"
     },
     {
@@ -39,7 +42,7 @@
       "title": "看目标",
       "text": "点顶栏「主线」，看看掌柜要走的路。",
       "highlight": "btn_story",
-      "allow": ["open_story"],
+      "allow": ["open_story", "manage", "close_day"],
       "advance": "story_panel_opened"
     },
     {
@@ -47,7 +50,7 @@
       "title": "突破",
       "text": "修为够了就点突破，跨入练气二层。",
       "highlight": "btn_breakthrough",
-      "allow": ["breakthrough"],
+      "allow": ["breakthrough", "manage", "open_story", "close_day"],
       "advance": "realm_ge_1"
     }
   ]
