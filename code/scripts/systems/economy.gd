@@ -297,6 +297,142 @@ static func shortage_ids(state, goods_list: Array, shop_levels: Array) -> Array:
     return result
 
 
+# ────────────────────────── 委托备货（M12-2-2）──────────────────────────
+
+## 汇总进行中委托的货品需求（多单合并）。
+static func commission_needs(state) -> Dictionary:
+    var needs: Dictionary = {}
+    var active = state.commissions.get("active", [])
+    if not (active is Array):
+        return needs
+    for item in active:
+        if not (item is Dictionary):
+            continue
+        var need = (item as Dictionary).get("need", {})
+        if not (need is Dictionary):
+            continue
+        for goods_id in (need as Dictionary).keys():
+            var key := String(goods_id)
+            needs[key] = int(needs.get(key, 0)) + max(0, int((need as Dictionary)[goods_id]))
+    return needs
+
+
+## 按委托缺口生成补货计划：只补委托缺的货，不动常规补货口径。
+## 返回 plan{id: 数量} / spent 总花费 / shortIds 补不齐的货品。
+static func commission_restock_plan(state, goods_list: Array, shop_levels: Array) -> Dictionary:
+    var needs := commission_needs(state)
+    var plan: Dictionary = {}
+    var short_ids: Array = []
+    var spent := 0
+    if needs.is_empty():
+        return {"plan": plan, "spent": 0, "shortIds": short_ids, "fullCost": 0}
+
+    var cap := cap_for(state, shop_levels)
+    var room_total := 0
+    var gaps: Array = []
+    for goods_id in needs.keys():
+        var key := String(goods_id)
+        var item: Dictionary = {}
+        for goods in goods_list:
+            if goods is Dictionary and String((goods as Dictionary).get("id", "")) == key:
+                item = goods
+                break
+        if item.is_empty() or not is_available(state, item):
+            short_ids.append(key)
+            continue
+        var want := int(needs[key])
+        var have := int(state.stock_of(key))
+        # 库存上限是硬约束：买不进上限之外的货。
+        var gap: int = min(want - have, max(0, cap - have))
+        var cost: int = max(0, int(item.get("cost", 0)))
+        if gap <= 0:
+            if have < want:
+                short_ids.append(key)
+            continue
+        gaps.append({"id": key, "gap": gap, "cost": cost})
+        room_total += gap
+
+    var full_cost := 0
+    for gap in gaps:
+        full_cost += int(gap.get("gap", 0)) * int(gap.get("cost", 0))
+
+    var money: int = max(0, int(state.money))
+    if gaps.is_empty():
+        return {"plan": plan, "spent": 0, "shortIds": short_ids, "fullCost": 0}
+
+    if money >= full_cost:
+        for gap in gaps:
+            plan[String(gap.get("id", ""))] = int(gap.get("gap", 0))
+        spent = full_cost
+    else:
+        # 钱不够：按比例少补，优先保证便宜的货，剩余额度逐件补齐。
+        var ratio := float(money) / float(max(1, full_cost))
+        var leftover := money
+        for gap in gaps:
+            var gap_count := int(gap.get("gap", 0))
+            var cost := int(gap.get("cost", 0))
+            var buy: int = min(gap_count, int(floor(float(gap_count) * ratio)))
+            if buy > 0:
+                plan[String(gap.get("id", ""))] = buy
+                leftover -= buy * cost
+                spent += buy * cost
+        var ordered: Array = gaps.duplicate()
+        ordered.sort_custom(func(a, b): return int(a.get("cost", 0)) < int(b.get("cost", 0)))
+        var progressed := true
+        while progressed and leftover > 0:
+            progressed = false
+            for gap in ordered:
+                var key := String(gap.get("id", ""))
+                var bought := int(plan.get(key, 0))
+                if bought >= int(gap.get("gap", 0)):
+                    continue
+                var cost := int(gap.get("cost", 0))
+                if cost <= 0 or leftover >= cost:
+                    plan[key] = bought + 1
+                    leftover -= cost
+                    spent += cost
+                    progressed = true
+
+    for gap in gaps:
+        var key := String(gap.get("id", ""))
+        if int(plan.get(key, 0)) < int(gap.get("gap", 0)):
+            short_ids.append(key)
+    return {"plan": plan, "spent": spent, "shortIds": short_ids, "fullCost": full_cost}
+
+
+## 接单可行性：现有库存 + 可买入量（受现金与库存上限约束）能否凑齐这一单。
+static func can_fulfill_commission(state, commission, goods_list: Array) -> bool:
+    if not (commission is Dictionary):
+        return false
+    var need = (commission as Dictionary).get("need", {})
+    if not (need is Dictionary) or (need as Dictionary).is_empty():
+        return false
+    var cap := cap_for(state, Data.shop_levels)
+    var budget: int = max(0, int(state.money))
+    for goods_id in (need as Dictionary).keys():
+        var key := String(goods_id)
+        var want: int = max(0, int((need as Dictionary)[key]))
+        var have := int(state.stock_of(key))
+        if have >= want:
+            continue
+        var item: Dictionary = {}
+        for goods in goods_list:
+            if goods is Dictionary and String((goods as Dictionary).get("id", "")) == key:
+                item = goods
+                break
+        if item.is_empty() or not is_available(state, item):
+            return false
+        var cost: int = max(0, int(item.get("cost", 0)))
+        # 买不满上限之外的量，也不算可完成。
+        var buyable: int = min(want - have, max(0, cap - have))
+        if buyable < want - have:
+            return false
+        if buyable * cost > budget:
+            return false
+        budget -= buyable * cost
+    return true
+
+
 # ────────────────────────── 店铺升级 ──────────────────────────
 
 static func upgrade_shop(state, goods_list: Array, shop_levels: Array) -> Dictionary:

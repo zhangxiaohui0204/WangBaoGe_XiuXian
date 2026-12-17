@@ -228,9 +228,17 @@ function resolveEvents() {
 }
 
 function handleCommissions() {
+  // 接单前先判断能否备齐：凑不齐的委托不接，避免逾期扣好感（M12-2-2）。
   for (const offer of [...state.commissions.available]) {
     if (state.commissions.active.length >= 2) break;
+    if (!Game.canFulfillCommission(state, offer, goods, shopLevels)) continue;
     Game.acceptCommission(state, offer.uid);
+  }
+  // 按进行中委托备货，再尝试交付。
+  const plan = Game.commissionRestockPlan(state, goods, shopLevels);
+  for (const [goodsId, count] of Object.entries(plan.plan ?? {})) {
+    if (count <= 0) continue;
+    Game.restockManual(state, { [goodsId]: count }, goods, shopLevels);
   }
   for (const active of [...state.commissions.active]) {
     const ready = Object.entries(active.need ?? {}).every(([id, count]) => stock(id) >= Number(count));

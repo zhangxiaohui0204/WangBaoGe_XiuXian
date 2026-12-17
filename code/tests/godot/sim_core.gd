@@ -405,12 +405,20 @@ func _commission_ready(need: Dictionary) -> bool:
 
 
 func _handle_commissions() -> void:
+    # 接单前先判断能否备齐：凑不齐的委托不接，避免逾期扣好感（M12-2-2）。
     for offer in (GameState.commissions.get("available", []) as Array).duplicate():
         if not (offer is Dictionary):
             continue
         if (GameState.commissions.get("active", []) as Array).size() >= 2:
             break
+        if not Economy.can_fulfill_commission(GameState, offer, Data.goods.values()):
+            continue
         Auction.accept_commission(GameState, String(offer.get("uid", "")))
+    # 按进行中委托备货，再尝试交付。
+    var plan_info := Economy.commission_restock_plan(GameState, Data.goods.values(), Data.shop_levels)
+    var plan: Dictionary = plan_info.get("plan", {})
+    if not plan.is_empty():
+        Economy.restock_manual(GameState, plan, Data.goods.values(), Data.shop_levels)
     for offer in (GameState.commissions.get("active", []) as Array).duplicate():
         if not (offer is Dictionary):
             continue

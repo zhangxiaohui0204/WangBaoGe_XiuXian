@@ -9,32 +9,32 @@
     "faction": "none",
     "seed": 4242,
     "day": 101,
-    "money": 63069,
+    "money": 57555,
     "level": 5,
     "realm": "金丹后期",
-    "cultivation": 186126,
-    "reputation": 53,
+    "cultivation": 187149,
+    "reputation": 61,
     "deals": 532,
-    "left": 111,
+    "left": 102,
     "autoServed": 10,
-    "revenue": 1253465,
-    "cost": 791155,
-    "restock": 929487,
-    "wages": 18902,
-    "tax": 43485,
-    "rent": 6840,
-    "crafted": 226,
+    "revenue": 1259687,
+    "cost": 794815,
+    "restock": 942718,
+    "wages": 19262,
+    "tax": 43728,
+    "rent": 6870,
+    "crafted": 230,
     "alchemy": 4,
     "forge": 4,
-    "auctionSpend": 22791,
-    "consignment": 21838,
-    "commissionReward": 3600,
+    "auctionSpend": 23556,
+    "consignment": 22483,
+    "commissionReward": 6300,
     "events": 28,
     "region": "region_chisha",
     "storyStep": 12,
     "storyCompleted": 12,
     "storyFlags": 12,
-    "sectFavor": 20,
+    "sectFavor": 46,
     "auctionWins": 5,
     "marketShare": 82,
     "marketBest": 84,
@@ -57,20 +57,32 @@
       "step": 3
     },
     {
-      "day": 61,
+      "day": 30,
+      "step": 4
+    },
+    {
+      "day": 38,
       "step": 5
     },
     {
-      "day": 64,
+      "day": 51,
+      "step": 6
+    },
+    {
+      "day": 54,
       "step": 9
     },
     {
-      "day": 91,
+      "day": 61,
+      "step": 11
+    },
+    {
+      "day": 68,
       "step": 12
     }
   ],
   "marketMarks": {
-    "40": 45,
+    "40": 43,
     "60": 52,
     "80": 73
   },
@@ -80,7 +92,7 @@
     "cultivation250k": 0,
     "cultivation350k": 0,
     "revenue2m": 0,
-    "commission6000": 0,
+    "commission6000": 91,
     "days120": 0,
     "days140": 0,
     "days150": 0

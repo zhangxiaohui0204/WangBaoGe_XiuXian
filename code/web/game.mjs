@@ -1798,6 +1798,114 @@ export function shortageIds(state, goodsList, shopLevels) {
   return result;
 }
 
+// ────────────────────────── 委托备货（M12-2-2）──────────────────────────
+
+/** 汇总进行中委托的货品需求（多单合并）。 */
+export function commissionNeeds(state) {
+  const needs = {};
+  const active = ensureMarket(state).commissions.active;
+  if (!Array.isArray(active)) return needs;
+  for (const item of active) {
+    for (const [goodsId, count] of Object.entries(item?.need ?? {})) {
+      needs[goodsId] = Number(needs[goodsId] ?? 0) + Math.max(0, Number(count));
+    }
+  }
+  return needs;
+}
+
+/** 按委托缺口生成补货计划：只补委托缺的货，不动常规补货口径。 */
+export function commissionRestockPlan(state, goodsList, shopLevels) {
+  const needs = commissionNeeds(state);
+  const plan = {};
+  const shortIds = [];
+  let spent = 0;
+  if (Object.keys(needs).length === 0) return { plan, spent: 0, shortIds, fullCost: 0 };
+
+  const cap = capFor(state, shopLevels);
+  const byId = new Map(goodsList.map((goods) => [goods.id, goods]));
+  const gaps = [];
+
+  for (const [goodsId, want] of Object.entries(needs)) {
+    const goods = byId.get(goodsId);
+    if (!goods || !isAvailable(state, goods)) {
+      shortIds.push(goodsId);
+      continue;
+    }
+    const have = stockOf(state, goodsId);
+    const gap = Math.min(Number(want) - have, Math.max(0, cap - have));
+    const cost = Math.max(0, Number(goods.cost ?? 0));
+    if (gap <= 0) {
+      if (have < Number(want)) shortIds.push(goodsId);
+      continue;
+    }
+    gaps.push({ id: goodsId, gap, cost });
+  }
+
+  if (gaps.length === 0) return { plan, spent: 0, shortIds, fullCost: 0 };
+
+  const fullCost = gaps.reduce((sum, gap) => sum + gap.gap * gap.cost, 0);
+  const money = Math.max(0, Number(state.money));
+
+  if (money >= fullCost) {
+    for (const gap of gaps) plan[gap.id] = gap.gap;
+    spent = fullCost;
+  } else {
+    const ratio = money / Math.max(1, fullCost);
+    let leftover = money;
+    for (const gap of gaps) {
+      const buy = Math.min(gap.gap, Math.floor(gap.gap * ratio));
+      if (buy > 0) {
+        plan[gap.id] = buy;
+        leftover -= buy * gap.cost;
+        spent += buy * gap.cost;
+      }
+    }
+    const ordered = [...gaps].sort((a, b) => a.cost - b.cost);
+    let progressed = true;
+    while (progressed && leftover > 0) {
+      progressed = false;
+      for (const gap of ordered) {
+        const bought = Number(plan[gap.id] ?? 0);
+        if (bought >= gap.gap) continue;
+        if (gap.cost <= 0 || leftover >= gap.cost) {
+          plan[gap.id] = bought + 1;
+          leftover -= gap.cost;
+          spent += gap.cost;
+          progressed = true;
+        }
+      }
+    }
+  }
+
+  for (const gap of gaps) {
+    if (Number(plan[gap.id] ?? 0) < gap.gap) shortIds.push(gap.id);
+  }
+  return { plan, spent, shortIds, fullCost };
+}
+
+/** 接单可行性：现有库存 + 可买入量（受现金与库存上限约束）能否凑齐这一单。 */
+export function canFulfillCommission(state, commission, goodsList, shopLevels) {
+  const need = commission?.need ?? {};
+  if (Object.keys(need).length === 0) return false;
+  const cap = capFor(state, shopLevels);
+  const byId = new Map(goodsList.map((goods) => [goods.id, goods]));
+  let budget = Math.max(0, Number(state.money));
+
+  for (const [goodsId, rawWant] of Object.entries(need)) {
+    const want = Math.max(0, Number(rawWant));
+    const have = stockOf(state, goodsId);
+    if (have >= want) continue;
+    const goods = byId.get(goodsId);
+    if (!goods || !isAvailable(state, goods)) return false;
+    const cost = Math.max(0, Number(goods.cost ?? 0));
+    const buyable = Math.min(want - have, Math.max(0, cap - have));
+    if (buyable < want - have) return false;
+    if (buyable * cost > budget) return false;
+    budget -= buyable * cost;
+  }
+  return true;
+}
+
 // ────────────────────────── 客流 ──────────────────────────
 
 function weightAt(customer, level) {

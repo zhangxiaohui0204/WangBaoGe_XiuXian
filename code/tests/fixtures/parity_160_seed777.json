@@ -9,32 +9,32 @@
     "faction": "none",
     "seed": 777,
     "day": 161,
-    "money": 91301,
+    "money": 106313,
     "level": 5,
     "realm": "元婴中期",
-    "cultivation": 448470,
-    "reputation": 62,
+    "cultivation": 454487,
+    "reputation": 74,
     "deals": 894,
-    "left": 337,
-    "autoServed": 29,
-    "revenue": 3054685,
-    "cost": 1938348,
-    "restock": 2318912,
-    "wages": 40771,
-    "tax": 87196,
-    "rent": 16020,
-    "crafted": 438,
+    "left": 348,
+    "autoServed": 31,
+    "revenue": 3097484,
+    "cost": 1966096,
+    "restock": 2357525,
+    "wages": 40850,
+    "tax": 89192,
+    "rent": 16260,
+    "crafted": 444,
     "alchemy": 5,
     "forge": 5,
-    "auctionSpend": 55053,
-    "consignment": 146733,
-    "commissionReward": 7200,
+    "auctionSpend": 70339,
+    "consignment": 172243,
+    "commissionReward": 11000,
     "events": 32,
     "region": "region_chisha",
     "storyStep": 18,
     "storyCompleted": 18,
     "storyFlags": 18,
-    "sectFavor": 51,
+    "sectFavor": 100,
     "auctionWins": 12,
     "marketShare": 82,
     "marketBest": 84,
@@ -43,7 +43,7 @@
     "endingUnlocked": 3,
     "seenEndings": 1,
     "legacyRuns": 1,
-    "achievements": 42,
+    "achievements": 43,
     "achievementMilestones": 4,
     "decorations": 9
   },
@@ -57,27 +57,35 @@
       "step": 3
     },
     {
-      "day": 60,
+      "day": 30,
+      "step": 4
+    },
+    {
+      "day": 34,
       "step": 5
     },
     {
-      "day": 64,
+      "day": 50,
+      "step": 6
+    },
+    {
+      "day": 55,
       "step": 9
     },
     {
-      "day": 90,
+      "day": 60,
+      "step": 11
+    },
+    {
+      "day": 65,
       "step": 12
     },
     {
-      "day": 113,
-      "step": 13
-    },
-    {
-      "day": 120,
+      "day": 111,
       "step": 15
     },
     {
-      "day": 139,
+      "day": 138,
       "step": 17
     },
     {
@@ -87,16 +95,16 @@
   ],
   "marketMarks": {
     "40": 42,
-    "60": 49,
-    "80": 70
+    "60": 47,
+    "80": 69
   },
   "curveMarks": {
-    "realm15": 139,
-    "realm16": 156,
-    "cultivation250k": 113,
-    "cultivation350k": 137,
-    "revenue2m": 123,
-    "commission6000": 150,
+    "realm15": 138,
+    "realm16": 151,
+    "cultivation250k": 111,
+    "cultivation350k": 135,
+    "revenue2m": 121,
+    "commission6000": 90,
     "days120": 120,
     "days140": 140,
     "days150": 150

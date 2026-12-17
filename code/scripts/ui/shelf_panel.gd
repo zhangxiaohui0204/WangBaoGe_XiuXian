@@ -62,6 +62,7 @@ func _init() -> void:
     col.add_child(_restock_actions)
     _add_restock_button("昨日+2", _on_auto_plan)
     _add_restock_button("补满", _on_full_plan)
+    _add_restock_button("按委托备货", _on_commission_plan)
     _add_restock_button("确认", _on_confirm_plan)
     _add_restock_button("取消", func(): set_mode("shelf"))
 
@@ -167,6 +168,7 @@ func _rebuild_restock() -> void:
     var cap := GameState.cap_for()
     var total_count := 0
     var total_cost := 0
+    var commission_needs := Economy.commission_needs(GameState)
     for goods_id in _order:
         var key := String(goods_id)
         var item: Dictionary = Data.get_goods(key)
@@ -185,9 +187,14 @@ func _rebuild_restock() -> void:
             ),
             Vector2(24, 24),
         ))
-        var title := UITheme.label("%s  %d/%d  单价 %d" % [
+        # 委托货品加「委托」标记，便于玩家优先备货。
+        var want := int(commission_needs.get(key, 0))
+        var label := "%s  %d/%d  单价 %d" % [
             String(item.get("name", key)), stock, cap, unit_cost,
-        ], 13, UITheme.C_TEXT)
+        ]
+        if want > 0:
+            label += "  [委托 %d]" % want
+        var title := UITheme.label(label, 13, UITheme.C_GOLD if want > 0 else UITheme.C_TEXT)
         title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         row.add_child(title)
 
@@ -234,6 +241,26 @@ func _on_full_plan() -> void:
     var info := Economy.plan_restock(GameState, Data.goods.values(), Data.shop_levels)
     var plan: Dictionary = info.get("plan", {})
     _restock_plan = plan.duplicate()
+    _rebuild_restock()
+
+
+## 按委托备货：只补进行中委托缺的货，不动常规补货（M12-2-2）。
+func _on_commission_plan() -> void:
+    var info := Economy.commission_restock_plan(GameState, Data.goods.values(), Data.shop_levels)
+    var plan: Dictionary = info.get("plan", {})
+    if plan.is_empty():
+        var short_ids: Array = info.get("shortIds", [])
+        if short_ids.is_empty():
+            lbl_status.text = "没有进行中的委托，或委托货品已备齐。"
+        else:
+            lbl_status.text = "委托货品补不齐：%s" % "、".join(short_ids)
+        return
+    _restock_plan = plan.duplicate()
+    var short_ids_after: Array = info.get("shortIds", [])
+    if not short_ids_after.is_empty():
+        lbl_status.text = "按委托备货；缺：%s" % "、".join(short_ids_after)
+    else:
+        lbl_status.text = "已按委托备货，花费 %d 灵石。" % int(info.get("spent", 0))
     _rebuild_restock()
 
 

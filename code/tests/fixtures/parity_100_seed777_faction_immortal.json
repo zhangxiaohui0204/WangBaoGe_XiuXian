@@ -9,41 +9,41 @@
     "faction": "faction_immortal",
     "seed": 777,
     "day": 101,
-    "money": 64577,
+    "money": 74943,
     "level": 5,
     "realm": "金丹后期",
-    "cultivation": 200704,
-    "reputation": 46,
-    "deals": 534,
-    "left": 103,
-    "autoServed": 11,
-    "revenue": 1370833,
-    "cost": 872085,
-    "restock": 1020319,
-    "wages": 19804,
-    "tax": 48426,
-    "rent": 7020,
-    "crafted": 233,
+    "cultivation": 209607,
+    "reputation": 54,
+    "deals": 535,
+    "left": 122,
+    "autoServed": 14,
+    "revenue": 1432338,
+    "cost": 911328,
+    "restock": 1073755,
+    "wages": 20011,
+    "tax": 51258,
+    "rent": 7290,
+    "crafted": 228,
     "alchemy": 4,
     "forge": 4,
-    "auctionSpend": 28051,
-    "consignment": 24100,
-    "commissionReward": 3600,
+    "auctionSpend": 27987,
+    "consignment": 27804,
+    "commissionReward": 6200,
     "events": 22,
     "region": "region_chisha",
     "storyStep": 12,
     "storyCompleted": 12,
     "storyFlags": 12,
-    "sectFavor": 25,
+    "sectFavor": 69,
     "auctionWins": 6,
     "marketShare": 83,
-    "marketBest": 83,
+    "marketBest": 84,
     "marketDays": 60,
     "ending": "",
     "endingUnlocked": 0,
     "seenEndings": 0,
     "legacyRuns": 0,
-    "achievements": 35,
+    "achievements": 36,
     "achievementMilestones": 3,
     "decorations": 7
   },
@@ -57,22 +57,34 @@
       "step": 3
     },
     {
-      "day": 60,
+      "day": 30,
+      "step": 4
+    },
+    {
+      "day": 36,
       "step": 5
     },
     {
-      "day": 64,
+      "day": 50,
+      "step": 6
+    },
+    {
+      "day": 54,
       "step": 9
     },
     {
-      "day": 90,
+      "day": 60,
+      "step": 11
+    },
+    {
+      "day": 64,
       "step": 12
     }
   ],
   "marketMarks": {
-    "40": 42,
-    "60": 49,
-    "80": 70
+    "40": 41,
+    "60": 47,
+    "80": 68
   },
   "curveMarks": {
     "realm15": 0,
@@ -80,7 +92,7 @@
     "cultivation250k": 0,
     "cultivation350k": 0,
     "revenue2m": 0,
-    "commission6000": 0,
+    "commission6000": 90,
     "days120": 0,
     "days140": 0,
     "days150": 0

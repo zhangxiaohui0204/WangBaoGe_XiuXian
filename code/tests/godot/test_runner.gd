@@ -55,6 +55,7 @@ func _ready() -> void:
     _test_events()
     _test_auction()
     _test_commissions()
+    _test_commission_restock()
     _test_consignment()
     _test_travel()
     _test_ui_basket()
@@ -1649,6 +1650,65 @@ func _test_commissions() -> void:
     _check(bool(delivered.get("ok", false)), "货物齐备应能交付")
     _check((GameState.commissions.get("active", []) as Array).is_empty(), "交付后应移出进行中")
     _check(int(GameState.totals.get("commissionReward", 0)) > 0, "应记录委托报酬")
+
+
+func _test_commission_restock() -> void:
+    # 委托备货：只补「进行中委托」缺的货，不动常规补货（M12-2-2）。
+    GameState.new_game(110010)
+    GameState.shop_level = 3
+    GameState.money = 5000
+    GameState.day = 30
+
+    # 无委托时计划为空。
+    var empty_plan := Economy.commission_restock_plan(GameState, Data.goods.values(), Data.shop_levels)
+    _check((empty_plan.get("plan", {}) as Dictionary).is_empty(), "无委托时备货计划应为空")
+    _check(int(empty_plan.get("spent", -1)) == 0, "无委托时花费应为 0")
+
+    # 接一个委托，把该货清空，计划应只补这一件到需求量。
+    GameState.commissions["active"] = [{
+        "uid": "test-1", "title": "测试委托",
+        "need": {"pill_juqi_1": 3}, "daysLeft": 5,
+        "reward": 600, "favor": 8, "penaltyFavor": 4, "penaltyRep": 2,
+        "status": "active",
+    }]
+    GameState.inventory["pill_juqi_1"] = 0
+    var plan := Economy.commission_restock_plan(GameState, Data.goods.values(), Data.shop_levels)
+    _check(int((plan.get("plan", {}) as Dictionary).get("pill_juqi_1", 0)) == 3, "应按委托缺口补 3 件")
+    _check((plan.get("plan", {}) as Dictionary).size() == 1, "不应补非委托货品")
+    var unit_cost := int(Data.get_goods("pill_juqi_1").get("cost", 0))
+    _check(int(plan.get("spent", 0)) == unit_cost * 3, "花费应为单价 × 缺口")
+    _check((plan.get("shortIds", []) as Array).is_empty(), "钱够时不应有缺口")
+
+    # 已有库存时只补差额。
+    GameState.inventory["pill_juqi_1"] = 2
+    plan = Economy.commission_restock_plan(GameState, Data.goods.values(), Data.shop_levels)
+    _check(int((plan.get("plan", {}) as Dictionary).get("pill_juqi_1", 0)) == 1, "已有 2 件应只补 1 件")
+
+    # 钱不够时按比例少补，并报出缺口货品。
+    GameState.inventory["pill_juqi_1"] = 0
+    GameState.money = unit_cost
+    plan = Economy.commission_restock_plan(GameState, Data.goods.values(), Data.shop_levels)
+    _check(int(plan.get("spent", 0)) <= unit_cost, "不应超出现金")
+    _check((plan.get("shortIds", []) as Array).has("pill_juqi_1"), "补不齐应报缺口")
+
+    # 多个委托合并需求。
+    GameState.money = 5000
+    GameState.commissions["active"] = [
+        {"uid": "a", "need": {"pill_juqi_1": 2}, "daysLeft": 5, "status": "active"},
+        {"uid": "b", "need": {"pill_juqi_1": 3}, "daysLeft": 5, "status": "active"},
+    ]
+    GameState.inventory["pill_juqi_1"] = 1
+    plan = Economy.commission_restock_plan(GameState, Data.goods.values(), Data.shop_levels)
+    _check(int((plan.get("plan", {}) as Dictionary).get("pill_juqi_1", 0)) == 4, "多委托应合并需求（5 需 - 1 有 = 4）")
+
+    # 接单可行性判断：机器人接单前用它决定接不接。
+    GameState.money = 5000
+    GameState.inventory["pill_juqi_1"] = 0
+    _check(Economy.can_fulfill_commission(GameState, {"need": {"pill_juqi_1": 3}}, Data.goods.values()), "钱够货可买应判为可完成")
+    _check(not Economy.can_fulfill_commission(GameState, {"need": {"pill_juqi_1": 999}}, Data.goods.values()), "超出库存上限应判为不可完成")
+    _check(not Economy.can_fulfill_commission(GameState, {"need": {"pill_nonexistent": 1}}, Data.goods.values()), "不存在的货品应判为不可完成")
+    GameState.money = 0
+    _check(not Economy.can_fulfill_commission(GameState, {"need": {"pill_juqi_1": 3}}, Data.goods.values()), "没钱买应判为不可完成")
 
 
 func _test_consignment() -> void:
