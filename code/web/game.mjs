@@ -73,6 +73,7 @@ export const RULES = Object.freeze({
   auctionRivalRange: 0.25,
   commissionInterval: 30,
   commissionOffers: 2,
+  restockReserveFloor: 500,
   consignmentDays: 7,
   consignmentMax: 3,
   consignmentCommission: 0.15,
@@ -1737,6 +1738,17 @@ export function planAutoRestock(state, goodsList, shopLevels) {
   }
 
   return allocatePlan(needs, state.money);
+}
+
+/** 补货保留金：自动补货后必须留下的现金（M12-2-3，D8=A）。 */
+export function restockReserve(state) {
+  const rent = Math.max(0, Number(state.region?.rent ?? 0));
+  let wages = 0;
+  if (Array.isArray(state.employees)) {
+    for (const item of state.employees) wages += Math.max(0, Number(item?.wage ?? 0));
+  }
+  const floorValue = Number(RULES.restockReserveFloor);
+  return { rent, wages, floor: floorValue, total: Math.max(rent + wages, floorValue) };
 }
 
 export function restock(state, goodsList, shopLevels) {

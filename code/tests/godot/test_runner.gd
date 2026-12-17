@@ -56,6 +56,7 @@ func _ready() -> void:
     _test_auction()
     _test_commissions()
     _test_commission_restock()
+    _test_restock_reserve()
     _test_consignment()
     _test_travel()
     _test_ui_basket()
@@ -1709,6 +1710,44 @@ func _test_commission_restock() -> void:
     _check(not Economy.can_fulfill_commission(GameState, {"need": {"pill_nonexistent": 1}}, Data.goods.values()), "不存在的货品应判为不可完成")
     GameState.money = 0
     _check(not Economy.can_fulfill_commission(GameState, {"need": {"pill_juqi_1": 3}}, Data.goods.values()), "没钱买应判为不可完成")
+
+
+func _test_restock_reserve() -> void:
+    # 保留金计算（M12-2-3，D8=A）：max(当日房租 + 当日工资, 固定下限 500)。
+    GameState.new_game(110020)
+    GameState.shop_level = 3
+    GameState.money = 100000
+    GameState.employees = [{"id": "e1", "name": "伙计甲", "wage": 120, "role": "clerk"}]
+    GameState.region["rent"] = 40
+
+    var reserve := Economy.restock_reserve(GameState)
+    _check(int(reserve.get("rent", -1)) == 40, "保留金应含当日房租")
+    _check(int(reserve.get("wages", -1)) == 120, "保留金应含当日工资")
+    _check(int(reserve.get("floor", -1)) == 500, "保留金下限应为 500")
+    _check(int(reserve.get("total", -1)) == 500, "房租 + 工资 160 < 500，应取 500")
+
+    # 房租 + 工资 高于下限时取实际值。
+    GameState.region["rent"] = 600
+    GameState.employees = [{"id": "e1", "name": "伙计甲", "wage": 300, "role": "clerk"}]
+    reserve = Economy.restock_reserve(GameState)
+    _check(int(reserve.get("total", -1)) == 900, "房租 600 + 工资 300 应取 900")
+
+    # 无雇员无房租时取下限。
+    GameState.region["rent"] = 0
+    GameState.employees = []
+    _check(int(Economy.restock_reserve(GameState).get("total", -1)) == 500, "无房租无工资时应取下限 500")
+
+    # 关键回归：保留金不得介入自动补货预算。
+    # 实测（2026-12-17）把它当补货上限会让 100 天现金 72,465 → 17,474、成交 -40%，
+    # 因此保留金只作为诊断/提示能力保留，自动补货仍按全额现金分配（见 REVIEW-2026-12-17-m12-2-3）。
+    GameState.money = 520
+    var info := Economy.plan_auto_restock(GameState, Data.goods.values(), Data.shop_levels)
+    _check(int(info.get("spent", 0)) > 0, "现金 520 时自动补货应能花钱（不受保留金限制）")
+    _check(int(info.get("spent", 0)) <= 520, "补货花费不应超过现金")
+
+    GameState.money = 300
+    info = Economy.plan_auto_restock(GameState, Data.goods.values(), Data.shop_levels)
+    _check(int(info.get("spent", 0)) <= 300, "现金 300 时补货花费不应超过现金")
 
 
 func _test_consignment() -> void:

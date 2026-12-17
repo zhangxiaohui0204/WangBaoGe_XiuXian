@@ -51,6 +51,7 @@ const RULES := {
     "auctionRivalRange": 0.25,
     "commissionInterval": 30,
     "commissionOffers": 2,
+    "restockReserveFloor": 500,
     "consignmentDays": 7,
     "consignmentMax": 3,
     "consignmentCommission": 0.15,

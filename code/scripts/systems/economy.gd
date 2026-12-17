@@ -103,6 +103,20 @@ static func locked_goods(state, goods_list: Array) -> Array:
 
 # ────────────────────────── 补货 ──────────────────────────
 
+## 补货保留金：自动补货后必须留下的现金（M12-2-3，D8=A）。
+## 取「当日房租 + 当日工资」与固定下限 500 的较大值。
+static func restock_reserve(state) -> Dictionary:
+    var rent: int = max(0, int((state.region as Dictionary).get("rent", 0)))
+    var wages: int = 0
+    if state.employees is Array:
+        for item in state.employees:
+            if item is Dictionary:
+                wages += max(0, int((item as Dictionary).get("wage", 0)))
+    var floor_value := int(Rules.RULES["restockReserveFloor"])
+    var total: int = maxi(rent + wages, floor_value)
+    return {"rent": rent, "wages": wages, "floor": floor_value, "total": total}
+
+
 static func restock_needs(state, goods_list: Array, shop_levels: Array) -> Dictionary:
     var cap := cap_for(state, shop_levels)
     var needs: Array = []
