@@ -9,32 +9,32 @@
     "faction": "none",
     "seed": 4242,
     "day": 101,
-    "money": 57555,
+    "money": 3675,
     "level": 5,
-    "realm": "金丹后期",
-    "cultivation": 187149,
-    "reputation": 61,
-    "deals": 532,
-    "left": 102,
-    "autoServed": 10,
-    "revenue": 1259687,
-    "cost": 794815,
-    "restock": 942718,
-    "wages": 19262,
-    "tax": 43728,
-    "rent": 6870,
-    "crafted": 230,
+    "realm": "元婴初期",
+    "cultivation": 198611,
+    "reputation": 68,
+    "deals": 534,
+    "left": 109,
+    "autoServed": 12,
+    "revenue": 1342101,
+    "cost": 848580,
+    "restock": 992122,
+    "wages": 19380,
+    "tax": 46602,
+    "rent": 6990,
+    "crafted": 231,
     "alchemy": 4,
     "forge": 4,
     "auctionSpend": 23556,
-    "consignment": 22483,
-    "commissionReward": 6300,
-    "events": 28,
+    "consignment": 26278,
+    "commissionReward": 4100,
+    "events": 29,
     "region": "region_chisha",
     "storyStep": 12,
     "storyCompleted": 12,
     "storyFlags": 12,
-    "sectFavor": 46,
+    "sectFavor": 65,
     "auctionWins": 5,
     "marketShare": 82,
     "marketBest": 84,
@@ -45,7 +45,7 @@
     "legacyRuns": 0,
     "achievements": 36,
     "achievementMilestones": 3,
-    "decorations": 6
+    "decorations": 7
   },
   "storyTimeline": [
     {
@@ -53,46 +53,42 @@
       "step": 1
     },
     {
-      "day": 8,
+      "day": 7,
       "step": 3
     },
     {
-      "day": 30,
+      "day": 31,
       "step": 4
     },
     {
-      "day": 38,
+      "day": 37,
       "step": 5
     },
     {
-      "day": 51,
+      "day": 50,
       "step": 6
     },
     {
-      "day": 54,
+      "day": 53,
       "step": 9
     },
     {
-      "day": 61,
-      "step": 11
-    },
-    {
-      "day": 68,
+      "day": 90,
       "step": 12
     }
   ],
   "marketMarks": {
-    "40": 43,
-    "60": 52,
-    "80": 73
+    "40": 45,
+    "60": 50,
+    "80": 74
   },
   "curveMarks": {
-    "realm15": 0,
+    "realm15": 100,
     "realm16": 0,
     "cultivation250k": 0,
     "cultivation350k": 0,
     "revenue2m": 0,
-    "commission6000": 91,
+    "commission6000": 0,
     "days120": 0,
     "days140": 0,
     "days150": 0

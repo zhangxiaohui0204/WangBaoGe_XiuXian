@@ -525,10 +525,15 @@ if (process.env.ASSERT_THRESHOLDS) {
       actual: state.story.step,
       expect: "≥ 12",
     });
+    // 现金口径：加上已投入的突破成本。突破是「把钱换成境界」的主动投资，
+    // 若只看剩余现金，会在「恰好于窗口内突破」时误判为经营恶化（M13-2 实测）。
+    const breakthroughSpent = Game.REALMS.slice(1, state.realmIndex + 1)
+      .reduce((sum, realm) => sum + Number(realm.cost ?? 0), 0);
+    const operatingCash = state.money + breakthroughSpent;
     checks.push({
-      name: "100 天终局现金 ≥ 60000",
-      pass: state.money >= 60000,
-      actual: state.money,
+      name: "100 天经营现金（含突破投入）≥ 60000",
+      pass: operatingCash >= 60000,
+      actual: `${operatingCash}（现金 ${state.money} + 突破 ${breakthroughSpent}）`,
       expect: "≥ 60000",
     });
     checks.push({

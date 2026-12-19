@@ -9,35 +9,35 @@
     "faction": "faction_immortal",
     "seed": 777,
     "day": 101,
-    "money": 2943,
+    "money": 31497,
     "level": 5,
     "realm": "元婴初期",
-    "cultivation": 209607,
-    "reputation": 54,
-    "deals": 535,
-    "left": 122,
-    "autoServed": 14,
-    "revenue": 1432338,
-    "cost": 911328,
-    "restock": 1073755,
-    "wages": 20011,
-    "tax": 51258,
-    "rent": 7290,
-    "crafted": 228,
+    "cultivation": 219772,
+    "reputation": 52,
+    "deals": 536,
+    "left": 124,
+    "autoServed": 16,
+    "revenue": 1496046,
+    "cost": 949620,
+    "restock": 1115581,
+    "wages": 20311,
+    "tax": 52787,
+    "rent": 7470,
+    "crafted": 232,
     "alchemy": 4,
     "forge": 4,
-    "auctionSpend": 27987,
-    "consignment": 27804,
+    "auctionSpend": 20146,
+    "consignment": 28655,
     "commissionReward": 6200,
-    "events": 22,
+    "events": 21,
     "region": "region_chisha",
     "storyStep": 12,
     "storyCompleted": 12,
     "storyFlags": 12,
     "sectFavor": 69,
-    "auctionWins": 6,
-    "marketShare": 83,
-    "marketBest": 84,
+    "auctionWins": 5,
+    "marketShare": 84,
+    "marketBest": 85,
     "marketDays": 60,
     "ending": "",
     "endingUnlocked": 0,
@@ -53,7 +53,7 @@
       "step": 1
     },
     {
-      "day": 6,
+      "day": 7,
       "step": 3
     },
     {
@@ -61,15 +61,15 @@
       "step": 4
     },
     {
-      "day": 36,
+      "day": 33,
       "step": 5
     },
     {
-      "day": 50,
+      "day": 45,
       "step": 6
     },
     {
-      "day": 54,
+      "day": 48,
       "step": 9
     },
     {
@@ -82,12 +82,12 @@
     }
   ],
   "marketMarks": {
-    "40": 41,
-    "60": 47,
-    "80": 68
+    "40": 39,
+    "60": 46,
+    "80": 69
   },
   "curveMarks": {
-    "realm15": 100,
+    "realm15": 98,
     "realm16": 0,
     "cultivation250k": 0,
     "cultivation350k": 0,

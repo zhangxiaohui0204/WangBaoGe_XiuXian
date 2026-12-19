@@ -17,6 +17,7 @@ var failures := 0
 
 func _ready() -> void:
     _test_data()
+    _test_customer_catalog()
     _test_tutorial()
     _test_tutorial_flow()
     _test_faction()
@@ -87,7 +88,7 @@ func _check(condition: bool, message: String) -> void:
 func _test_data() -> void:
     _check(Data.loaded, "数据表应已加载")
     _check(Data.goods.size() == 55, "货品应为 46 共享 + 9 专属 = 55 件，实际 %d" % Data.goods.size())
-    _check(Data.customers.size() == 7, "顾客模板应为 7 个，实际 %d" % Data.customers.size())
+    _check(Data.customers.size() == 14, "顾客模板应为 14 个，实际 %d" % Data.customers.size())
     _check(Data.shop_levels.size() == 5, "店铺等级应为 5 级")
     _check(Data.employees.size() == 13, "雇员模板应为 13 名，实际 %d" % Data.employees.size())
     _check(Data.employee_traits.size() == 6, "雇员特性应为 6 条，实际 %d" % Data.employee_traits.size())
@@ -325,6 +326,95 @@ func _test_tutorial_flow() -> void:
     TutorialSystem.note_action(GameState, "add_to_basket")
     TutorialSystem.status(GameState, Data.tutorial)
     _check(bool((GameState.tutorial.get("marks", {}) as Dictionary).get("basket_not_empty", false)), "status 不应清掉已上报的引导标记")
+
+
+func _test_customer_catalog() -> void:
+    # M13-2：顾客 7 → 12 类，纯数据扩容（D4/D5：不新增 type/机制）。
+    _check(Data.customers.size() == 14, "顾客模板应为 14 个，实际 %d" % Data.customers.size())
+
+    var seen_ids: Dictionary = {}
+    var tier_count: Dictionary = {}
+    var level_one_count := 0
+    var identity_keys: Dictionary = {}
+    var all_categories := ["pill", "talisman", "weapon", "artifact", "beast", "manual", "puppet", "herb", "material"]
+
+    for row in Data.customers:
+        _check(row is Dictionary, "顾客条目应为对象")
+        if not (row is Dictionary):
+            continue
+        var item: Dictionary = row
+        var cust_id := String(item.get("id", ""))
+        _check(not cust_id.is_empty() and not seen_ids.has(cust_id), "顾客 id 应唯一且非空：%s" % cust_id)
+        seen_ids[cust_id] = true
+
+        _check(not String(item.get("name", "")).is_empty(), "%s 缺少姓名" % cust_id)
+        _check(not String(item.get("identity", "")).is_empty(), "%s 缺少身份" % cust_id)
+        _check(not String(item.get("greet_line", "")).is_empty(), "%s 缺少招呼语" % cust_id)
+        _check(not String(item.get("want_line", "")).is_empty(), "%s 缺少需求语" % cust_id)
+        _check(not String(item.get("hint_line", "")).is_empty(), "%s 缺少提示语" % cust_id)
+
+        var identity_key := String(item.get("identity_key", ""))
+        _check(not identity_key.is_empty(), "%s 缺少 identity_key" % cust_id)
+        identity_keys[identity_key] = true
+
+        var tier := String(item.get("realm_tier", ""))
+        _check(["qi", "foundation", "golden", "nascent"].has(tier), "%s 的 realm_tier 应合法：%s" % [cust_id, tier])
+        tier_count[tier] = int(tier_count.get(tier, 0)) + 1
+
+        var realm_index := int(item.get("realm_index", -1))
+        _check(realm_index >= 0 and realm_index <= 16, "%s 的 realm_index 应合法：%d" % [cust_id, realm_index])
+
+        # 想要品类必须落在合法枚举内
+        var want_categories: Array = item.get("want_categories", [])
+        _check(want_categories is Array and not want_categories.is_empty(), "%s 缺少想要品类" % cust_id)
+        for category in want_categories:
+            _check(all_categories.has(String(category)), "%s 的品类应合法：%s" % [cust_id, category])
+
+        # 数值区间合法性
+        var want_count: Array = item.get("want_count", [])
+        _check(want_count is Array and (want_count as Array).size() >= 2, "%s 的 want_count 应为区间" % cust_id)
+        if want_count is Array and (want_count as Array).size() >= 2:
+            _check(int(want_count[0]) >= 1 and int(want_count[1]) >= int(want_count[0]), "%s 的 want_count 区间应合法" % cust_id)
+        var budget: Array = item.get("budget", [])
+        _check(budget is Array and (budget as Array).size() >= 2, "%s 的 budget 应为区间" % cust_id)
+        if budget is Array and (budget as Array).size() >= 2:
+            _check(int(budget[0]) > 0 and int(budget[1]) >= int(budget[0]), "%s 的 budget 区间应合法" % cust_id)
+        _check(int(item.get("patience", 0)) >= 1, "%s 的耐心应 ≥ 1" % cust_id)
+        var urgency := float(item.get("urgency", -1.0))
+        _check(urgency >= 0.0 and urgency <= 1.0, "%s 的 urgency 应在 0~1" % cust_id)
+
+        # 权重表：5 档，且至少一档 > 0
+        var weights: Array = item.get("weight_by_level", [])
+        _check(weights is Array and (weights as Array).size() == 5, "%s 的权重表应为 5 档" % cust_id)
+        var weight_sum := 0.0
+        for weight in weights:
+            _check(float(weight) >= 0.0, "%s 的权重不应为负" % cust_id)
+            weight_sum += float(weight)
+        _check(weight_sum > 0.0, "%s 至少应有一个等级可出现" % cust_id)
+        if not weights.is_empty() and float(weights[0]) > 0.0:
+            level_one_count += 1
+
+        # 品类倍率：必须覆盖全部 9 类，避免乘算缺失
+        var mult = item.get("mult", {})
+        _check(mult is Dictionary, "%s 的 mult 应为对象" % cust_id)
+        if mult is Dictionary:
+            for category in all_categories:
+                _check((mult as Dictionary).has(category), "%s 的 mult 缺少 %s" % [cust_id, category])
+
+    # 大境界覆盖：至少练气 / 筑基 / 金丹三档都要有客群
+    for tier in ["qi", "foundation", "golden"]:
+        _check(int(tier_count.get(tier, 0)) >= 2, "%s 档顾客应 ≥ 2 类，实际 %d" % [tier, int(tier_count.get(tier, 0))])
+    # Lv.1 客群要够多，避免新手期客流单一
+    _check(level_one_count >= 6, "Lv.1 可出现的顾客应 ≥ 6 类，实际 %d" % level_one_count)
+    # 身份多样性
+    _check(identity_keys.size() >= 6, "顾客身份应 ≥ 6 种，实际 %d" % identity_keys.size())
+
+    # 原 7 条必须保留（旧存档队列里可能有这些模板派生的顾客）
+    for legacy_id in [
+        "cust_scattered_01", "cust_alchemist_01", "cust_sword_01", "cust_artificer_01",
+        "cust_foundation_01", "cust_golden_01", "cust_yao_01",
+    ]:
+        _check(seen_ids.has(legacy_id), "原有顾客 %s 应保留" % legacy_id)
 
 
 func _test_faction() -> void:

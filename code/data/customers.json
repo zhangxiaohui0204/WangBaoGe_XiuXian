@@ -7,14 +7,39 @@
         "realm": "练气三层",
         "realm_index": 3,
         "realm_tier": "qi",
-        "want_categories": ["pill", "talisman"],
-        "want_count": [1, 2],
-        "budget": [40, 260],
+        "want_categories": [
+            "pill",
+            "talisman"
+        ],
+        "want_count": [
+            1,
+            2
+        ],
+        "budget": [
+            40,
+            260
+        ],
         "urgency": 0.4,
         "patience": 3,
         "min_shop_level": 1,
-        "weight_by_level": [5, 4, 3, 2, 1],
-        "mult": {"pill": 1.0, "talisman": 0.95, "weapon": 0.7, "artifact": 0.6, "beast": 0.5, "manual": 0.6, "puppet": 0.5, "herb": 0.7, "material": 0.6},
+        "weight_by_level": [
+            5,
+            4,
+            3,
+            2,
+            1
+        ],
+        "mult": {
+            "pill": 1.0,
+            "talisman": 0.95,
+            "weapon": 0.7,
+            "artifact": 0.6,
+            "beast": 0.5,
+            "manual": 0.6,
+            "puppet": 0.5,
+            "herb": 0.7,
+            "material": 0.6
+        },
         "greet_line": "掌柜的，今儿有什么便宜又顶事的？",
         "want_line": "回灵丹、凝神符都行，多来两件备用。",
         "hint_line": "（衣料洗得发白，腰间钱袋却鼓鼓的。）"
@@ -27,14 +52,39 @@
         "realm": "练气六层",
         "realm_index": 6,
         "realm_tier": "qi",
-        "want_categories": ["pill", "herb"],
-        "want_count": [2, 3],
-        "budget": [300, 1500],
+        "want_categories": [
+            "pill",
+            "herb"
+        ],
+        "want_count": [
+            2,
+            3
+        ],
+        "budget": [
+            300,
+            1500
+        ],
         "urgency": 0.6,
         "patience": 4,
         "min_shop_level": 1,
-        "weight_by_level": [3, 3, 3, 2, 2],
-        "mult": {"pill": 1.45, "talisman": 0.8, "weapon": 0.6, "artifact": 0.7, "beast": 0.6, "manual": 0.7, "puppet": 0.6, "herb": 1.3, "material": 0.8},
+        "weight_by_level": [
+            3,
+            3,
+            3,
+            2,
+            2
+        ],
+        "mult": {
+            "pill": 1.45,
+            "talisman": 0.8,
+            "weapon": 0.6,
+            "artifact": 0.7,
+            "beast": 0.6,
+            "manual": 0.7,
+            "puppet": 0.6,
+            "herb": 1.3,
+            "material": 0.8
+        },
         "greet_line": "你这铺子里，可有成色干净的丹？",
         "want_line": "我要能入药的好丹，两三颗一起收。",
         "hint_line": "（袖口沾着丹炉灰，指甲缝里都是朱砂。）"
@@ -47,14 +97,39 @@
         "realm": "练气七层",
         "realm_index": 7,
         "realm_tier": "qi",
-        "want_categories": ["weapon", "manual"],
-        "want_count": [1, 2],
-        "budget": [400, 2600],
+        "want_categories": [
+            "weapon",
+            "manual"
+        ],
+        "want_count": [
+            1,
+            2
+        ],
+        "budget": [
+            400,
+            2600
+        ],
         "urgency": 0.5,
         "patience": 2,
         "min_shop_level": 1,
-        "weight_by_level": [2, 3, 3, 3, 2],
-        "mult": {"pill": 0.85, "talisman": 0.9, "weapon": 1.35, "artifact": 0.9, "beast": 0.7, "manual": 1.3, "puppet": 0.7, "herb": 0.6, "material": 0.9},
+        "weight_by_level": [
+            2,
+            3,
+            3,
+            3,
+            2
+        ],
+        "mult": {
+            "pill": 0.85,
+            "talisman": 0.9,
+            "weapon": 1.35,
+            "artifact": 0.9,
+            "beast": 0.7,
+            "manual": 1.3,
+            "puppet": 0.7,
+            "herb": 0.6,
+            "material": 0.9
+        },
         "greet_line": "听说你这儿收了一柄好剑胚。",
         "want_line": "剑器拿出来我看看，杀气不够的我不要。",
         "hint_line": "（白衣不染尘，剑鞘压手，不是缺钱的人。）"
@@ -67,14 +142,40 @@
         "realm": "练气五层",
         "realm_index": 5,
         "realm_tier": "qi",
-        "want_categories": ["artifact", "material", "puppet"],
-        "want_count": [1, 2],
-        "budget": [800, 3200],
+        "want_categories": [
+            "artifact",
+            "material",
+            "puppet"
+        ],
+        "want_count": [
+            1,
+            2
+        ],
+        "budget": [
+            800,
+            3200
+        ],
         "urgency": 0.55,
         "patience": 3,
         "min_shop_level": 2,
-        "weight_by_level": [0, 2, 4, 3, 3],
-        "mult": {"pill": 0.8, "talisman": 0.85, "weapon": 0.95, "artifact": 1.4, "beast": 0.6, "manual": 0.7, "puppet": 1.2, "herb": 0.7, "material": 1.35},
+        "weight_by_level": [
+            0,
+            2,
+            4,
+            3,
+            3
+        ],
+        "mult": {
+            "pill": 0.8,
+            "talisman": 0.85,
+            "weapon": 0.95,
+            "artifact": 1.4,
+            "beast": 0.6,
+            "manual": 0.7,
+            "puppet": 1.2,
+            "herb": 0.7,
+            "material": 1.35
+        },
         "greet_line": "有灵器的胚子没有？我不看外表，只看形制。",
         "want_line": "法器、材料、傀儡都要，形制古的我能多出两成。",
         "hint_line": "（满手铜屑，腰间挂着三四把量尺。）"
@@ -87,14 +188,39 @@
         "realm": "筑基中期",
         "realm_index": 9,
         "realm_tier": "foundation",
-        "want_categories": ["pill", "manual"],
-        "want_count": [1, 2],
-        "budget": [800, 4000],
+        "want_categories": [
+            "pill",
+            "manual"
+        ],
+        "want_count": [
+            1,
+            2
+        ],
+        "budget": [
+            800,
+            4000
+        ],
         "urgency": 0.5,
         "patience": 2,
         "min_shop_level": 3,
-        "weight_by_level": [0, 0, 2, 3, 3],
-        "mult": {"pill": 1.1, "talisman": 1.0, "weapon": 1.0, "artifact": 1.0, "beast": 0.8, "manual": 1.15, "puppet": 0.9, "herb": 1.0, "material": 0.9},
+        "weight_by_level": [
+            0,
+            0,
+            2,
+            3,
+            3
+        ],
+        "mult": {
+            "pill": 1.1,
+            "talisman": 1.0,
+            "weapon": 1.0,
+            "artifact": 1.0,
+            "beast": 0.8,
+            "manual": 1.15,
+            "puppet": 0.9,
+            "herb": 1.0,
+            "material": 0.9
+        },
         "greet_line": "小铺子，货还齐全么？",
         "want_line": "冲关要用的东西，功法、丹药都看看。",
         "hint_line": "（袖口无灰，气息沉稳——筑基了。）"
@@ -107,14 +233,40 @@
         "realm": "金丹初期",
         "realm_index": 10,
         "realm_tier": "golden",
-        "want_categories": ["manual", "puppet", "artifact"],
-        "want_count": [1, 3],
-        "budget": [3000, 15000],
+        "want_categories": [
+            "manual",
+            "puppet",
+            "artifact"
+        ],
+        "want_count": [
+            1,
+            3
+        ],
+        "budget": [
+            3000,
+            15000
+        ],
         "urgency": 0.4,
         "patience": 2,
         "min_shop_level": 4,
-        "weight_by_level": [0, 0, 0, 1, 3],
-        "mult": {"pill": 0.9, "talisman": 0.9, "weapon": 1.1, "artifact": 1.1, "beast": 1.0, "manual": 1.2, "puppet": 1.15, "herb": 0.8, "material": 0.9},
+        "weight_by_level": [
+            0,
+            0,
+            0,
+            1,
+            3
+        ],
+        "mult": {
+            "pill": 0.9,
+            "talisman": 0.9,
+            "weapon": 1.1,
+            "artifact": 1.1,
+            "beast": 1.0,
+            "manual": 1.2,
+            "puppet": 1.15,
+            "herb": 0.8,
+            "material": 0.9
+        },
         "greet_line": "老夫路过，看看你这铺子的货色。",
         "want_line": "功法、傀儡，能入眼的都拿出来。",
         "hint_line": "（不还价的客人最难伺候——他不在乎钱。）"
@@ -127,16 +279,372 @@
         "realm": "筑基初期",
         "realm_index": 9,
         "realm_tier": "foundation",
-        "want_categories": ["pill", "talisman", "weapon", "artifact", "beast", "manual", "puppet", "herb", "material"],
-        "want_count": [2, 3],
-        "budget": [2500, 12000],
+        "want_categories": [
+            "pill",
+            "talisman",
+            "weapon",
+            "artifact",
+            "beast",
+            "manual",
+            "puppet",
+            "herb",
+            "material"
+        ],
+        "want_count": [
+            2,
+            3
+        ],
+        "budget": [
+            2500,
+            12000
+        ],
         "urgency": 0.45,
         "patience": 3,
         "min_shop_level": 4,
-        "weight_by_level": [0, 0, 1, 3, 4],
-        "mult": {"pill": 1.15, "talisman": 1.15, "weapon": 1.15, "artifact": 1.15, "beast": 1.25, "manual": 1.1, "puppet": 1.1, "herb": 1.1, "material": 1.1},
+        "weight_by_level": [
+            0,
+            0,
+            1,
+            3,
+            4
+        ],
+        "mult": {
+            "pill": 1.15,
+            "talisman": 1.15,
+            "weapon": 1.15,
+            "artifact": 1.15,
+            "beast": 1.25,
+            "manual": 1.1,
+            "puppet": 1.1,
+            "herb": 1.1,
+            "material": 1.1
+        },
         "greet_line": "小铺开得不错，敢不敢与我做个大买卖？",
         "want_line": "什么都要，什么价都敢出，就看掌柜敢不敢接。",
         "hint_line": "（衣角有半截尾巴没藏好，笑得像在算账。）"
+    },
+    {
+        "id": "cust_herbalist_01",
+        "name": "采药人·孙婆婆",
+        "identity": "山里采药人",
+        "identity_key": "herbalist",
+        "realm": "练气二层",
+        "realm_index": 2,
+        "realm_tier": "qi",
+        "want_categories": [
+            "herb",
+            "material"
+        ],
+        "want_count": [
+            2,
+            3
+        ],
+        "budget": [
+            60,
+            400
+        ],
+        "urgency": 0.7,
+        "patience": 5,
+        "min_shop_level": 1,
+        "weight_by_level": [
+            2,
+            2,
+            1,
+            1,
+            0
+        ],
+        "mult": {
+            "pill": 0.7,
+            "talisman": 0.6,
+            "weapon": 0.4,
+            "artifact": 0.5,
+            "beast": 0.6,
+            "manual": 0.5,
+            "puppet": 0.4,
+            "herb": 1.45,
+            "material": 1.35
+        },
+        "greet_line": "掌柜的，收灵草不收？刚从山里下来。",
+        "want_line": "灵草、矿材我都识货，你给个实价。",
+        "hint_line": "（背篓里还带着露水，手上全是草汁。）"
+    },
+    {
+        "id": "cust_hunter_01",
+        "name": "猎户·石虎",
+        "identity": "妖兽猎户",
+        "identity_key": "hunter",
+        "realm": "练气四层",
+        "realm_index": 4,
+        "realm_tier": "qi",
+        "want_categories": [
+            "beast",
+            "weapon"
+        ],
+        "want_count": [
+            1,
+            2
+        ],
+        "budget": [
+            150,
+            900
+        ],
+        "urgency": 0.6,
+        "patience": 2,
+        "min_shop_level": 1,
+        "weight_by_level": [
+            1,
+            2,
+            1,
+            1,
+            0
+        ],
+        "mult": {
+            "pill": 0.8,
+            "talisman": 0.7,
+            "weapon": 1.35,
+            "artifact": 0.6,
+            "beast": 1.5,
+            "manual": 0.5,
+            "puppet": 0.5,
+            "herb": 0.8,
+            "material": 0.9
+        },
+        "greet_line": "有趁手的家伙没？上回那把刀卷了刃。",
+        "want_line": "妖兽材料我卖，刀剑我要买，别糊弄我。",
+        "hint_line": "（肩上搭着兽皮，指节粗得像老树根。）"
+    },
+    {
+        "id": "cust_scribe_01",
+        "name": "书吏·周文",
+        "identity": "坊市书吏",
+        "identity_key": "scribe",
+        "realm": "练气三层",
+        "realm_index": 3,
+        "realm_tier": "qi",
+        "want_categories": [
+            "manual",
+            "talisman"
+        ],
+        "want_count": [
+            1,
+            2
+        ],
+        "budget": [
+            200,
+            1200
+        ],
+        "urgency": 0.35,
+        "patience": 4,
+        "min_shop_level": 2,
+        "weight_by_level": [
+            0,
+            1,
+            2,
+            1,
+            1
+        ],
+        "mult": {
+            "pill": 0.8,
+            "talisman": 1.3,
+            "weapon": 0.6,
+            "artifact": 0.7,
+            "beast": 0.5,
+            "manual": 1.4,
+            "puppet": 0.6,
+            "herb": 0.7,
+            "material": 0.6
+        },
+        "greet_line": "奉坊市之命，来核一核货册。",
+        "want_line": "功法、符箓我要看，账目也要清清楚楚。",
+        "hint_line": "（手里捏着账册，眼睛先扫货架再看你。）"
+    },
+    {
+        "id": "cust_merchant_01",
+        "name": "行脚商·钱多多",
+        "identity": "行脚商人",
+        "identity_key": "merchant",
+        "realm": "筑基后期",
+        "realm_index": 11,
+        "realm_tier": "foundation",
+        "want_categories": [
+            "pill",
+            "talisman",
+            "weapon",
+            "artifact",
+            "beast",
+            "manual",
+            "puppet",
+            "herb",
+            "material"
+        ],
+        "want_count": [
+            2,
+            4
+        ],
+        "budget": [
+            1500,
+            9000
+        ],
+        "urgency": 0.3,
+        "patience": 3,
+        "min_shop_level": 3,
+        "weight_by_level": [
+            0,
+            0,
+            1,
+            2,
+            2
+        ],
+        "mult": {
+            "pill": 1.05,
+            "talisman": 1.05,
+            "weapon": 1.05,
+            "artifact": 1.05,
+            "beast": 1.05,
+            "manual": 1.05,
+            "puppet": 1.05,
+            "herb": 1.05,
+            "material": 1.05
+        },
+        "greet_line": "掌柜的，批量拿货，给个实在价。",
+        "want_line": "什么好卖我拿什么，量大的话价格再谈谈。",
+        "hint_line": "（身后跟着两个挑夫，出手就是整袋灵石。）"
+    },
+    {
+        "id": "cust_nascent_01",
+        "name": "元婴散人·云中君",
+        "identity": "元婴散修",
+        "identity_key": "nascent",
+        "realm": "元婴初期",
+        "realm_index": 15,
+        "realm_tier": "nascent",
+        "want_categories": [
+            "manual",
+            "artifact",
+            "puppet"
+        ],
+        "want_count": [
+            1,
+            2
+        ],
+        "budget": [
+            8000,
+            40000
+        ],
+        "urgency": 0.25,
+        "patience": 2,
+        "min_shop_level": 5,
+        "weight_by_level": [
+            0,
+            0,
+            0,
+            0,
+            1
+        ],
+        "mult": {
+            "pill": 0.9,
+            "talisman": 0.9,
+            "weapon": 1.0,
+            "artifact": 1.25,
+            "beast": 0.9,
+            "manual": 1.3,
+            "puppet": 1.2,
+            "herb": 0.8,
+            "material": 0.9
+        },
+        "greet_line": "这铺子……有点意思。",
+        "want_line": "把压箱底的东西拿出来，钱不是问题。",
+        "hint_line": "（站在那里，你竟看不透他的深浅。）"
+    },
+    {
+        "id": "cust_child_01",
+        "name": "药铺学徒·小满",
+        "identity": "药铺学徒",
+        "identity_key": "apprentice",
+        "realm": "练气一层",
+        "realm_index": 1,
+        "realm_tier": "qi",
+        "want_categories": [
+            "pill",
+            "herb"
+        ],
+        "want_count": [
+            1,
+            2
+        ],
+        "budget": [
+            30,
+            180
+        ],
+        "urgency": 0.8,
+        "patience": 5,
+        "min_shop_level": 1,
+        "weight_by_level": [
+            2,
+            1,
+            1,
+            0,
+            0
+        ],
+        "mult": {
+            "pill": 1.2,
+            "talisman": 0.5,
+            "weapon": 0.3,
+            "artifact": 0.4,
+            "beast": 0.4,
+            "manual": 0.4,
+            "puppet": 0.3,
+            "herb": 1.3,
+            "material": 0.6
+        },
+        "greet_line": "掌柜的，师父让我来抓两味药。",
+        "want_line": "便宜的丹药、灵草都行，我钱不多。",
+        "hint_line": "（背着比自己还大的药箱，说话有点急。）"
+    },
+    {
+        "id": "cust_golden_02",
+        "name": "金丹散修·铁面客",
+        "identity": "金丹散修",
+        "identity_key": "golden_rogue",
+        "realm": "金丹中期",
+        "realm_index": 13,
+        "realm_tier": "golden",
+        "want_categories": [
+            "weapon",
+            "artifact",
+            "material"
+        ],
+        "want_count": [
+            1,
+            2
+        ],
+        "budget": [
+            4000,
+            20000
+        ],
+        "urgency": 0.45,
+        "patience": 2,
+        "min_shop_level": 4,
+        "weight_by_level": [
+            0,
+            0,
+            0,
+            1,
+            2
+        ],
+        "mult": {
+            "pill": 0.9,
+            "talisman": 0.9,
+            "weapon": 1.3,
+            "artifact": 1.25,
+            "beast": 0.8,
+            "manual": 0.95,
+            "puppet": 0.9,
+            "herb": 0.7,
+            "material": 1.2
+        },
+        "greet_line": "不废话，有好东西直接拿上来。",
+        "want_line": "兵器、法器、矿材，成色要过关。",
+        "hint_line": "（半张脸罩着铁面，出手时灵石不数。）"
     }
 ]

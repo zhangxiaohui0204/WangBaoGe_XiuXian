@@ -59,7 +59,7 @@ function check(condition, message) {
 // 1. 数据完整性
 check(goodsList.length === 55, `货品应为 55 种，实际 ${goodsList.length}`);
 check(new Set(goodsList.map((goods) => goods.id)).size === goodsList.length, "货品 id 不应重复");
-check(customers.length === 7, `顾客身份应为 7 类，实际 ${customers.length}`);
+check(customers.length === 14, `顾客身份应为 14 类，实际 ${customers.length}`);
 check(shopLevels.length === 5, `店铺等级应为 5 级，实际 ${shopLevels.length}`);
 check(employeeTemplates.length === 13, `雇员模板应为 13 名，实际 ${employeeTemplates.length}`);
 check(employeeTraits.length === 6, `雇员特性应为 6 条，实际 ${employeeTraits.length}`);
