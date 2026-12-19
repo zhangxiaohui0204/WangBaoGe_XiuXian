@@ -192,7 +192,12 @@ func _hire_by_role(role: String, want_count: int) -> void:
         if GameState.money < int(template.get("hire_cost", 0)) + 200:
             continue
         candidates.append(template)
-    candidates.sort_custom(func(a, b): return int(a.get("level", 1)) > int(b.get("level", 1)))
+    candidates.sort_custom(func(a, b):
+        var diff := int(a.get("level", 1)) - int(b.get("level", 1))
+        if diff != 0:
+            return diff > 0
+        return String(a.get("id", "")) < String(b.get("id", ""))
+    )
     if candidates.is_empty():
         return
     Employees.hire(GameState, candidates[0], Data.shop_levels, Data.employee_traits)
@@ -337,7 +342,9 @@ func _try_craft(debug_craft: bool = false) -> void:
             candidates.sort_custom(func(a, b):
                 var value_a := int(Data.get_goods(String(a.get("output", ""))).get("base_price", 0)) * int(a.get("output_count", 1))
                 var value_b := int(Data.get_goods(String(b.get("output", ""))).get("base_price", 0)) * int(b.get("output_count", 1))
-                return value_a > value_b
+                if value_a != value_b:
+                    return value_a > value_b
+                return String(a.get("id", "")) < String(b.get("id", ""))
             )
             if candidates.is_empty():
                 break
@@ -465,7 +472,12 @@ func _handle_consignment() -> void:
         candidates.append(key)
     if candidates.is_empty():
         return
-    candidates.sort_custom(func(a, b): return GameState.stock_of(String(a)) > GameState.stock_of(String(b)))
+    candidates.sort_custom(func(a, b):
+        var diff := GameState.stock_of(String(a)) - GameState.stock_of(String(b))
+        if diff != 0:
+            return diff > 0
+        return String(a) < String(b)
+    )
     Auction.list_consignment(GameState, String(candidates[0]), 1.0, Data.goods.values())
 
 
@@ -503,7 +515,13 @@ func _sell_day() -> Dictionary:
             candidates.append({"id": key, "base": int(item.get("base_price", 0)), "price": price})
         if candidates.is_empty():
             continue
-        candidates.sort_custom(func(a, b): return int(a.get("base", 0)) > int(b.get("base", 0)))
+        candidates.sort_custom(func(a, b):
+            var diff := int(a.get("base", 0)) - int(b.get("base", 0))
+            if diff != 0:
+                return diff > 0
+            # base_price 相同时按 id 兜底，保证双端选品确定（M13-3 修复）。
+            return String(a.get("id", "")) < String(b.get("id", ""))
+        )
         var pick: Dictionary = candidates[0]
         var result := Trade.evaluate(guest, String(pick["id"]), int(pick["price"]), GameState.reputation)
         var outcome := String(result.get("result", "reject"))

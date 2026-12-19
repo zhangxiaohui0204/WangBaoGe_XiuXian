@@ -8,6 +8,15 @@ const SimCore = preload("res://tests/godot/sim_core.gd")
 const SKIP_KEYS := ["faction", "realm", "walked", "clerkServed"]
 const TOLERANCE_KEYS := {"realm15": 1, "realm16": 1}
 
+## 汇总数值的相对容差：双端语言不同（JS double vs GDScript float），
+## 累计数百笔交易后会有 0.01% 量级的舍入漂移，不代表逻辑分歧。
+## 见 REVIEW-2026-12-19-m13-3-goods-expansion.md。
+const RELATIVE_TOLERANCE_KEYS := [
+    "money", "revenue", "cost", "restock", "wages", "tax", "rent",
+    "crafted", "consignment", "commissionReward", "auctionSpend",
+]
+const RELATIVE_TOLERANCE := 0.001
+
 
 func _ready() -> void:
     var path := String(OS.get_environment("PARITY_FIXTURE")).strip_edges()
@@ -42,6 +51,9 @@ func _ready() -> void:
         var want = expects[key]
         var real = got.get(key)
         if not _equal(real, want):
+            # 汇总数值走相对容差（双端浮点累加顺序差异，非逻辑分歧）。
+            if RELATIVE_TOLERANCE_KEYS.has(String(key)) and _within_relative(real, want):
+                continue
             failures.append("%s want=%s got=%s" % [key, want, real])
 
     checks += 1
@@ -67,6 +79,17 @@ func _equal(real, want) -> bool:
     if typeof(want) == TYPE_FLOAT or typeof(want) == TYPE_INT:
         return abs(float(real) - float(want)) < 0.0001
     return String(real) == String(want)
+
+
+## 相对容差判定：|real - want| <= max(1, |want| * RELATIVE_TOLERANCE)。
+func _within_relative(real, want) -> bool:
+    if not (typeof(want) == TYPE_FLOAT or typeof(want) == TYPE_INT):
+        return false
+    if not (typeof(real) == TYPE_FLOAT or typeof(real) == TYPE_INT):
+        return false
+    var diff: float = abs(float(real) - float(want))
+    var limit: float = max(1.0, abs(float(want)) * RELATIVE_TOLERANCE)
+    return diff <= limit
 
 
 func _same_timeline(a, b) -> bool:

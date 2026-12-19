@@ -4,7 +4,10 @@
         "name": "回灵丹",
         "building": "alchemy",
         "level": 1,
-        "inputs": { "herb_qingxin_1": 3, "material_lingquan_1": 1 },
+        "inputs": {
+            "herb_qingxin_1": 3,
+            "material_lingquan_1": 1
+        },
         "output": "pill_huiling_1",
         "output_count": 3,
         "success": 0.85,
@@ -16,7 +19,10 @@
         "name": "聚气散",
         "building": "alchemy",
         "level": 2,
-        "inputs": { "herb_lingzhi_1": 2, "herb_qingxin_1": 2 },
+        "inputs": {
+            "herb_lingzhi_1": 2,
+            "herb_qingxin_1": 2
+        },
         "output": "pill_juqi_1",
         "output_count": 2,
         "success": 0.82,
@@ -28,7 +34,11 @@
         "name": "驻颜丹",
         "building": "alchemy",
         "level": 2,
-        "inputs": { "herb_ninglu_1": 2, "herb_qingxin_1": 2, "material_lingquan_1": 2 },
+        "inputs": {
+            "herb_ninglu_1": 2,
+            "herb_qingxin_1": 2,
+            "material_lingquan_1": 2
+        },
         "output": "pill_zhuyan_1",
         "output_count": 2,
         "success": 0.82,
@@ -40,7 +50,10 @@
         "name": "玉髓丹",
         "building": "alchemy",
         "level": 3,
-        "inputs": { "herb_zizhi_1": 1, "herb_lingzhi_1": 2 },
+        "inputs": {
+            "herb_zizhi_1": 1,
+            "herb_lingzhi_1": 2
+        },
         "output": "pill_yusui_1",
         "output_count": 3,
         "success": 0.75,
@@ -52,7 +65,11 @@
         "name": "破障丹",
         "building": "alchemy",
         "level": 3,
-        "inputs": { "herb_zizhi_1": 1, "herb_lingzhi_1": 2, "material_lingquan_1": 1 },
+        "inputs": {
+            "herb_zizhi_1": 1,
+            "herb_lingzhi_1": 2,
+            "material_lingquan_1": 1
+        },
         "output": "pill_pozhang_1",
         "output_count": 2,
         "success": 0.72,
@@ -64,7 +81,11 @@
         "name": "九转还魂丹",
         "building": "alchemy",
         "level": 4,
-        "inputs": { "herb_jiuye_1": 1, "herb_zizhi_1": 1, "material_lingquan_1": 1 },
+        "inputs": {
+            "herb_jiuye_1": 1,
+            "herb_zizhi_1": 1,
+            "material_lingquan_1": 1
+        },
         "output": "pill_jiuzhuan_1",
         "output_count": 4,
         "success": 0.68,
@@ -76,7 +97,11 @@
         "name": "太一丹",
         "building": "alchemy",
         "level": 5,
-        "inputs": { "herb_jiuye_1": 2, "material_xingchen_1": 1, "herb_zizhi_1": 2 },
+        "inputs": {
+            "herb_jiuye_1": 2,
+            "material_xingchen_1": 1,
+            "herb_zizhi_1": 2
+        },
         "output": "pill_taiyi_1",
         "output_count": 3,
         "success": 0.62,
@@ -88,7 +113,10 @@
         "name": "青锋剑胚",
         "building": "forge",
         "level": 1,
-        "inputs": { "material_tongjing_1": 3, "material_xuantie_1": 1 },
+        "inputs": {
+            "material_tongjing_1": 3,
+            "material_xuantie_1": 1
+        },
         "output": "weapon_qingfeng_1",
         "output_count": 2,
         "success": 0.8,
@@ -100,7 +128,10 @@
         "name": "赤铜小钟",
         "building": "forge",
         "level": 2,
-        "inputs": { "material_tongjing_1": 4, "material_lingquan_1": 1 },
+        "inputs": {
+            "material_tongjing_1": 4,
+            "material_lingquan_1": 1
+        },
         "output": "artifact_chitong_1",
         "output_count": 1,
         "success": 0.8,
@@ -112,7 +143,10 @@
         "name": "精铁短刀",
         "building": "forge",
         "level": 2,
-        "inputs": { "material_tongjing_1": 4, "material_xuantie_1": 2 },
+        "inputs": {
+            "material_tongjing_1": 4,
+            "material_xuantie_1": 2
+        },
         "output": "weapon_jingtie_1",
         "output_count": 2,
         "success": 0.85,
@@ -124,7 +158,10 @@
         "name": "藏锋剑",
         "building": "forge",
         "level": 3,
-        "inputs": { "material_xuantie_1": 4, "material_hanjing_1": 2 },
+        "inputs": {
+            "material_xuantie_1": 4,
+            "material_hanjing_1": 2
+        },
         "output": "weapon_cangfeng_1",
         "output_count": 2,
         "success": 0.7,
@@ -136,7 +173,10 @@
         "name": "破甲枪",
         "building": "forge",
         "level": 3,
-        "inputs": { "material_xuantie_1": 3, "material_hanjing_1": 1 },
+        "inputs": {
+            "material_xuantie_1": 3,
+            "material_hanjing_1": 1
+        },
         "output": "weapon_pojia_1",
         "output_count": 2,
         "success": 0.74,
@@ -148,7 +188,11 @@
         "name": "灵鹤羽",
         "building": "forge",
         "level": 3,
-        "inputs": { "material_tongjing_1": 2, "material_lingquan_1": 4, "herb_ninglu_1": 2 },
+        "inputs": {
+            "material_tongjing_1": 2,
+            "material_lingquan_1": 4,
+            "herb_ninglu_1": 2
+        },
         "output": "artifact_linghe_1",
         "output_count": 1,
         "success": 0.72,
@@ -160,7 +204,10 @@
         "name": "照骨镜",
         "building": "forge",
         "level": 3,
-        "inputs": { "material_hanjing_1": 1, "material_lingquan_1": 2 },
+        "inputs": {
+            "material_hanjing_1": 1,
+            "material_lingquan_1": 2
+        },
         "output": "artifact_zhaogu_1",
         "output_count": 1,
         "success": 0.68,
@@ -172,7 +219,10 @@
         "name": "寒铁重剑",
         "building": "forge",
         "level": 4,
-        "inputs": { "material_xingchen_1": 1, "material_hanjing_1": 2 },
+        "inputs": {
+            "material_xingchen_1": 1,
+            "material_hanjing_1": 2
+        },
         "output": "weapon_hantie_1",
         "output_count": 2,
         "success": 0.66,
@@ -184,7 +234,11 @@
         "name": "聚灵阵盘",
         "building": "forge",
         "level": 4,
-        "inputs": { "material_hanjing_1": 2, "material_tongjing_1": 4, "material_lingquan_1": 4 },
+        "inputs": {
+            "material_hanjing_1": 2,
+            "material_tongjing_1": 4,
+            "material_lingquan_1": 4
+        },
         "output": "artifact_juling_1",
         "output_count": 1,
         "success": 0.68,
@@ -196,7 +250,10 @@
         "name": "斩岳剑",
         "building": "forge",
         "level": 5,
-        "inputs": { "material_xingchen_1": 2, "material_hanjing_1": 4 },
+        "inputs": {
+            "material_xingchen_1": 2,
+            "material_hanjing_1": 4
+        },
         "output": "weapon_zhanyue_1",
         "output_count": 1,
         "success": 0.64,
@@ -208,11 +265,135 @@
         "name": "九霄环佩",
         "building": "forge",
         "level": 5,
-        "inputs": { "material_xingchen_1": 2, "material_lingquan_1": 4, "herb_ninglu_1": 2 },
+        "inputs": {
+            "material_xingchen_1": 2,
+            "material_lingquan_1": 4,
+            "herb_ninglu_1": 2
+        },
         "output": "artifact_jiuxiao_1",
         "output_count": 1,
         "success": 0.62,
         "days": 4,
         "wage": 120
+    },
+    {
+        "id": "recipe_buqi_1",
+        "name": "补气散",
+        "building": "alchemy",
+        "level": 1,
+        "inputs": {
+            "herb_banxia_1": 2,
+            "herb_honghua_1": 1
+        },
+        "output": "pill_buqi_1",
+        "output_count": 3,
+        "success": 0.9,
+        "days": 1,
+        "wage": 4
+    },
+    {
+        "id": "recipe_ningxin_1",
+        "name": "宁心丸",
+        "building": "alchemy",
+        "level": 2,
+        "inputs": {
+            "herb_zicao_1": 1,
+            "herb_banxia_1": 1
+        },
+        "output": "pill_ningxin_1",
+        "output_count": 2,
+        "success": 0.82,
+        "days": 1,
+        "wage": 8
+    },
+    {
+        "id": "recipe_tiejian_1",
+        "name": "铁剑",
+        "building": "forge",
+        "level": 1,
+        "inputs": {
+            "material_qingshi_1": 2,
+            "material_heitiesha_1": 1
+        },
+        "output": "weapon_tiejian_1",
+        "output_count": 2,
+        "success": 0.88,
+        "days": 1,
+        "wage": 6
+    },
+    {
+        "id": "recipe_jinggu_1",
+        "name": "金刚符",
+        "building": "forge",
+        "level": 2,
+        "inputs": {
+            "material_yunwen_1": 1,
+            "herb_honghua_1": 2
+        },
+        "output": "talisman_jinggu_1",
+        "output_count": 3,
+        "success": 0.8,
+        "days": 1,
+        "wage": 9
+    },
+    {
+        "id": "recipe_hanmang_1",
+        "name": "寒芒匕",
+        "building": "forge",
+        "level": 3,
+        "inputs": {
+            "material_yunwen_1": 2,
+            "material_heitiesha_1": 3
+        },
+        "output": "weapon_hanmang_1",
+        "output_count": 2,
+        "success": 0.7,
+        "days": 2,
+        "wage": 18
+    },
+    {
+        "id": "recipe_kunwu_1",
+        "name": "坤吾鼎",
+        "building": "forge",
+        "level": 5,
+        "inputs": {
+            "material_longgu_1": 1,
+            "material_xingchen_1": 1
+        },
+        "output": "artifact_kunwu_1",
+        "output_count": 2,
+        "success": 0.5,
+        "days": 3,
+        "wage": 45
+    },
+    {
+        "id": "recipe_huoxue_1",
+        "name": "活血丹",
+        "building": "alchemy",
+        "level": 2,
+        "inputs": {
+            "herb_honghua_1": 3,
+            "herb_banxia_1": 1
+        },
+        "output": "pill_huoxue_1",
+        "output_count": 2,
+        "success": 0.84,
+        "days": 1,
+        "wage": 9
+    },
+    {
+        "id": "recipe_qinggang_1",
+        "name": "青钢刀",
+        "building": "forge",
+        "level": 2,
+        "inputs": {
+            "material_heitiesha_1": 3,
+            "material_qingshi_1": 2
+        },
+        "output": "weapon_qinggang_1",
+        "output_count": 1,
+        "success": 0.82,
+        "days": 1,
+        "wage": 10
     }
 ]

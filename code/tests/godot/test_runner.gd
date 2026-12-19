@@ -17,6 +17,7 @@ var failures := 0
 
 func _ready() -> void:
     _test_data()
+    _test_goods_catalog()
     _test_customer_catalog()
     _test_tutorial()
     _test_tutorial_flow()
@@ -87,7 +88,7 @@ func _check(condition: bool, message: String) -> void:
 
 func _test_data() -> void:
     _check(Data.loaded, "数据表应已加载")
-    _check(Data.goods.size() == 55, "货品应为 46 共享 + 9 专属 = 55 件，实际 %d" % Data.goods.size())
+    _check(Data.goods.size() == 99, "货品应为 90 共享 + 9 专属 = 99 件，实际 %d" % Data.goods.size())
     _check(Data.customers.size() == 14, "顾客模板应为 14 个，实际 %d" % Data.customers.size())
     _check(Data.shop_levels.size() == 5, "店铺等级应为 5 级")
     _check(Data.employees.size() == 13, "雇员模板应为 13 名，实际 %d" % Data.employees.size())
@@ -115,7 +116,7 @@ func _test_data() -> void:
     _check(level_one_candidates >= 1, "Lv.1 应至少有一名可招雇员")
     _check((Data.shop_levels[4] as Dictionary).get("employee_realm_cap", 0) == 14, "Lv.5 可招修为上限应为金丹后期")
     _check(Data.regions.size() == 3, "地区应为 3 个")
-    _check(Data.recipes.size() == 18, "配方应为 18 个")
+    _check(Data.recipes.size() == 26, "配方应为 26 个")
     _check(Data.sects.size() == 3, "宗门应为 3 家")
     _check(Data.factions.size() == 3, "道途应为 3 个")
     _check(Data.faction_goods.size() == 9, "专属货应为 9 件")
@@ -326,6 +327,97 @@ func _test_tutorial_flow() -> void:
     TutorialSystem.note_action(GameState, "add_to_basket")
     TutorialSystem.status(GameState, Data.tutorial)
     _check(bool((GameState.tutorial.get("marks", {}) as Dictionary).get("basket_not_empty", false)), "status 不应清掉已上报的引导标记")
+
+
+func _test_goods_catalog() -> void:
+    # M13-3：货品 46 共享 + 9 专属 = 55 → 90 共享 + 9 专属 = 99；配方 18 → 26（纯数据，D4/D5）。
+    var shared_count := Data.goods.size() - Data.faction_goods.size()
+    _check(Data.goods.size() == 99, "货品总数应为 99，实际 %d" % Data.goods.size())
+    _check(shared_count == 90, "共享货品应为 90 件，实际 %d" % shared_count)
+    _check(Data.faction_goods.size() == 9, "势力专属货应保持 9 件，实际 %d" % Data.faction_goods.size())
+    _check(Data.recipes.size() == 26, "配方应为 26 个，实际 %d" % Data.recipes.size())
+
+    var categories := ["pill", "talisman", "weapon", "artifact", "beast", "manual", "puppet", "herb", "material"]
+    var by_category: Dictionary = {}
+    var by_rarity: Dictionary = {}
+    var by_unlock: Dictionary = {}
+    var seen_ids: Dictionary = {}
+
+    for goods_id in Data.goods.keys():
+        var key := String(goods_id)
+        var item: Dictionary = Data.get_goods(key)
+        _check(not item.is_empty(), "%s 应能取到货品定义" % key)
+        _check(not seen_ids.has(key), "货品 id 应唯一：%s" % key)
+        seen_ids[key] = true
+
+        _check(not String(item.get("name", "")).is_empty(), "%s 缺少名称" % key)
+        _check(not String(item.get("desc", "")).is_empty(), "%s 缺少描述" % key)
+
+        var category := String(item.get("category", ""))
+        _check(categories.has(category), "%s 的品类应合法：%s" % [key, category])
+        by_category[category] = int(by_category.get(category, 0)) + 1
+
+        var rarity := String(item.get("rarity", ""))
+        _check(["common", "fine", "rare", "epic"].has(rarity), "%s 的稀有度应合法：%s" % [key, rarity])
+        by_rarity[rarity] = int(by_rarity.get(rarity, 0)) + 1
+
+        var base_price := int(item.get("base_price", 0))
+        var cost := int(item.get("cost", -1))
+        _check(base_price > 0, "%s 的 base_price 应 > 0" % key)
+        _check(cost >= 0, "%s 的 cost 应 ≥ 0" % key)
+        # 成本必须低于售价，否则补货必亏（经济正确性硬约束）。
+        _check(cost < base_price, "%s 的 cost(%d) 应低于 base_price(%d)" % [key, cost, base_price])
+
+        var unlock := int(item.get("unlock_level", 0))
+        _check(unlock >= 1 and unlock <= 5, "%s 的 unlock_level 应在 1~5：%d" % [key, unlock])
+        by_unlock[unlock] = int(by_unlock.get(unlock, 0)) + 1
+
+    # 品类覆盖：每类至少 6 件（原有 5~7 件，扩容后应更丰富）
+    for category in categories:
+        _check(int(by_category.get(category, 0)) >= 6, "%s 类货品应 ≥ 6 件，实际 %d" % [category, int(by_category.get(category, 0))])
+    # 稀有度梯度：至少要有 fine / rare，避免全是 common
+    _check(int(by_rarity.get("fine", 0)) >= 8, "fine 货品应 ≥ 8 件，实际 %d" % int(by_rarity.get("fine", 0)))
+    _check(int(by_rarity.get("rare", 0)) >= 6, "rare 货品应 ≥ 6 件，实际 %d" % int(by_rarity.get("rare", 0)))
+    # 等级覆盖：每档都要有货
+    for level in [1, 2, 3, 4, 5]:
+        _check(int(by_unlock.get(level, 0)) >= 6, "Lv.%d 解锁货品应 ≥ 6 件，实际 %d" % [level, int(by_unlock.get(level, 0))])
+
+    # 配方：输出必须是存在的货品，输入必须是存在的货品，产出量合理
+    var recipe_ids: Dictionary = {}
+    var recipe_outputs: Dictionary = {}
+    for recipe in Data.recipes:
+        _check(recipe is Dictionary, "配方条目应为对象")
+        if not (recipe is Dictionary):
+            continue
+        var row: Dictionary = recipe
+        var rid := String(row.get("id", ""))
+        _check(not rid.is_empty() and not recipe_ids.has(rid), "配方 id 应唯一且非空：%s" % rid)
+        recipe_ids[rid] = true
+
+        var output := String(row.get("output", ""))
+        _check(seen_ids.has(output), "%s 的产出货品应存在：%s" % [rid, output])
+        recipe_outputs[output] = true
+
+        var output_count := int(row.get("output_count", 0))
+        _check(output_count >= 1, "%s 的产出数量应 ≥ 1" % rid)
+        var success := float(row.get("success", -1.0))
+        _check(success > 0.0 and success <= 1.0, "%s 的成功率应在 (0,1]：%s" % [rid, success])
+        var recipe_days := int(row.get("days", 0))
+        _check(recipe_days >= 1, "%s 的炼制天数应 ≥ 1" % rid)
+        _check(int(row.get("wage", -1)) >= 0, "%s 的工资应 ≥ 0" % rid)
+        var building := String(row.get("building", ""))
+        _check(building == "alchemy" or building == "forge", "%s 的建筑应合法：%s" % [rid, building])
+
+        var inputs = row.get("inputs", {})
+        _check(inputs is Dictionary and not (inputs as Dictionary).is_empty(), "%s 缺少输入材料" % rid)
+        if inputs is Dictionary:
+            for input_id in (inputs as Dictionary).keys():
+                var input_key := String(input_id)
+                _check(seen_ids.has(input_key), "%s 的输入货品应存在：%s" % [rid, input_key])
+                _check(int((inputs as Dictionary)[input_id]) >= 1, "%s 的输入数量应 ≥ 1：%s" % [rid, input_key])
+
+    # 可炼制覆盖：至少 20 种货品有配方，否则炼制系统内容过薄
+    _check(recipe_outputs.size() >= 20, "应有 ≥ 20 种货品可炼制，实际 %d" % recipe_outputs.size())
 
 
 func _test_customer_catalog() -> void:

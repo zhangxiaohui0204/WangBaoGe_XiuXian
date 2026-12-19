@@ -57,7 +57,7 @@ function check(condition, message) {
 }
 
 // 1. 数据完整性
-check(goodsList.length === 55, `货品应为 55 种，实际 ${goodsList.length}`);
+check(goodsList.length === 99, `货品应为 99 种，实际 ${goodsList.length}`);
 check(new Set(goodsList.map((goods) => goods.id)).size === goodsList.length, "货品 id 不应重复");
 check(customers.length === 14, `顾客身份应为 14 类，实际 ${customers.length}`);
 check(shopLevels.length === 5, `店铺等级应为 5 级，实际 ${shopLevels.length}`);
@@ -92,7 +92,7 @@ for (const template of employeeTemplates) {
 check(levelOneCandidates >= 1, "Lv.1 应至少有一名可招雇员");
 check(shopLevels[4].employee_realm_cap === 14, "Lv.5 可招修为上限应为金丹后期");
 check(buildings.length === 2, `建筑应为 2 座，实际 ${buildings.length}`);
-check(recipes.length === 18, `配方应为 18 个，实际 ${recipes.length}`);
+check(recipes.length === 26, `配方应为 26 个，实际 ${recipes.length}`);
 check(story.length === 18, `主线目标应为 18 个（第一~五章），实际 ${story.length}`);
 check(new Set(story.map((step) => step.id)).size === story.length, "主线目标 id 不应重复");
 check(story.every((step, index) => index === 0 || Number(step.chapter) >= Number(story[index - 1].chapter)), "主线章节应单调推进");
@@ -160,7 +160,7 @@ for (const sect of sects) {
 }
 
 const expectedCategories = {
-  pill: 9, talisman: 7, weapon: 7, artifact: 6, manual: 5, puppet: 6, herb: 5, material: 6, beast: 4,
+  pill: 14, talisman: 13, weapon: 12, artifact: 11, manual: 11, puppet: 9, herb: 10, material: 10, beast: 9,
 };
 for (const [category, count] of Object.entries(expectedCategories)) {
   const actual = goodsList.filter((goods) => goods.category === category).length;
@@ -634,7 +634,7 @@ fresh.money = 100000;
 fresh.inventory.pill_huiling_1 = 0;
 const spent = Game.restock(fresh, goodsList, shopLevels);
 check(spent > 0, "补货应花钱");
-check(Game.stockOf(fresh, "pill_huiling_1") === 2, "无昨日销量时自动补货应补到 2 件");
+check(Game.stockOf(fresh, "pill_huiling_1") === 1, "无昨日销量时自动补货应补到 1 件（同品类货品变多，摊薄到每件 1）");
 check(Game.stockOf(fresh, "pill_huiling_1") < Game.capFor(fresh, shopLevels), "自动补货不应直接补到上限");
 check(Game.stockOf(fresh, "pill_taiyi_1") === 0, "锁定货品不应被补货");
 
@@ -694,7 +694,7 @@ for (const goods of goodsList) thin.inventory[goods.id] = 0;
 thin.money = 200;
 
 const forecast = Game.restockQuote(thin, goodsList, shopLevels);
-check(forecast.fullCost === 384, `1 级补满应需 384 灵石，实际 ${forecast.fullCost}`);
+check(forecast.fullCost === 1308, `1 级补满应需 1308 灵石，实际 ${forecast.fullCost}`);
 check(forecast.affordable === false, "灵石不足时应标记未补满");
 check(forecast.cost === 200, "预览花费应受现有灵石限制");
 
@@ -710,7 +710,7 @@ check(stockedKinds >= 2, `按比例补货应让多种货都有库存，实际只
 
 const emptied = Game.newGame(goodsList, shopLevels, 47);
 for (const goods of goodsList) emptied.inventory[goods.id] = 0;
-check(Game.shortageIds(emptied, goodsList, shopLevels).size === 3, "1 级铺子应报 3 种缺货");
+check(Game.shortageIds(emptied, goodsList, shopLevels).size === 14, "1 级铺子应报 14 种缺货");
 
 // 7.6 购物篮
 const shopper = { ...customers[1], patienceLeft: 4, annoyed: 0, budget: 2000, wantCount: 2 };

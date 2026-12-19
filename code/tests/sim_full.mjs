@@ -98,7 +98,7 @@ function hireByRole(role, wantCount) {
     .filter((template) => template.role === role && !state.employees.some((employee) => employee.id === template.id))
     .filter((template) => Number(template.unlock_shop_level ?? 1) <= state.shopLevel)
     .filter((template) => canPay(Number(template.hire_cost ?? 0), 200))
-    .sort((a, b) => Number(b.level ?? 1) - Number(a.level ?? 1));
+    .sort((a, b) => Number(b.level ?? 1) - Number(a.level ?? 1) || String(a.id).localeCompare(String(b.id)));
   if (candidates[0]) Game.hireEmployee(state, candidates[0], shopLevels, employeeTraits);
 }
 
@@ -187,7 +187,7 @@ function tryCraft() {
         .sort((a, b) => {
           const valueA = Number(byId.get(a.output)?.base_price ?? 0) * Number(a.output_count ?? 1);
           const valueB = Number(byId.get(b.output)?.base_price ?? 0) * Number(b.output_count ?? 1);
-          return valueB - valueA;
+          return valueB - valueA || String(a.id).localeCompare(String(b.id));
         });
       const recipe = candidates[0];
       if (!recipe) break;
@@ -251,7 +251,7 @@ function handleConsignment() {
   const craftingInputs = new Set(recipes.flatMap((recipe) => Object.keys(recipe.inputs ?? {})));
   const candidates = goods
     .filter((item) => stock(item.id) >= 3 && !craftingInputs.has(item.id))
-    .sort((a, b) => stock(b.id) - stock(a.id));
+    .sort((a, b) => stock(b.id) - stock(a.id) || String(a.id).localeCompare(String(b.id)));
   const pick = candidates[0];
   if (pick) Game.listConsignment(state, pick.id, 1, goods);
 }
@@ -321,7 +321,8 @@ function sellDay() {
     const candidates = goods
       .filter((item) => Game.isUnlocked(item, state.shopLevel) && stock(item.id) > 0 && Game.wants(customer, item))
       .filter((item) => Game.marketPrice(item, state.day, state.seed) <= Number(customer.budget ?? 0))
-      .sort((a, b) => Number(b.base_price) - Number(a.base_price));
+      // base_price 相同时按 id 兜底，保证与 Godot 侧选品确定（M13-3 修复）。
+      .sort((a, b) => Number(b.base_price) - Number(a.base_price) || String(a.id).localeCompare(String(b.id)));
     if (candidates.length === 0) continue;
     const pick = candidates[0];
     const price = Game.marketPrice(pick, state.day, state.seed);
