@@ -64,19 +64,22 @@ function Get-LastInt {
 function Invoke-Sim {
     param([int]$Days)
     $previous = $env:DAYS
+    $previousAssert = $env:ASSERT_THRESHOLDS
     $env:DAYS = "$Days"
+    $env:ASSERT_THRESHOLDS = "1"
     try {
         $raw = & node $sim 2>&1
         if ($LASTEXITCODE -ne 0) { throw "sim $($Days)d failed (exit $LASTEXITCODE)" }
     }
     finally {
         if ($null -eq $previous) { Remove-Item Env:\DAYS -ErrorAction SilentlyContinue } else { $env:DAYS = $previous }
+        if ($null -eq $previousAssert) { Remove-Item Env:\ASSERT_THRESHOLDS -ErrorAction SilentlyContinue } else { $env:ASSERT_THRESHOLDS = $previousAssert }
     }
     $text = ($raw | Out-String)
-    $keys = @('STORY_TIMELINE', 'MARKET_MARKS', 'CURVE_MARKS', 'FACTION_SUMMARY')
+    $keys = @('STORY_TIMELINE', 'MARKET_MARKS', 'CURVE_MARKS', 'FACTION_SUMMARY', 'THRESHOLD')
     foreach ($line in ($raw | Where-Object { $_ -is [string] })) {
         foreach ($key in $keys) {
-            if ($line.StartsWith($key + ' ')) { Write-Host $line }
+            if ($line.StartsWith($key)) { Write-Host $line }
         }
     }
     $result = [pscustomobject]@{

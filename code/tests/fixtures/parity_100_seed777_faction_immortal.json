@@ -9,9 +9,9 @@
     "faction": "faction_immortal",
     "seed": 777,
     "day": 101,
-    "money": 74943,
+    "money": 2943,
     "level": 5,
-    "realm": "金丹后期",
+    "realm": "元婴初期",
     "cultivation": 209607,
     "reputation": 54,
     "deals": 535,
@@ -87,7 +87,7 @@
     "80": 68
   },
   "curveMarks": {
-    "realm15": 0,
+    "realm15": 100,
     "realm16": 0,
     "cultivation250k": 0,
     "cultivation350k": 0,

@@ -376,11 +376,12 @@ for (let day = 1; day <= totalDays; day += 1) {
   metrics.left += report.leftUnserved;
   metrics.craftedOk += report.crafted.filter((item) => item.ok).length;
   metrics.craftedFail += report.crafted.filter((item) => !item.ok).length;
-  trackDay(day);
 
   let upgrade = Game.upgradeShop(state, goods, shopLevels);
   while (upgrade.ok) upgrade = Game.upgradeShop(state, goods, shopLevels);
   tryBreakthrough();
+  // 曲线打点放在突破之后：否则当天达成的 realm15 会漏记（M12-2-4）。
+  trackDay(day);
 
   days.push({
     day: state.day,
@@ -507,4 +508,86 @@ if (process.env.GOODS_STATS) {
     .map(([id, value]) => ({ id, count: value.count, revenue: value.revenue }))
     .sort((a, b) => b.revenue - a.revenue);
   console.log("GOODS_STATS " + JSON.stringify(rows));
+}
+
+// ────────────────────────── 阈值断言（M12-2-4）──────────────────────────
+// 用 ASSERT_THRESHOLDS=1 开启；不开启时只输出指标，保持 parity 夹具流程不变。
+// 阈值来源：docs/ROADMAP.md §二「改动前后必须对照的基线数据」。
+if (process.env.ASSERT_THRESHOLDS) {
+  const windowDays = totalDays;
+  const checks = [];
+
+  // 100 天窗口的检查（只在 DAYS>=100 时生效）
+  if (windowDays >= 100) {
+    checks.push({
+      name: "100 天主线步数 ≥ 12",
+      pass: state.story.step >= 12,
+      actual: state.story.step,
+      expect: "≥ 12",
+    });
+    checks.push({
+      name: "100 天终局现金 ≥ 60000",
+      pass: state.money >= 60000,
+      actual: state.money,
+      expect: "≥ 60000",
+    });
+    checks.push({
+      name: "100 天成就 ≥ 30",
+      pass: state.achievements.unlocked.length >= 30,
+      actual: state.achievements.unlocked.length,
+      expect: "≥ 30",
+    });
+    checks.push({
+      name: "100 天委托收益 ≥ 4000",
+      pass: state.totals.commissionReward >= 4000,
+      actual: state.totals.commissionReward,
+      expect: "≥ 4000",
+    });
+  }
+
+  // 160 天窗口的检查（只在 DAYS>=160 时生效）
+  if (windowDays >= 160) {
+    checks.push({
+      name: "160 天主线全通（18 步）",
+      pass: state.story.step >= 18,
+      actual: state.story.step,
+      expect: "≥ 18",
+    });
+    checks.push({
+      name: "160 天成就 ≥ 42",
+      pass: state.achievements.unlocked.length >= 42,
+      actual: state.achievements.unlocked.length,
+      expect: "≥ 42",
+    });
+    checks.push({
+      name: "元婴初期（realm15）≤ 第 125 天",
+      pass: curveMarks.realm15 > 0 && curveMarks.realm15 <= 125,
+      actual: curveMarks.realm15 || "未达成",
+      expect: "≤ 125",
+    });
+    checks.push({
+      name: "160 天终局现金 ≥ 120000",
+      pass: state.money >= 120000,
+      actual: state.money,
+      expect: "≥ 120000",
+    });
+    checks.push({
+      name: "160 天至少解锁 1 个结局",
+      pass: Endings.endingStatus(state, endingData).unlockedCount >= 1,
+      actual: Endings.endingStatus(state, endingData).unlockedCount,
+      expect: "≥ 1",
+    });
+  }
+
+  let failed = 0;
+  for (const check of checks) {
+    if (check.pass) {
+      console.log(`THRESHOLD PASS ${check.name}（实际 ${check.actual}）`);
+    } else {
+      failed += 1;
+      console.log(`THRESHOLD FAIL ${check.name}（实际 ${check.actual}，期望 ${check.expect}）`);
+    }
+  }
+  console.log(`THRESHOLD SUMMARY ${checks.length - failed}/${checks.length} passed`);
+  if (failed > 0) process.exitCode = 1;
 }
