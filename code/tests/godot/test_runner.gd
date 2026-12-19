@@ -53,6 +53,7 @@ func _ready() -> void:
     _test_crafting()
     _test_sect()
     _test_events()
+    _test_event_catalog()
     _test_auction()
     _test_commissions()
     _test_commission_restock()
@@ -1608,6 +1609,61 @@ func _test_events() -> void:
     GameState.realm_index = 16
     var chance_high := EventsSystem.daily_chance(GameState)
     _check(chance_high < chance_low, "高修为应降低事件触发率")
+
+
+func _test_event_catalog() -> void:
+    # M13-1：事件从 4 条扩到 20 条，纯数据扩容，不新增 type（D4/D5）。
+    _check(Data.events.size() == 21, "事件应为 21 条，实际 %d" % Data.events.size())
+
+    var allowed_types := ["rumor", "pricewar", "extort", "poach"]
+    var seen_ids: Dictionary = {}
+    var type_count: Dictionary = {}
+    var min_level_cover: Dictionary = {}
+    var max_level := 0
+    for row in Data.events:
+        _check(row is Dictionary, "事件条目应为对象")
+        if not (row is Dictionary):
+            continue
+        var item: Dictionary = row
+        var event_id := String(item.get("id", ""))
+        _check(not event_id.is_empty() and not seen_ids.has(event_id), "事件 id 应唯一且非空：%s" % event_id)
+        seen_ids[event_id] = true
+
+        var event_type := String(item.get("type", ""))
+        _check(allowed_types.has(event_type), "%s 的 type 应属于现有 4 种：%s" % [event_id, event_type])
+        type_count[event_type] = int(type_count.get(event_type, 0)) + 1
+
+        _check(not String(item.get("title", "")).is_empty(), "%s 缺少标题" % event_id)
+        _check(not String(item.get("desc", "")).is_empty(), "%s 缺少描述" % event_id)
+        _check(int(item.get("weight", 0)) >= 1, "%s 权重应 ≥ 1" % event_id)
+        _check(int(item.get("severity", 0)) >= 1 and int(item.get("severity", 0)) <= 3, "%s 严重度应在 1~3" % event_id)
+        _check(int(item.get("min_shop_level", 1)) >= 1, "%s 最低店铺等级应 ≥ 1" % event_id)
+        _check(int(item.get("min_shop_level", 1)) <= 5, "%s 最低店铺等级应 ≤ 5" % event_id)
+        var target := String(item.get("target", "none"))
+        _check(target == "none" or target == "employee", "%s 的 target 应合法：%s" % [event_id, target])
+
+        # 每种 type 至少要有一条损失口径，否则处理失败时无效果。
+        if event_type == "rumor":
+            _check(int(item.get("rep_loss_base", 0)) + int(item.get("rep_loss_per_level", 0)) > 0, "%s 流言应有声望损失" % event_id)
+        elif event_type == "pricewar" or event_type == "extort":
+            _check(int(item.get("money_loss_base", 0)) + int(item.get("money_loss_per_level", 0)) > 0, "%s 应有金钱损失" % event_id)
+        elif event_type == "poach":
+            _check(target == "employee", "%s 挖角事件的 target 应为 employee" % event_id)
+
+        var level := int(item.get("min_shop_level", 1))
+        min_level_cover[level] = int(min_level_cover.get(level, 0)) + 1
+        max_level = maxi(max_level, level)
+
+    # 4 种 type 都要有扩充，避免全靠单一 type 凑数。
+    for event_type in allowed_types:
+        _check(int(type_count.get(event_type, 0)) >= 3, "%s 类事件应 ≥ 3 条，实际 %d" % [event_type, int(type_count.get(event_type, 0))])
+    # 等级覆盖：Lv.1 要有足够多事件（新手期不空转），最高档也要有内容。
+    _check(int(min_level_cover.get(1, 0)) >= 6, "Lv.1 可用事件应 ≥ 6 条，实际 %d" % int(min_level_cover.get(1, 0)))
+    _check(max_level == 5, "事件应覆盖到 Lv.5，实际最高 %d" % max_level)
+
+    # 原 4 条事件必须保留（老存档历史里引用了这些 id）。
+    for legacy_id in ["evt_rumor", "evt_pricewar", "evt_extort", "evt_poach"]:
+        _check(seen_ids.has(legacy_id), "原有事件 %s 应保留" % legacy_id)
 
 
 func _test_auction() -> void:

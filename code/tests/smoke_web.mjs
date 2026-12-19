@@ -519,7 +519,7 @@ check(dirtyMarket.share === 57 && dirtyMarket.best === 57, `份额应按历史�
 check(employeeTemplates.some((item) => item.role === "alchemist"), "缺少炼丹师模板");
 check(employeeTemplates.some((item) => item.role === "forge"), "缺少炼器师模板");
 check(employeeTemplates.filter((item) => item.role === "guard").length >= 2, "护卫模板不足 2 名");
-check(eventTemplates.length === 4, `事件模板应为 4 个，实际 ${eventTemplates.length}`);
+check(eventTemplates.length === 21, `事件模板应为 21 个，实际 ${eventTemplates.length}`);
 for (const event of eventTemplates) {
   check(Boolean(event.type && event.title && event.desc), `${event.id} 事件字段缺失`);
   check(event.severity >= 1, `${event.id} 严重度异常`);
