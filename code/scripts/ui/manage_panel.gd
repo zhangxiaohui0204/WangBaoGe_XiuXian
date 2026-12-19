@@ -439,6 +439,9 @@ func _recipes_for(building_id: String, exact_level: int = -1) -> Array:
             continue
         if exact_level >= 0 and int((recipe as Dictionary).get("level", 1)) != exact_level:
             continue
+        # 势力专属配方只在本道途展示（M13-4-2）。
+        if not Economy.recipe_allowed(GameState, recipe):
+            continue
         result.append(recipe)
     return result
 

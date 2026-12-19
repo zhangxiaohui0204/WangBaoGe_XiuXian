@@ -2,7 +2,9 @@
     {
         "id": "comm_pill",
         "title": "宗门急用丹药",
-        "need": { "pill_juqi_1": 3 },
+        "need": {
+            "pill_juqi_1": 3
+        },
         "days": 7,
         "reward": 600,
         "favor": 8,
@@ -14,7 +16,9 @@
     {
         "id": "comm_talisman",
         "title": "外勤队求符",
-        "need": { "talisman_hushen_1": 2 },
+        "need": {
+            "talisman_hushen_1": 2
+        },
         "days": 7,
         "reward": 500,
         "favor": 6,
@@ -26,7 +30,10 @@
     {
         "id": "comm_herb",
         "title": "丹房收灵草",
-        "need": { "herb_zizhi_1": 1, "herb_lingzhi_1": 2 },
+        "need": {
+            "herb_zizhi_1": 1,
+            "herb_lingzhi_1": 2
+        },
         "days": 10,
         "reward": 900,
         "favor": 10,
@@ -38,7 +45,9 @@
     {
         "id": "comm_forge",
         "title": "器坊补矿材",
-        "need": { "material_xuantie_1": 4 },
+        "need": {
+            "material_xuantie_1": 4
+        },
         "days": 7,
         "reward": 700,
         "favor": 8,
@@ -50,7 +59,9 @@
     {
         "id": "comm_weapon",
         "title": "剑修求名剑",
-        "need": { "weapon_cangfeng_1": 1 },
+        "need": {
+            "weapon_cangfeng_1": 1
+        },
         "days": 10,
         "reward": 1800,
         "favor": 12,
@@ -58,5 +69,47 @@
         "penalty_rep": 3,
         "min_shop_level": 4,
         "weight": 2
+    },
+    {
+        "id": "comm_immortal_artifact",
+        "title": "道观求法器",
+        "need": {
+            "artifact_yuqing_1": 1
+        },
+        "days": 10,
+        "reward": 1400,
+        "favor": 12,
+        "penalty_favor": 6,
+        "penalty_rep": 3,
+        "min_shop_level": 3,
+        "weight": 1
+    },
+    {
+        "id": "comm_demon_material",
+        "title": "血河收煞砂",
+        "need": {
+            "material_shaxue_1": 2
+        },
+        "days": 7,
+        "reward": 1100,
+        "favor": 10,
+        "penalty_favor": 5,
+        "penalty_rep": 2,
+        "min_shop_level": 3,
+        "weight": 1
+    },
+    {
+        "id": "comm_ghost_beast",
+        "title": "幽都寻鬼枭",
+        "need": {
+            "beast_guimian_1": 1
+        },
+        "days": 10,
+        "reward": 2600,
+        "favor": 14,
+        "penalty_favor": 7,
+        "penalty_rep": 3,
+        "min_shop_level": 4,
+        "weight": 1
     }
 ]

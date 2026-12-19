@@ -208,6 +208,7 @@ func _after_state_loaded() -> void:
             Employees.queue_wait_bonus(GameState) + DecorationSystem.wait_bonus(GameState, Data.decorations), GameState.region,
             Employees.sales_budget_bonus(GameState) + DecorationSystem.budget_bonus(GameState, Data.decorations),
             DecorationSystem.customer_bonus(GameState, Data.decorations),
+            GameState.faction_id(),
         )
     GameState.queue = queue
     current = {}
@@ -737,6 +738,7 @@ func _on_close_shop() -> void:
         Employees.queue_wait_bonus(GameState) + DecorationSystem.wait_bonus(GameState, Data.decorations), GameState.region,
         Employees.sales_budget_bonus(GameState) + DecorationSystem.budget_bonus(GameState, Data.decorations),
         DecorationSystem.customer_bonus(GameState, Data.decorations),
+        GameState.faction_id(),
     )
     GameState.queue = queue
     appraised = {}

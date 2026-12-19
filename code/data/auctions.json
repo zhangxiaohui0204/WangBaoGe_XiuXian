@@ -46,5 +46,23 @@
         "goodsId": "material_xingchen_1",
         "weight": 3,
         "min_shop_level": 4
+    },
+    {
+        "id": "lot_yuqing",
+        "goodsId": "artifact_yuqing_1",
+        "weight": 1,
+        "min_shop_level": 3
+    },
+    {
+        "id": "lot_shaxue",
+        "goodsId": "material_shaxue_1",
+        "weight": 1,
+        "min_shop_level": 3
+    },
+    {
+        "id": "lot_guimian",
+        "goodsId": "beast_guimian_1",
+        "weight": 1,
+        "min_shop_level": 3
     }
 ]

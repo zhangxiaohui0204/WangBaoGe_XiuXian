@@ -92,7 +92,7 @@ for (const template of employeeTemplates) {
 check(levelOneCandidates >= 1, "Lv.1 应至少有一名可招雇员");
 check(shopLevels[4].employee_realm_cap === 14, "Lv.5 可招修为上限应为金丹后期");
 check(buildings.length === 2, `建筑应为 2 座，实际 ${buildings.length}`);
-check(recipes.length === 26, `配方应为 26 个，实际 ${recipes.length}`);
+check(recipes.length === 32, `配方应为 32 个，实际 ${recipes.length}`);
 check(story.length === 18, `主线目标应为 18 个（第一~五章），实际 ${story.length}`);
 check(new Set(story.map((step) => step.id)).size === story.length, "主线目标 id 不应重复");
 check(story.every((step, index) => index === 0 || Number(step.chapter) >= Number(story[index - 1].chapter)), "主线章节应单调推进");
@@ -519,7 +519,7 @@ check(dirtyMarket.share === 57 && dirtyMarket.best === 57, `份额应按历史�
 check(employeeTemplates.some((item) => item.role === "alchemist"), "缺少炼丹师模板");
 check(employeeTemplates.some((item) => item.role === "forge"), "缺少炼器师模板");
 check(employeeTemplates.filter((item) => item.role === "guard").length >= 2, "护卫模板不足 2 名");
-check(eventTemplates.length === 21, `事件模板应为 21 个，实际 ${eventTemplates.length}`);
+check(eventTemplates.length === 24, `事件模板应为 24 个，实际 ${eventTemplates.length}`);
 for (const event of eventTemplates) {
   check(Boolean(event.type && event.title && event.desc), `${event.id} 事件字段缺失`);
   check(event.severity >= 1, `${event.id} 严重度异常`);
@@ -1547,7 +1547,7 @@ commissionState.shopLevel = 4;
 commissionState.day = 30;
 commissionState.commissions.nextDay = 30;
 commissionState.autoRestock = false;
-const offers = Game.refreshCommissions(commissionState, commissionTemplates, shopLevels);
+const offers = Game.refreshCommissions(commissionState, commissionTemplates, shopLevels, goodsList);
 check(offers.length === 2, `应刷新 2 个委托，实际 ${offers.length}`);
 check(commissionState.commissions.nextDay === 60, "下次委托应推到第 60 天");
 

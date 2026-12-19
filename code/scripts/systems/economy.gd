@@ -76,6 +76,13 @@ static func is_available(state, goods: Dictionary) -> bool:
     return is_unlocked(goods, int(state.shop_level)) and faction_allows(goods, faction_id_of(state))
 
 
+## 配方势力过滤（M13-4-2）：只用于列表展示；炼制队列按 id 查找，不受此限制。
+static func recipe_allowed(state, recipe: Dictionary) -> bool:
+    if recipe.is_empty():
+        return false
+    return faction_allows(recipe, faction_id_of(state))
+
+
 static func available_goods(state, goods_list: Array) -> Array:
     var result: Array = []
     for goods in goods_list:

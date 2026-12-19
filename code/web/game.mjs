@@ -299,6 +299,12 @@ export function isAvailable(state, goods) {
   return Boolean(state) && isUnlocked(goods, state.shopLevel) && factionAllows(goods, state.faction?.id ?? "");
 }
 
+/** 配方势力过滤（M13-4-2）：只用于列表展示；炼制队列按 id 查找，不受此限制。 */
+export function recipeAllowed(state, recipe) {
+  if (!recipe || typeof recipe !== "object") return false;
+  return factionAllows(recipe, state.faction?.id ?? "");
+}
+
 export function availableGoods(state, goodsList) {
   return goodsList.filter((goods) => isAvailable(state, goods));
 }
@@ -1215,10 +1221,14 @@ export function rollDailyEvents(state, eventTemplates, shopLevels, sects) {
   if (rng() >= chance) return [];
 
   const count = rng() < RULES.eventSecondChance ? 2 : 1;
+  const factionId = state.faction?.id ?? "";
   const pool = (Array.isArray(eventTemplates) ? eventTemplates : []).filter(
     (item) => Number(item.min_shop_level ?? 1) <= level,
   ).filter(
     (item) => item.target !== "employee" || (Array.isArray(state.employees) && state.employees.length > 0),
+  ).filter(
+    // 势力专属事件只在对应道途出现；缺字段 = 通用（M13-4-4）。
+    (item) => factionAllows(item, factionId),
   );
   if (pool.length === 0) return [];
 
@@ -1468,14 +1478,24 @@ export function auctionBid(state, index, goodsList, shopLevels) {
   return { ok: true, won: false, bid, total: 0, roundsLeft: lot.roundsLeft };
 }
 
-/** 月度委托：Lv.2 起，每次生成 2 个 */
-export function refreshCommissions(state, commissionTemplates, shopLevels) {
+/** 月度委托：Lv.2 起，每次生成 2 个。goodsList 用于校验所需货品在当前道途可得。 */
+export function refreshCommissions(state, commissionTemplates, shopLevels, goodsList = []) {
   const market = ensureMarket(state);
   if (Number(state.day) < Number(market.commissions.nextDay)) return market.commissions.available;
 
   const level = Number(state.shopLevel);
   const pool = (Array.isArray(commissionTemplates) ? commissionTemplates : []).filter(
     (item) => Number(item.min_shop_level ?? 1) <= level,
+  ).filter(
+    // 与 GDScript 侧一致：所需货品必须当前道途可得（含势力专属过滤）。
+    // goodsList 为空时跳过该检查，保持旧调用兼容。
+    (item) => {
+      if (!Array.isArray(goodsList) || goodsList.length === 0) return true;
+      return Object.keys(item.need ?? {}).every((goodsId) => {
+        const goods = goodsList.find((entry) => entry.id === goodsId);
+        return Boolean(goods) && isAvailable(state, goods);
+      });
+    },
   );
   const rng = createRng(`commission|${state.day}|${state.seed}`);
   const picks = pickWeightedUnique(pool, RULES.commissionOffers, rng);
@@ -1920,18 +1940,34 @@ export function canFulfillCommission(state, commission, goodsList, shopLevels) {
 
 // ────────────────────────── 客流 ──────────────────────────
 
-function weightAt(customer, level) {
+/** 按等级权重取值；给了 factionId 时再乘该道途的偏好系数（M13-4-1）。 */
+function weightAt(customer, level, factionId = "") {
   const table = Array.isArray(customer.weight_by_level) ? customer.weight_by_level : null;
-  if (!table) return Number(customer.min_shop_level ?? 1) <= Number(level) ? 1 : 0;
-  return Math.max(0, Number(table[Number(level) - 1] ?? 0));
+  let base = 0;
+  if (!table) {
+    base = Number(customer.min_shop_level ?? 1) <= Number(level) ? 1 : 0;
+  } else {
+    base = Math.max(0, Number(table[Number(level) - 1] ?? 0));
+  }
+  if (base <= 0) return 0;
+  return base * factionMultiplier(customer, factionId);
 }
 
-/** 本店客群构成（按大境界占比），用于顶栏提示 */
-export function crowdMix(customers, shopLevel) {
+/** 道途偏好系数：缺字段或未选道途时恒为 1.0。 */
+function factionMultiplier(customer, factionId) {
+  if (!factionId) return 1;
+  const weights = customer?.faction_weights;
+  if (!weights || typeof weights !== "object") return 1;
+  if (!Object.prototype.hasOwnProperty.call(weights, factionId)) return 1;
+  return Math.min(2, Math.max(0.4, Number(weights[factionId])));
+}
+
+/** 本店客群构成（按大境界占比），用于顶栏提示；factionId 让提示与实际客群一致（M13-4-1）。 */
+export function crowdMix(customers, shopLevel, factionId = "") {
   const mix = { qi: 0, foundation: 0, golden: 0, nascent: 0 };
   let total = 0;
   for (const customer of customers) {
-    const weight = weightAt(customer, shopLevel);
+    const weight = weightAt(customer, shopLevel, factionId);
     if (weight <= 0) continue;
     const tier = customer.realm_tier ?? "qi";
     mix[tier] = (mix[tier] ?? 0) + weight;
@@ -1942,9 +1978,10 @@ export function crowdMix(customers, shopLevel) {
   return mix;
 }
 
-export function buildQueue(customers, day, seedValue, shopLevel, shopLevels, waitBonus = 0, regionMods = null, budgetBonus = 0, customerBonus = 0) {
+export function buildQueue(customers, day, seedValue, shopLevel, shopLevels, waitBonus = 0, regionMods = null, budgetBonus = 0, customerBonus = 0, factionId = "") {
   const queue = [];
-  const pool = (Array.isArray(customers) ? customers : []).filter((item) => weightAt(item, shopLevel) > 0);
+  // 道途偏好只影响权重分布；两处 weightAt 必须传同一 factionId，否则轮盘赌会偏移（M13-4-1）。
+  const pool = (Array.isArray(customers) ? customers : []).filter((item) => weightAt(item, shopLevel, factionId) > 0);
   if (pool.length === 0) return queue;
 
   const rng = createRng(`queue|${day}|${seedValue}`);
@@ -1956,13 +1993,13 @@ export function buildQueue(customers, day, seedValue, shopLevel, shopLevels, wai
     * Math.max(0.1, Number(regionMods?.budgetModifier ?? 1))
     * (1 + Math.max(0, Math.min(0.15, Number(budgetBonus ?? 0))));
 
-  const totalWeight = pool.reduce((sum, item) => sum + weightAt(item, shopLevel), 0);
+  const totalWeight = pool.reduce((sum, item) => sum + weightAt(item, shopLevel, factionId), 0);
 
   for (let i = 0; i < count; i += 1) {
     let roll = rng() * totalWeight;
     let template = pool[pool.length - 1];
     for (const candidate of pool) {
-      roll -= weightAt(candidate, shopLevel);
+      roll -= weightAt(candidate, shopLevel, factionId);
       if (roll <= 0) {
         template = candidate;
         break;

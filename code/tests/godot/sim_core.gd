@@ -336,6 +336,8 @@ func _try_craft(debug_craft: bool = false) -> void:
                     continue
                 if int(recipe.get("level", 1)) > level:
                     continue
+                if not Economy.recipe_allowed(GameState, recipe):
+                    continue
                 if GameState.stock_of(String(recipe.get("output", ""))) >= GameState.cap_for():
                     continue
                 candidates.append(recipe)
@@ -488,6 +490,7 @@ func _sell_day() -> Dictionary:
         Employees.queue_wait_bonus(GameState) + DecorationSystem.wait_bonus(GameState, Data.decorations), GameState.region,
         Employees.sales_budget_bonus(GameState) + DecorationSystem.budget_bonus(GameState, Data.decorations),
         DecorationSystem.customer_bonus(GameState, Data.decorations),
+        GameState.faction_id(),
     )
     var left := 0
     var sold := 0

@@ -395,5 +395,113 @@
         "success": 0.82,
         "days": 1,
         "wage": 10
+    },
+    {
+        "id": "recipe_immortal_xuanqing",
+        "name": "玄清丹",
+        "building": "alchemy",
+        "level": 1,
+        "inputs": {
+            "herb_qingxin_1": 2,
+            "herb_banxia_1": 1
+        },
+        "output": "pill_xuanqing_1",
+        "output_count": 3,
+        "success": 0.88,
+        "days": 1,
+        "wage": 6,
+        "factions": [
+            "faction_immortal"
+        ]
+    },
+    {
+        "id": "recipe_immortal_jingchen",
+        "name": "净尘符",
+        "building": "forge",
+        "level": 2,
+        "inputs": {
+            "herb_zicao_1": 2,
+            "material_yunwen_1": 1
+        },
+        "output": "talisman_jingchen_1",
+        "output_count": 2,
+        "success": 0.8,
+        "days": 1,
+        "wage": 10,
+        "factions": [
+            "faction_immortal"
+        ]
+    },
+    {
+        "id": "recipe_demon_duangu",
+        "name": "断骨刀",
+        "building": "forge",
+        "level": 1,
+        "inputs": {
+            "material_heitiesha_1": 3,
+            "material_qingshi_1": 1
+        },
+        "output": "weapon_duangu_1",
+        "output_count": 1,
+        "success": 0.86,
+        "days": 1,
+        "wage": 7,
+        "factions": [
+            "faction_demon"
+        ]
+    },
+    {
+        "id": "recipe_demon_xueshi",
+        "name": "血食散",
+        "building": "alchemy",
+        "level": 2,
+        "inputs": {
+            "herb_honghua_1": 3,
+            "herb_banxia_1": 1
+        },
+        "output": "pill_xueshi_1",
+        "output_count": 2,
+        "success": 0.78,
+        "days": 1,
+        "wage": 11,
+        "factions": [
+            "faction_demon"
+        ]
+    },
+    {
+        "id": "recipe_ghost_yinhun",
+        "name": "引魂符",
+        "building": "forge",
+        "level": 1,
+        "inputs": {
+            "herb_banxia_1": 2,
+            "material_qingshi_1": 1
+        },
+        "output": "talisman_yinhun_1",
+        "output_count": 3,
+        "success": 0.88,
+        "days": 1,
+        "wage": 6,
+        "factions": [
+            "faction_ghost"
+        ]
+    },
+    {
+        "id": "recipe_ghost_zhiren",
+        "name": "纸人替身",
+        "building": "forge",
+        "level": 2,
+        "inputs": {
+            "herb_ninglu_1": 2,
+            "material_heitiesha_1": 2
+        },
+        "output": "puppet_zhiren_1",
+        "output_count": 1,
+        "success": 0.76,
+        "days": 2,
+        "wage": 12,
+        "factions": [
+            "faction_ghost"
+        ]
     }
 ]

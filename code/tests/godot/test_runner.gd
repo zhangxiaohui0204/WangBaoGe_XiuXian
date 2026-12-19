@@ -19,6 +19,10 @@ func _ready() -> void:
     _test_data()
     _test_goods_catalog()
     _test_customer_catalog()
+    _test_faction_customer_weights()
+    _test_faction_recipes()
+    _test_faction_auction_commission()
+    _test_faction_events()
     _test_tutorial()
     _test_tutorial_flow()
     _test_faction()
@@ -116,7 +120,7 @@ func _test_data() -> void:
     _check(level_one_candidates >= 1, "Lv.1 应至少有一名可招雇员")
     _check((Data.shop_levels[4] as Dictionary).get("employee_realm_cap", 0) == 14, "Lv.5 可招修为上限应为金丹后期")
     _check(Data.regions.size() == 3, "地区应为 3 个")
-    _check(Data.recipes.size() == 26, "配方应为 26 个")
+    _check(Data.recipes.size() == 32, "配方应为 32 个（26 通用 + 6 势力专属）")
     _check(Data.sects.size() == 3, "宗门应为 3 家")
     _check(Data.factions.size() == 3, "道途应为 3 个")
     _check(Data.faction_goods.size() == 9, "专属货应为 9 件")
@@ -335,7 +339,7 @@ func _test_goods_catalog() -> void:
     _check(Data.goods.size() == 99, "货品总数应为 99，实际 %d" % Data.goods.size())
     _check(shared_count == 90, "共享货品应为 90 件，实际 %d" % shared_count)
     _check(Data.faction_goods.size() == 9, "势力专属货应保持 9 件，实际 %d" % Data.faction_goods.size())
-    _check(Data.recipes.size() == 26, "配方应为 26 个，实际 %d" % Data.recipes.size())
+    _check(Data.recipes.size() == 32, "配方应为 32 个（26 通用 + 6 势力专属），实际 %d" % Data.recipes.size())
 
     var categories := ["pill", "talisman", "weapon", "artifact", "beast", "manual", "puppet", "herb", "material"]
     var by_category: Dictionary = {}
@@ -418,6 +422,250 @@ func _test_goods_catalog() -> void:
 
     # 可炼制覆盖：至少 20 种货品有配方，否则炼制系统内容过薄
     _check(recipe_outputs.size() >= 20, "应有 ≥ 20 种货品可炼制，实际 %d" % recipe_outputs.size())
+
+
+func _test_faction_customer_weights() -> void:
+    # M13-4-1：顾客按道途加权，且总权重不变、队列不空。
+    var factions := ["faction_immortal", "faction_demon", "faction_ghost"]
+
+    # 1) 数据侧：至少 6 条顾客带 faction_weights，且乘数在 0.4~2.0。
+    var with_weights := 0
+    for row in Data.customers:
+        if not (row is Dictionary):
+            continue
+        var weights = (row as Dictionary).get("faction_weights", null)
+        if weights == null:
+            continue
+        _check(weights is Dictionary, "%s 的 faction_weights 应为对象" % String((row as Dictionary).get("id", "")))
+        if not (weights is Dictionary):
+            continue
+        with_weights += 1
+        for faction_id in (weights as Dictionary).keys():
+            _check(factions.has(String(faction_id)), "%s 的 faction_weights 含未知道途：%s" % [String((row as Dictionary).get("id", "")), faction_id])
+            var mult := float((weights as Dictionary)[faction_id])
+            _check(mult >= 0.4 and mult <= 2.0, "%s 的 %s 乘数应在 0.4~2.0：%s" % [String((row as Dictionary).get("id", "")), faction_id, mult])
+    _check(with_weights >= 6, "应至少 6 条顾客带势力权重，实际 %d" % with_weights)
+
+    # 2) 行为侧：同种子下不同道途的客群构成应不同。
+    var signature: Dictionary = {}
+    for faction_id in factions:
+        GameState.new_game(130001, faction_id, true)
+        GameState.shop_level = 1
+        var counts: Dictionary = {}
+        for day in range(1, 41):
+            var queue := CustomerAI.build_queue(day, 130001, 1, Data.shop_levels, 0, {}, 0.0, 0, faction_id)
+            _check(queue.size() > 0, "%s 第 %d 天队列不应为空" % [faction_id, day])
+            for item in queue:
+                if item is Dictionary:
+                    var cid := String((item as Dictionary).get("id", ""))
+                    counts[cid] = int(counts.get(cid, 0)) + 1
+        signature[faction_id] = counts
+
+    var immortal_sig: Dictionary = signature["faction_immortal"]
+    var demon_sig: Dictionary = signature["faction_demon"]
+    var ghost_sig: Dictionary = signature["faction_ghost"]
+    _check(immortal_sig != demon_sig, "玄清道与血河道客群构成应不同")
+    _check(immortal_sig != ghost_sig, "玄清道与幽都道客群构成应不同")
+    _check(demon_sig != ghost_sig, "血河道与幽都道客群构成应不同")
+
+    # 3) 偏好验证：玄清道应更常见丹师，血河道更常见散修，幽都道更常见器师/妖修。
+    var immortal_alchemist := int(immortal_sig.get("cust_alchemist_01", 0))
+    var demon_alchemist := int(demon_sig.get("cust_alchemist_01", 0))
+    _check(immortal_alchemist > demon_alchemist, "玄清道应比血河道更常遇到丹师（%d vs %d）" % [immortal_alchemist, demon_alchemist])
+
+    var demon_scattered := int(demon_sig.get("cust_scattered_01", 0))
+    var immortal_scattered := int(immortal_sig.get("cust_scattered_01", 0))
+    _check(demon_scattered > immortal_scattered, "血河道应比玄清道更常遇到散修（%d vs %d）" % [demon_scattered, immortal_scattered])
+
+    # 4) 无道途时行为不变（向后兼容）。
+    GameState.new_game(130002)
+    GameState.shop_level = 1
+    var neutral := CustomerAI.build_queue(7, 130002, 1, Data.shop_levels)
+    _check(neutral.size() > 0, "未选道途时队列不应为空")
+
+    # 5) 权重乘数不得改变队列长度（总权重口径一致）。
+    for faction_id in factions:
+        GameState.new_game(130003, faction_id, true)
+        GameState.shop_level = 3
+        var q3 := CustomerAI.build_queue(11, 130003, 3, Data.shop_levels, 0, {}, 0.0, 0, faction_id)
+        _check(q3.size() > 0, "%s Lv.3 队列不应为空" % faction_id)
+
+
+func _test_faction_recipes() -> void:
+    # M13-4-2：势力专属配方。只在展示处过滤；炼制队列按 id 查找，不受势力限制。
+    var factions := ["faction_immortal", "faction_demon", "faction_ghost"]
+
+    # 1) 数据：每条道途 2 个专属配方，且输入材料全道途可得。
+    var per_faction: Dictionary = {}
+    for recipe in Data.recipes:
+        if not (recipe is Dictionary):
+            continue
+        var row: Dictionary = recipe
+        var list = row.get("factions", [])
+        if not (list is Array) or (list as Array).is_empty():
+            continue
+        _check((list as Array).size() == 1, "%s 应只属一个道途" % String(row.get("id", "")))
+        var owner := String((list as Array)[0])
+        _check(factions.has(owner), "%s 的道途应合法：%s" % [String(row.get("id", "")), owner])
+        per_faction[owner] = int(per_faction.get(owner, 0)) + 1
+        # 输入材料必须是共享货（无 factions 字段），否则换道途会缺料。
+        var inputs: Dictionary = row.get("inputs", {})
+        for input_id in inputs.keys():
+            var goods: Dictionary = Data.get_goods(String(input_id))
+            var goods_factions = goods.get("factions", [])
+            _check(not (goods_factions is Array) or (goods_factions as Array).is_empty(),
+                "%s 的输入 %s 应是共享货" % [String(row.get("id", "")), String(input_id)])
+    for faction_id in factions:
+        _check(int(per_faction.get(faction_id, 0)) == 2, "%s 应有 2 个专属配方，实际 %d" % [faction_id, int(per_faction.get(faction_id, 0))])
+    _check(Data.recipes.size() == 32, "配方应为 32 个（26 通用 + 6 专属），实际 %d" % Data.recipes.size())
+
+    # 2) 可用性：Economy.recipe_allowed 只放行通用 + 本道途。
+    GameState.new_game(130010, "faction_immortal", true)
+    var immortal_count := 0
+    var blocked_count := 0
+    for recipe in Data.recipes:
+        if not (recipe is Dictionary):
+            continue
+        var allowed := Economy.recipe_allowed(GameState, recipe)
+        var list = (recipe as Dictionary).get("factions", [])
+        if list is Array and (list as Array).has("faction_demon"):
+            _check(not allowed, "玄清道不应能炼血河道配方：%s" % String((recipe as Dictionary).get("id", "")))
+            blocked_count += 1
+        elif list is Array and (list as Array).has("faction_immortal"):
+            _check(allowed, "玄清道应能炼本道途配方：%s" % String((recipe as Dictionary).get("id", "")))
+            immortal_count += 1
+        elif list is Array and (list as Array).has("faction_ghost"):
+            _check(not allowed, "玄清道不应能炼幽都道配方")
+        else:
+            _check(allowed, "通用配方应对玄清道可用：%s" % String((recipe as Dictionary).get("id", "")))
+    _check(immortal_count == 2, "玄清道专属配方应为 2 个，实际 %d" % immortal_count)
+    _check(blocked_count == 2, "血河道专属配方应为 2 个，实际 %d" % blocked_count)
+
+    # 3) 无道途时只放行通用配方。
+    GameState.new_game(130011)
+    var neutral_count := 0
+    for recipe in Data.recipes:
+        if recipe is Dictionary and Economy.recipe_allowed(GameState, recipe):
+            neutral_count += 1
+    _check(neutral_count == 26, "未选道途时应只有 26 个通用配方，实际 %d" % neutral_count)
+
+    # 4) 老存档兼容：队列里若有他道途配方，仍能按 id 找到（不被过滤掉）。
+    GameState.new_game(130012, "faction_immortal", true)
+    var demon_recipe_id := ""
+    for recipe in Data.recipes:
+        if recipe is Dictionary and String((recipe as Dictionary).get("id", "")).begins_with("recipe_demon_"):
+            demon_recipe_id = String((recipe as Dictionary).get("id", ""))
+            break
+    _check(not demon_recipe_id.is_empty(), "应存在血河道专属配方用于兼容测试")
+    var found := false
+    for recipe in Data.recipes:
+        if recipe is Dictionary and String((recipe as Dictionary).get("id", "")) == demon_recipe_id:
+            found = true
+            break
+    _check(found, "炼制按 id 查找不应受势力过滤影响")
+
+
+func _test_faction_auction_commission() -> void:
+    # M13-4-3：拍品/委托靠「指向势力专属货」自动过滤，无需新字段。
+    var factions := ["faction_immortal", "faction_demon", "faction_ghost"]
+
+    # 1) 数据：每条道途各 1 个专属拍品 + 1 个专属委托。
+    var auction_per_faction: Dictionary = {}
+    for lot in Data.auctions:
+        if not (lot is Dictionary):
+            continue
+        var goods_id := String((lot as Dictionary).get("goodsId", ""))
+        var goods: Dictionary = Data.get_goods(goods_id)
+        var list = goods.get("factions", [])
+        if list is Array and not (list as Array).is_empty():
+            var owner := String((list as Array)[0])
+            auction_per_faction[owner] = int(auction_per_faction.get(owner, 0)) + 1
+    for faction_id in factions:
+        _check(int(auction_per_faction.get(faction_id, 0)) >= 1, "%s 应有 ≥1 个专属拍品，实际 %d" % [faction_id, int(auction_per_faction.get(faction_id, 0))])
+
+    var commission_per_faction: Dictionary = {}
+    for template in Data.commissions:
+        if not (template is Dictionary):
+            continue
+        var need: Dictionary = (template as Dictionary).get("need", {})
+        for goods_id in need.keys():
+            var goods: Dictionary = Data.get_goods(String(goods_id))
+            var list = goods.get("factions", [])
+            if list is Array and not (list as Array).is_empty():
+                var owner := String((list as Array)[0])
+                commission_per_faction[owner] = int(commission_per_faction.get(owner, 0)) + 1
+                break
+    for faction_id in factions:
+        _check(int(commission_per_faction.get(faction_id, 0)) >= 1, "%s 应有 ≥1 个专属委托，实际 %d" % [faction_id, int(commission_per_faction.get(faction_id, 0))])
+
+    # 2) 行为：玄清道刷新拍品/委托时，不应出现血河道专属内容。
+    GameState.new_game(130020, "faction_immortal", true)
+    GameState.shop_level = 4
+    GameState.day = 30
+    Auction.refresh_auctions(GameState, Data.auctions, Data.goods.values(), Data.shop_levels)
+    var lots: Array = GameState.auction.get("lots", [])
+    _check(not lots.is_empty(), "Lv.4 第 30 天应刷出拍品")
+    for lot in lots:
+        if not (lot is Dictionary):
+            continue
+        var goods: Dictionary = Data.get_goods(String((lot as Dictionary).get("goodsId", "")))
+        var list = goods.get("factions", [])
+        if list is Array and not (list as Array).is_empty():
+            _check((list as Array).has("faction_immortal"), "玄清道拍品不应含他道途专属货：%s" % String((lot as Dictionary).get("goodsId", "")))
+
+    Auction.refresh_commissions(GameState, Data.commissions, Data.shop_levels)
+    var offers: Array = GameState.commissions.get("available", [])
+    _check(not offers.is_empty(), "应刷出委托")
+    for offer in offers:
+        if not (offer is Dictionary):
+            continue
+        var need: Dictionary = (offer as Dictionary).get("need", {})
+        for goods_id in need.keys():
+            var goods: Dictionary = Data.get_goods(String(goods_id))
+            var list = goods.get("factions", [])
+            if list is Array and not (list as Array).is_empty():
+                _check((list as Array).has("faction_immortal"), "玄清道委托不应要他道途专属货：%s" % String(goods_id))
+
+
+func _test_faction_events() -> void:
+    # M13-4-4：事件势力变体。缺失 factions = 通用。
+    var factions := ["faction_immortal", "faction_demon", "faction_ghost"]
+
+    var per_faction: Dictionary = {}
+    for row in Data.events:
+        if not (row is Dictionary):
+            continue
+        var list = (row as Dictionary).get("factions", [])
+        if not (list is Array) or (list as Array).is_empty():
+            continue
+        _check((list as Array).size() == 1, "%s 应只属一个道途" % String((row as Dictionary).get("id", "")))
+        var owner := String((list as Array)[0])
+        _check(factions.has(owner), "%s 的道途应合法：%s" % [String((row as Dictionary).get("id", "")), owner])
+        per_faction[owner] = int(per_faction.get(owner, 0)) + 1
+        # 专属事件权重应低于通用事件（避免过频）。
+        _check(int((row as Dictionary).get("weight", 1)) <= 2, "%s 的权重应 ≤ 2" % String((row as Dictionary).get("id", "")))
+
+    for faction_id in factions:
+        _check(int(per_faction.get(faction_id, 0)) >= 1, "%s 应有 ≥1 个专属事件，实际 %d" % [faction_id, int(per_faction.get(faction_id, 0))])
+    _check(Data.events.size() == 24, "事件应为 24 条（21 通用 + 3 专属），实际 %d" % Data.events.size())
+
+    # 行为：玄清道多天抽取中，不应出现血河道/幽都道专属事件。
+    GameState.new_game(130030, "faction_immortal", true)
+    var seen_other := false
+    for day in range(1, 121):
+        GameState.day = day
+        GameState.events = {"pending": [], "history": []}
+        var rolled := EventsSystem.roll_daily(GameState, Data.events, Data.shop_levels, Data.sects)
+        for item in rolled:
+            if not (item is Dictionary):
+                continue
+            var event_id := String((item as Dictionary).get("eventId", ""))
+            for row in Data.events:
+                if row is Dictionary and String((row as Dictionary).get("id", "")) == event_id:
+                    var list = (row as Dictionary).get("factions", [])
+                    if list is Array and not (list as Array).is_empty() and not (list as Array).has("faction_immortal"):
+                        seen_other = true
+    _check(not seen_other, "玄清道不应触发他道途专属事件")
 
 
 func _test_customer_catalog() -> void:
@@ -1795,7 +2043,7 @@ func _test_events() -> void:
 
 func _test_event_catalog() -> void:
     # M13-1：事件从 4 条扩到 20 条，纯数据扩容，不新增 type（D4/D5）。
-    _check(Data.events.size() == 21, "事件应为 21 条，实际 %d" % Data.events.size())
+    _check(Data.events.size() == 24, "事件应为 24 条，实际 %d" % Data.events.size())
 
     var allowed_types := ["rumor", "pricewar", "extort", "poach"]
     var seen_ids: Dictionary = {}

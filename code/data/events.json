@@ -334,5 +334,62 @@
         "rep_loss_base": 9,
         "rep_loss_per_level": 1,
         "target": "none"
+    },
+    {
+        "id": "evt_immortal_sect_demand",
+        "type": "extort",
+        "title": "同门索要丹方",
+        "desc": "一位同门师兄登门，说想借你的丹方「参详几日」。",
+        "weight": 2,
+        "min_shop_level": 3,
+        "severity": 2,
+        "pay_cost_base": 260,
+        "pay_cost_per_level": 130,
+        "money_loss_base": 300,
+        "money_loss_per_level": 170,
+        "rep_loss_base": 3,
+        "rep_loss_per_level": 0,
+        "target": "none",
+        "factions": [
+            "faction_immortal"
+        ]
+    },
+    {
+        "id": "evt_demon_blood_debt",
+        "type": "extort",
+        "title": "血债上门",
+        "desc": "几个身上带血的修士堵在门口，说你欠他们一笔旧账。",
+        "weight": 2,
+        "min_shop_level": 3,
+        "severity": 3,
+        "pay_cost_base": 340,
+        "pay_cost_per_level": 170,
+        "money_loss_base": 420,
+        "money_loss_per_level": 240,
+        "rep_loss_base": 4,
+        "rep_loss_per_level": 0,
+        "target": "none",
+        "factions": [
+            "faction_demon"
+        ]
+    },
+    {
+        "id": "evt_ghost_haunting",
+        "type": "rumor",
+        "title": "夜里闹鬼",
+        "desc": "铺子后院夜夜有响动，客人说你这儿「阴气重」，来得少了。",
+        "weight": 2,
+        "min_shop_level": 3,
+        "severity": 2,
+        "pay_cost_base": 280,
+        "pay_cost_per_level": 140,
+        "money_loss_base": 0,
+        "money_loss_per_level": 0,
+        "rep_loss_base": 5,
+        "rep_loss_per_level": 1,
+        "target": "none",
+        "factions": [
+            "faction_ghost"
+        ]
     }
 ]

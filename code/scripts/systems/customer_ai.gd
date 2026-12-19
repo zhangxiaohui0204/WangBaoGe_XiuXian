@@ -4,26 +4,42 @@ extends RefCounted
 ## 同一天同一存档客流可复现。
 
 
-static func weight_at(customer: Dictionary, shop_level: int) -> float:
+## 按等级权重取值；给了 faction_id 时再乘该道途的偏好系数（M13-4-1）。
+## faction_weights 缺失 = 所有道途 1.0（向后兼容）。
+static func weight_at(customer: Dictionary, shop_level: int, faction_id: String = "") -> float:
     var table = customer.get("weight_by_level", [])
+    var base := 0.0
     if table is Array and not (table as Array).is_empty():
         var index := shop_level - 1
         if index >= 0 and index < (table as Array).size():
-            return max(0.0, float((table as Array)[index]))
+            base = max(0.0, float((table as Array)[index]))
+    elif int(customer.get("min_shop_level", 1)) <= shop_level:
+        base = 1.0
+    if base <= 0.0:
         return 0.0
-    if int(customer.get("min_shop_level", 1)) <= shop_level:
+    return base * _faction_multiplier(customer, faction_id)
+
+
+## 道途偏好系数：缺字段或未选道途时恒为 1.0。
+static func _faction_multiplier(customer: Dictionary, faction_id: String) -> float:
+    if faction_id.is_empty():
         return 1.0
-    return 0.0
+    var weights = customer.get("faction_weights", null)
+    if not (weights is Dictionary):
+        return 1.0
+    if not (weights as Dictionary).has(faction_id):
+        return 1.0
+    return clamp(float((weights as Dictionary)[faction_id]), 0.4, 2.0)
 
 
-## 本店客群构成（按大境界占比），用于顶栏提示
-static func crowd_mix(customers: Array, shop_level: int) -> Dictionary:
+## 本店客群构成（按大境界占比），用于顶栏提示；faction_id 让提示与实际客群一致（M13-4-1）。
+static func crowd_mix(customers: Array, shop_level: int, faction_id: String = "") -> Dictionary:
     var mix := {"qi": 0, "foundation": 0, "golden": 0, "nascent": 0}
     var total := 0.0
     for customer in customers:
         if not (customer is Dictionary):
             continue
-        var weight := weight_at(customer, shop_level)
+        var weight := weight_at(customer, shop_level, faction_id)
         if weight <= 0.0:
             continue
         var tier := String((customer as Dictionary).get("realm_tier", "qi"))
@@ -38,7 +54,7 @@ static func crowd_mix(customers: Array, shop_level: int) -> Dictionary:
 
 static func build_queue(day: int, seed_value: int, shop_level: int, shop_levels: Array,
         wait_bonus: int = 0, region_mods: Dictionary = {}, budget_bonus: float = 0.0,
-        customer_bonus: int = 0) -> Array:
+        customer_bonus: int = 0, faction_id: String = "") -> Array:
     var queue: Array = []
     var templates: Array = Data.customers
     if templates.is_empty():
@@ -47,10 +63,11 @@ static func build_queue(day: int, seed_value: int, shop_level: int, shop_levels:
 
     var pool: Array = []
     var total_weight := 0.0
+    # 道途偏好只影响权重分布；两处 weight_at 必须传同一 faction_id，否则轮盘赌会偏移（M13-4-1）。
     for template in templates:
         if not (template is Dictionary):
             continue
-        var weight := weight_at(template, shop_level)
+        var weight := weight_at(template, shop_level, faction_id)
         if weight > 0.0:
             pool.append(template)
             total_weight += weight
@@ -68,7 +85,7 @@ static func build_queue(day: int, seed_value: int, shop_level: int, shop_levels:
         var roll := rng.randf() * total_weight
         var template: Dictionary = pool[pool.size() - 1]
         for candidate in pool:
-            roll -= weight_at(candidate, shop_level)
+            roll -= weight_at(candidate, shop_level, faction_id)
             if roll <= 0.0:
                 template = candidate
                 break

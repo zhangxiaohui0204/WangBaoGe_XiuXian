@@ -183,6 +183,7 @@ function tryCraft() {
       guard += 1;
       const candidates = recipes
         .filter((recipe) => recipe.building === buildingId && Number(recipe.level) <= Number(building.level))
+        .filter((recipe) => Game.recipeAllowed(state, recipe))
         .filter((recipe) => stock(recipe.output) < Game.capFor(state, shopLevels))
         .sort((a, b) => {
           const valueA = Number(byId.get(a.output)?.base_price ?? 0) * Number(a.output_count ?? 1);
@@ -310,6 +311,7 @@ function sellDay() {
     Game.queueWaitBonus(state) + Decorations.decorationWaitBonus(state, decorationDefs), state.region,
     Game.salesBudgetBonus(state) + Decorations.decorationBudgetBonus(state, decorationDefs),
     Decorations.decorationCustomerBonus(state, decorationDefs),
+    state.faction?.id ?? "",
   );
   while (state.timeLeft > 0 && state.queue.length > 0) {
     const customer = state.queue.shift();
@@ -365,7 +367,7 @@ for (let day = 1; day <= totalDays; day += 1) {
   state.events.pending = Game.rollDailyEvents(state, events, shopLevels, sects);
   resolveEvents();
   Game.refreshAuctions(state, auctions, goods, shopLevels);
-  Game.refreshCommissions(state, commissions, shopLevels);
+  Game.refreshCommissions(state, commissions, shopLevels, goods);
   handleCommissions();
   tryCraft();
   handleAuction();

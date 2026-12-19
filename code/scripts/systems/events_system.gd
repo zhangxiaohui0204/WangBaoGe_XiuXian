@@ -52,6 +52,7 @@ static func roll_daily(state, templates: Array, shop_levels: Array, sects: Array
         return []
 
     var count := 2 if rng.randf() < float(Rules.RULES["eventSecondChance"]) else 1
+    var faction_id := Economy.faction_id_of(state)
     var pool: Array = []
     for item in templates:
         if not (item is Dictionary):
@@ -60,7 +61,15 @@ static func roll_daily(state, templates: Array, shop_levels: Array, sects: Array
             continue
         if String(item.get("target", "none")) == "employee" and state.employees.is_empty():
             continue
+        # 势力专属事件只在对应道途出现；缺字段 = 通用（M13-4-4）。
+        if not Economy.faction_allows(item, faction_id):
+            continue
         pool.append(item)
+    if pool.is_empty():
+        # 兜底：若势力过滤后无候选，退回全量通用池，避免当天无事件可抽。
+        for item in templates:
+            if item is Dictionary and int((item as Dictionary).get("min_shop_level", 1)) <= level:
+                pool.append(item)
     if pool.is_empty():
         return []
 
