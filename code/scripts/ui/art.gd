@@ -98,6 +98,7 @@ const CATEGORY_GLYPH := {
 
 ## 外部 PNG 素材根目录：portraits/<角色>_<表情>.png、shop/lv<1-5>.png、icons/<品类>_<稀有度>.png。
 ## 命中则直接用导入后的纹理，缺失则回退到下面的 SVG 生成，保证界面不破。
+## 立绘的回退链是 <角色>_<表情>.png → <角色>_happy.png → SVG，其余素材直接回退 SVG。
 const EXTERNAL_ROOT := "res://assets/art/"
 
 static var _cache: Dictionary = {}
@@ -121,11 +122,30 @@ static func has_external(path: String) -> bool:
     return ResourceLoader.exists(path)
 
 
+## 立绘外部素材的实际表情：<cast>_<mood> → <cast>_happy → 原 mood（走 SVG）。
+## 素材目前只提供 happy 一套，回退到 happy 可避免非 happy 情绪闪回线条画。
+static func portrait_resolved_mood(cast_key: String, mood: String) -> String:
+    if has_external(portrait_path(cast_key, mood)):
+        return mood
+    if mood != "happy" and has_external(portrait_path(cast_key, "happy")):
+        return "happy"
+    return mood
+
+
+## 立绘实际来源："mood"（命中该表情 PNG）/ "happy"（回退 happy PNG）/ "svg"（程序生成）。
+static func portrait_source(cast_key: String, mood: String = "happy") -> String:
+    var resolved := portrait_resolved_mood(cast_key, mood)
+    if not has_external(portrait_path(cast_key, resolved)):
+        return "svg"
+    return "mood" if resolved == mood else "happy"
+
+
 static func portrait_texture(cast_key: String, mood: String = "happy", scale: float = 2.0) -> Texture2D:
-    var key := "portrait|%s|%s|%.1f" % [cast_key, mood, scale]
+    var resolved := portrait_resolved_mood(cast_key, mood)
+    var key := "portrait|%s|%s|%.1f" % [cast_key, resolved, scale]
     if _cache.has(key):
         return _cache[key]
-    var tex := _load_external(portrait_path(cast_key, mood))
+    var tex := _load_external(portrait_path(cast_key, resolved))
     if tex == null:
         tex = _texture_from_svg(portrait_svg(cast_key, mood), scale)
     _cache[key] = tex

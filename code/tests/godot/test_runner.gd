@@ -2676,9 +2676,9 @@ func _test_art() -> void:
             var key := String(cast_key)
             var mood_key := String(mood)
             var tex := GameArt.portrait_texture(key, mood_key, 1.0)
-            var external := GameArt.has_external(GameArt.portrait_path(key, mood_key))
+            var source := GameArt.portrait_source(key, mood_key)
             var ok := tex != null and tex.get_width() > 0 and tex.get_height() > 0
-            if not external and ok:
+            if source == "svg" and ok:
                 ok = tex.get_width() == 240 and tex.get_height() == 300
             if not ok:
                 portraits_ok = false
@@ -2713,6 +2713,24 @@ func _test_art() -> void:
 
     _check(GameArt.has_external(GameArt.portrait_path("owner", "happy")) == ResourceLoader.exists(GameArt.portrait_path("owner", "happy")),
         "外部资源探测应与 ResourceLoader 一致")
+
+    # M16-1：外部素材只提供 happy 一套，其余表情应回退到同一张 happy PNG，不再落回 SVG。
+    var fallback_ok := true
+    for cast_key in casts:
+        for mood in GameArt.MOODS:
+            var mood_key := String(mood)
+            if mood_key == "happy":
+                continue
+            if GameArt.portrait_source(String(cast_key), mood_key) != "happy":
+                fallback_ok = false
+    _check(fallback_ok, "9 套立绘的非 happy 表情应回退到 happy PNG")
+
+    var shared_ok := true
+    for cast_key in casts:
+        if GameArt.portrait_texture(String(cast_key), "angry", 1.0) != GameArt.portrait_texture(String(cast_key), "happy", 1.0):
+            shared_ok = false
+    _check(shared_ok, "回退后的非 happy 表情应与 happy 共用同一纹理实例")
+
     _check(GameArt.goods_icon_texture("unknown", "unknown", 1.0) != null, "未知品类/稀有度应回退到默认图标")
     _check(GameArt.portrait_texture("owner", "happy", 1.0) == GameArt.portrait_texture("owner", "happy", 1.0),
         "立绘纹理应命中缓存并复用同一实例")
@@ -2727,7 +2745,7 @@ func _test_art() -> void:
     for cast_key in casts:
         if not GameArt.has_external(GameArt.portrait_path(String(cast_key), "happy")):
             portraits_ready = false
-    _check(portraits_ready, "6 套立绘的 happy 表情应有外部 PNG")
+    _check(portraits_ready, "9 套立绘的 happy 表情应有外部 PNG")
 
     var shops_ready := true
     for level in range(1, 6):
