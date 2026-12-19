@@ -1,0 +1,23 @@
+[
+    {
+        "id": "insight_sense",
+        "name": "神识",
+        "desc": "看穿赝品与顾客底细，卖赝品时被当场识破的机会更小。",
+        "max": 5,
+        "effect": {"type": "expose_reduction", "per_point": 0.05}
+    },
+    {
+        "id": "insight_bargain",
+        "name": "议价",
+        "desc": "还价时更容易谈拢，客人愿意多听你一句。",
+        "max": 5,
+        "effect": {"type": "counter_bonus", "per_point": 0.02}
+    },
+    {
+        "id": "insight_luck",
+        "name": "气运",
+        "desc": "霉运绕道走，上门找麻烦的人少了。",
+        "max": 5,
+        "effect": {"type": "event_reduction", "per_point": 0.05}
+    }
+]

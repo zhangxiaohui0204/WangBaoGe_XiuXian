@@ -47,6 +47,9 @@ var achievements: Dictionary = {}
 var daily: Dictionary = {}
 var decorations: Dictionary = {}
 var tutorial: Dictionary = {}
+var insight: Dictionary = {}
+## 历史最高修为：主线修为类目标按此判定，避免参悟消耗导致进度倒退（M14-2）。
+var cultivation_peak := 0
 
 
 func _ready() -> void:
@@ -103,6 +106,11 @@ func _default_tutorial() -> Dictionary:
     return {"step": 0, "done": false, "skipped": false, "marks": {}}
 
 
+func _default_insight() -> Dictionary:
+    # 悟性：元婴中期封顶后用富余修为换取（M14-2）。
+    return {"points": 0, "total": 0, "allocated": {}}
+
+
 func _apply_defaults(new_seed: int) -> void:
     day = 1
     month = 1
@@ -139,6 +147,8 @@ func _apply_defaults(new_seed: int) -> void:
     daily = DailySystem.empty_daily()
     decorations = DecorationSystem.default_decorations()
     tutorial = _default_tutorial()
+    insight = _default_insight()
+    cultivation_peak = 0
     time_left = time_slots_for()
 
 
@@ -254,7 +264,43 @@ func add_reputation(delta: int) -> void:
 
 func add_cultivation(delta: int) -> void:
     cultivation = max(0, cultivation + delta)
+    cultivation_peak = maxi(cultivation_peak, cultivation)
     EventBus.cultivation_changed.emit(cultivation, realm_name())
+
+
+# ────────────────────────── 悟性（M14-2）──────────────────────────
+
+## 是否可参悟：需元婴中期封顶 + 修为达到单次消耗。
+func can_insight() -> Dictionary:
+    var max_index := Rules.REALMS.size() - 1
+    if realm_index < max_index:
+        return {"ok": false, "reason": "需先至%s" % Rules.realm_name_at(max_index), "cost": InsightSystem.COST}
+    if cultivation < InsightSystem.COST:
+        return {"ok": false, "reason": "修为不足，需 %d" % InsightSystem.COST, "cost": InsightSystem.COST}
+    return {"ok": true, "reason": "", "cost": InsightSystem.COST}
+
+
+## 参悟一次：扣修为、加一点可用悟性。
+func insight_once(_insights: Array = []) -> Dictionary:
+    var check := can_insight()
+    if not bool(check.get("ok", false)):
+        return check
+    cultivation = max(0, cultivation - InsightSystem.COST)
+    var info := _default_insight()
+    if insight is Dictionary:
+        info = (insight as Dictionary).duplicate(true)
+        if not (info.get("allocated") is Dictionary):
+            info["allocated"] = {}
+    info["points"] = int(info.get("points", 0)) + 1
+    info["total"] = int(info.get("total", 0)) + 1
+    insight = info
+    EventBus.cultivation_changed.emit(cultivation, realm_name())
+    return {"ok": true, "insight": info.duplicate(true), "cost": InsightSystem.COST}
+
+
+## 分配一点悟性到指定条目。
+func allocate_insight(insights: Array, insight_id: String) -> Dictionary:
+    return InsightSystem.allocate(self, insights, insight_id)
 
 
 # ────────────────────────── 境界与突破 ──────────────────────────
@@ -359,7 +405,10 @@ func exposure_check(goods_id: String) -> Dictionary:
         return {"exposed": false, "left": 0}
     suspect_checks += 1
     var rng := Rules.rng_for("suspect|%d|%d|%s" % [suspect_checks, seed_value, goods_id])
-    var exposed := rng.randf() < float(Rules.RULES["fakeExposeChance"])
+    # 神识悟性降低识破概率（M14-2）；随机数调用次数不变，parity 安全。
+    var reduction := InsightSystem.bonus(self, Data.insights, "expose_reduction")
+    var chance := clampf(float(Rules.RULES["fakeExposeChance"]) * (1.0 - reduction), 0.0, 1.0)
+    var exposed := rng.randf() < chance
     if exposed:
         suspect[goods_id] = max(0, count - 1)
         add_reputation(-8)
@@ -540,6 +589,8 @@ func to_dict() -> Dictionary:
         "daily": daily.duplicate(true),
         "decorations": decorations.duplicate(true),
         "tutorial": tutorial.duplicate(true),
+        "insight": insight.duplicate(true),
+        "cultivationPeak": cultivation_peak,
     }
 
 
@@ -603,6 +654,12 @@ func from_payload(payload: Dictionary) -> bool:
     daily = DailySystem.sanitize_daily(raw_dict.get("daily", {}))
     decorations = DecorationSystem.sanitize_decorations(raw_dict.get("decorations", {}))
     tutorial = _sanitize_tutorial(raw_dict.get("tutorial", null))
+    insight = _sanitize_insight(raw_dict.get("insight", null))
+    # 旧档缺 cultivationPeak：回退到当前修为，保证主线判定不倒退。
+    cultivation_peak = maxi(
+        max(0, _to_int(raw_dict.get("cultivationPeak", 0), 0)),
+        cultivation,
+    )
 
     var slots := time_slots_for()
     time_left = clampi(_to_int(raw_dict.get("time_left", slots), slots), 0, slots)
@@ -663,6 +720,28 @@ func _sanitize_marks(source) -> Dictionary:
         if _to_bool((source as Dictionary)[key]):
             result[name] = true
     return result
+
+
+func _sanitize_insight(source) -> Dictionary:
+    # 字段缺失或类型不对即旧档：全部归零（M14-2）。
+    if not (source is Dictionary):
+        return _default_insight()
+    var raw: Dictionary = source
+    var allocated := {}
+    var raw_allocated = raw.get("allocated", {})
+    if raw_allocated is Dictionary:
+        for key in (raw_allocated as Dictionary).keys():
+            var name: String = String(key)
+            if name.is_empty():
+                continue
+            var used: int = max(0, _to_int((raw_allocated as Dictionary)[key], 0))
+            if used > 0:
+                allocated[name] = used
+    return {
+        "points": max(0, _to_int(raw.get("points", 0), 0)),
+        "total": max(0, _to_int(raw.get("total", 0), 0)),
+        "allocated": allocated,
+    }
 
 
 func _to_bool(value) -> bool:

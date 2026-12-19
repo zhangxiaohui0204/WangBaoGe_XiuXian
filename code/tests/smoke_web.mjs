@@ -1762,6 +1762,35 @@ const maxRealm = Game.newGame(goodsList, shopLevels, 133);
 maxRealm.realmIndex = Game.REALMS.length - 1;
 check(!Game.canBreakthrough(maxRealm).ok, "最高境界不应能再突破");
 
+// 7.9 悟性（M14-2）：封顶后修为换悟性，加成需真实生效
+const insightData = JSON.parse(readFileSync(path.join(HERE, "../data/insights.json"), "utf8"));
+const insightState = Game.newGame(goodsList, shopLevels, 140, "", false, null, insightData);
+insightState.realmIndex = Game.REALMS.length - 1;
+Game.addCultivation(insightState, 120000);
+check(Game.canInsight(insightState).ok, "封顶且修为足够应能参悟");
+const insightResult = Game.insightOnce(insightState);
+check(insightResult.ok, "参悟应成功");
+check(insightState.cultivation === 70000, `参悟应扣 50000 修为，实际 ${insightState.cultivation}`);
+check(Number(insightState.insight.points) === 1, "参悟应 +1 悟性点");
+check(!Game.canInsight(Game.newGame(goodsList, shopLevels, 141)).ok, "未封顶不应能参悟");
+// 主线口径：参悟后历史最高修为不变
+check(Number(insightState.cultivationPeak) >= 120000, "参悟不应降低历史最高修为");
+
+// 气运加成必须真实生效（防止 state.insightTable 未挂载导致静默失效）
+insightState.insight = { points: 0, total: 5, allocated: { insight_luck: 5 } };
+insightState.shopLevel = 3;
+const chanceWithLuck = Game.dailyEventChance(insightState);
+const chanceNoLuck = (() => {
+  const plain = Game.newGame(goodsList, shopLevels, 140, "", false, null, insightData);
+  plain.shopLevel = 3;
+  return Game.dailyEventChance(plain);
+})();
+check(chanceWithLuck < chanceNoLuck, `气运满点应降低事件概率（${chanceNoLuck} → ${chanceWithLuck}）`);
+
+// 神识加成同理
+insightState.insight = { points: 0, total: 5, allocated: { insight_sense: 5 } };
+check(Math.abs(Game.insightBonus(insightState, "expose_reduction") - 0.25) < 0.0001, "5 点神识应给 0.25 减免");
+
 // 8. 一百天经营（含升级、时辰与等待）
 function tryHireClerks(sim) {
   const slots = Game.employeeSlots(sim, shopLevels);

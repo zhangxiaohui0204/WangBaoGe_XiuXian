@@ -14,7 +14,10 @@ static func daily_chance(state) -> float:
     var level := int(state.shop_level)
     var base := float(Rules.RULES["eventBaseChance"]) + float(level) * float(Rules.RULES["eventChancePerLevel"])
     var risk: float = max(0.1, float(state.region.get("risk", 1.0)))
-    return clamp(base * chance_factor(state) * risk, 0.0, 0.9)
+    var chance: float = clamp(base * chance_factor(state) * risk, 0.0, 0.9)
+    # 气运悟性降低事件概率（M14-2）。
+    var reduction: float = InsightSystem.bonus(state, Data.insights, "event_reduction")
+    return clamp(chance * (1.0 - reduction), 0.0, 0.9)
 
 
 static func defense_score(state, sects: Array) -> int:

@@ -57,7 +57,7 @@ static func wants(customer: Dictionary, goods_id: String) -> bool:
     return wanted.has(category)
 
 
-static func evaluate(customer: Dictionary, goods_id: String, price: int, reputation: int) -> Dictionary:
+static func evaluate(customer: Dictionary, goods_id: String, price: int, reputation: int, state = null) -> Dictionary:
     if not wants(customer, goods_id):
         return {"result": "not_needed", "counter": 0, "mood": "confused", "value": 0.0}
 
@@ -71,13 +71,22 @@ static func evaluate(customer: Dictionary, goods_id: String, price: int, reputat
     if ratio <= ACCEPT_BAND:
         return {"result": "accept", "counter": 0, "mood": "happy", "value": value}
 
-    if ratio <= COUNTER_BAND and patience_left > 1:
+    # 议价悟性放宽还价阈值（M14-2）。
+    var counter_band := COUNTER_BAND + _bargain_bonus(state)
+    if ratio <= counter_band and patience_left > 1:
         var counter := int(round(value * COUNTER_DISCOUNT))
         if counter < 1:
             counter = 1
         return {"result": "counter", "counter": counter, "mood": "thinking", "value": value}
 
     return {"result": "reject", "counter": 0, "mood": "angry", "value": value}
+
+
+## 议价悟性带来的阈值加成；未传 state 时为 0（向后兼容）。
+static func _bargain_bonus(state) -> float:
+    if state == null:
+        return 0.0
+    return InsightSystem.bonus(state, Data.insights, "counter_bonus")
 
 
 # ────────────────────────── 多件篮子 ──────────────────────────
@@ -106,7 +115,7 @@ static func basket_total_at_market(items: Array, day: int, seed_value: int) -> i
     return total
 
 
-static func evaluate_basket(customer: Dictionary, items: Array, total_price: int, reputation: int) -> Dictionary:
+static func evaluate_basket(customer: Dictionary, items: Array, total_price: int, reputation: int, state = null) -> Dictionary:
     if items.is_empty():
         return {"result": "empty", "counter": 0, "mood": "confused", "value": 0.0}
 
@@ -134,7 +143,9 @@ static func evaluate_basket(customer: Dictionary, items: Array, total_price: int
     if ratio <= ACCEPT_BAND:
         return {"result": "accept", "counter": 0, "mood": "happy", "value": value}
 
-    if ratio <= COUNTER_BAND and patience_left > 1:
+    # 议价悟性放宽还价阈值（M14-2）。
+    var counter_band := COUNTER_BAND + _bargain_bonus(state)
+    if ratio <= counter_band and patience_left > 1:
         var counter := int(round(value * COUNTER_DISCOUNT))
         if counter < 1:
             counter = 1

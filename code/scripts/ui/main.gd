@@ -152,6 +152,8 @@ func _build_ui() -> void:
     manage_panel.consign_requested.connect(_on_list_consignment)
     manage_panel.withdraw_requested.connect(_on_withdraw_consignment)
     manage_panel.travel_requested.connect(_on_travel)
+    manage_panel.insight_requested.connect(_on_insight)
+    manage_panel.insight_allocate_requested.connect(_on_insight_allocate)
     add_child(manage_panel)
 
     save_slot_panel = SaveSlotPanel.new()
@@ -609,7 +611,7 @@ func _on_quote() -> void:
             _refresh_all()
             return
 
-    var result := Trade.evaluate_basket(current, basket, offered_price, GameState.reputation)
+    var result := Trade.evaluate_basket(current, basket, offered_price, GameState.reputation, GameState)
     guest_mood = String(result.get("mood", "confused"))
     var mood_text := String(MOOD_TEXT.get(guest_mood, ""))
     var outcome := String(result.get("result", "reject"))
@@ -1034,6 +1036,25 @@ func _on_story() -> void:
 func _on_skip_tutorial() -> void:
     TutorialSystem.skip(GameState)
     _toast("已跳过引导，老周不唠叨了。")
+    _refresh_all()
+
+
+func _on_insight() -> void:
+    var result := GameState.insight_once(Data.insights)
+    if not bool(result.get("ok", false)):
+        _toast(String(result.get("reason", "无法参悟")))
+        return
+    _toast("参悟一次，得悟性 1 点。")
+    manage_panel.refresh()
+    _refresh_all()
+
+
+func _on_insight_allocate(insight_id: String) -> void:
+    var result := GameState.allocate_insight(Data.insights, insight_id)
+    if not bool(result.get("ok", false)):
+        _toast(String(result.get("reason", "无法分配")))
+        return
+    manage_panel.refresh()
     _refresh_all()
 
 

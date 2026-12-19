@@ -526,7 +526,7 @@ func _sell_day() -> Dictionary:
             return String(a.get("id", "")) < String(b.get("id", ""))
         )
         var pick: Dictionary = candidates[0]
-        var result := Trade.evaluate(guest, String(pick["id"]), int(pick["price"]), GameState.reputation)
+        var result := Trade.evaluate(guest, String(pick["id"]), int(pick["price"]), GameState.reputation, GameState)
         var outcome := String(result.get("result", "reject"))
         if outcome == "accept":
             GameState.record_deal(String(pick["id"]), int(pick["price"]))

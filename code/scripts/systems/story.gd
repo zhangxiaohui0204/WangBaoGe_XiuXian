@@ -109,7 +109,8 @@ static func objective_value(state, objective, endings = []) -> int:
                 return int(state.market.get("share", 0))
             return 0
         "cultivation":
-            return max(0, int(state.cultivation))
+            # 按历史最高修为判定：参悟会消耗当前修为，但不倒退主线进度（M14-2）。
+            return max(max(0, int(state.cultivation_peak)), max(0, int(state.cultivation)))
         "ending_ready":
             return 1 if _any_ending_ready(state, endings) else 0
         "flag":

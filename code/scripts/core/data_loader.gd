@@ -27,6 +27,7 @@ const TABLE_PATHS := {
     "daily_tasks": "res://data/daily_tasks.json",
     "decorations": "res://data/decorations.json",
     "tutorial": "res://data/tutorial.json",
+    "insights": "res://data/insights.json",
 }
 
 var goods: Dictionary = {}
@@ -53,6 +54,7 @@ var achievement_milestones: Array = []
 var daily_tasks: Array = []
 var decorations: Array = []
 var tutorial: Dictionary = {}
+var insights: Array = []
 var loaded := false
 
 
@@ -89,6 +91,7 @@ func reload() -> void:
     daily_tasks = _read_array(TABLE_PATHS["daily_tasks"])
     decorations = _read_array(TABLE_PATHS["decorations"])
     tutorial = _read_dict(TABLE_PATHS["tutorial"])
+    insights = _read_array(TABLE_PATHS["insights"])
     loaded = true
 
 

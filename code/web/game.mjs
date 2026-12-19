@@ -207,7 +207,7 @@ export function capFor(state, shopLevels) {
   return Math.max(1, Number(levelInfo(state, shopLevels).stock_cap ?? 3));
 }
 
-export function newGame(goodsList, shopLevels, seedValue = Date.now(), factionId = "", factionChosen = false, legacy = null) {
+export function newGame(goodsList, shopLevels, seedValue = Date.now(), factionId = "", factionChosen = false, legacy = null, insights = null) {
   const level = RULES.startShopLevel;
   const first = Array.isArray(shopLevels) ? shopLevels[0] : null;
   const cap = Math.max(1, Number(first?.stock_cap ?? 3));
@@ -230,6 +230,10 @@ export function newGame(goodsList, shopLevels, seedValue = Date.now(), factionId
     money: RULES.startMoney,
     reputation: RULES.startReputation + legacyBonus,
     cultivation: 0,
+    cultivationPeak: 0,
+    insight: { points: 0, total: 0, allocated: {} },
+    // 悟性数据表随状态携带，供 insightBonus 在不额外传参时也能取到（M14-2）。
+    insightTable: Array.isArray(insights) ? insights : [],
     realmIndex: 0,
     inventory,
     today: emptyToday(),
@@ -1172,7 +1176,26 @@ export function dailyEventChance(state) {
   const level = Number(state.shopLevel ?? 1);
   const base = RULES.eventBaseChance + level * RULES.eventChancePerLevel;
   const risk = Math.max(0.1, Number(state.region?.risk ?? 1));
-  return clamp(base * eventChanceFactor(state) * risk, 0, 0.9);
+  const chance = clamp(base * eventChanceFactor(state) * risk, 0, 0.9);
+  // 气运悟性降低事件概率（M14-2）。
+  const reduction = insightBonus(state, "event_reduction");
+  return clamp(chance * (1 - reduction), 0, 0.9);
+}
+
+// ────────────────────────── 悟性（M14-2）──────────────────────────
+
+/** 某类悟性加成的累计效果。insights 为数据表；缺省时视为无加成。 */
+export function insightBonus(state, effectType, insights = null) {
+  const table = Array.isArray(insights) ? insights : (state?.insightTable ?? []);
+  const allocated = state?.insight?.allocated ?? {};
+  let total = 0;
+  for (const row of table) {
+    const effect = row?.effect ?? {};
+    if (String(effect.type ?? "") !== effectType) continue;
+    const points = Math.max(0, Number(allocated[row.id] ?? 0));
+    total += points * Number(effect.per_point ?? 0);
+  }
+  return total;
 }
 
 export function defenseScore(state, sects) {
@@ -2047,7 +2070,7 @@ export function valueTo(customer, goods, reputation) {
   return budget > 0 ? Math.min(raw, budget) : raw;
 }
 
-export function evaluate(customer, goods, price, reputation) {
+export function evaluate(customer, goods, price, reputation, state = null) {
   if (!wants(customer, goods)) {
     return { outcome: "not_needed", counter: 0, mood: "confused", value: 0 };
   }
@@ -2063,7 +2086,9 @@ export function evaluate(customer, goods, price, reputation) {
   if (ratio <= RULES.acceptBand) {
     return { outcome: "accept", counter: 0, mood: "happy", value };
   }
-  if (ratio <= RULES.counterBand && Number(customer.patienceLeft ?? 1) > 1) {
+  // 议价悟性放宽还价阈值（M14-2）。
+  const counterBand = RULES.counterBand + insightBonus(state, "counter_bonus");
+  if (ratio <= counterBand && Number(customer.patienceLeft ?? 1) > 1) {
     return { outcome: "counter", counter: Math.max(1, Math.round(value * RULES.counterDiscount)), mood: "thinking", value };
   }
   return { outcome: "reject", counter: 0, mood: "angry", value };
@@ -2084,7 +2109,7 @@ export function basketTotalAtMarket(state, items) {
   return sum;
 }
 
-export function evaluateBasket(customer, items, totalPrice, reputation) {
+export function evaluateBasket(customer, items, totalPrice, reputation, state = null) {
   if (!Array.isArray(items) || items.length === 0) {
     return { outcome: "empty", counter: 0, mood: "confused", value: 0 };
   }
@@ -2107,7 +2132,9 @@ export function evaluateBasket(customer, items, totalPrice, reputation) {
   if (ratio <= RULES.acceptBand) {
     return { outcome: "accept", counter: 0, mood: "happy", value };
   }
-  if (ratio <= RULES.counterBand && Number(customer.patienceLeft ?? 1) > 1) {
+  // 议价悟性放宽还价阈值（M14-2）。
+  const counterBand = RULES.counterBand + insightBonus(state, "counter_bonus");
+  if (ratio <= counterBand && Number(customer.patienceLeft ?? 1) > 1) {
     return { outcome: "counter", counter: Math.max(1, Math.round(value * RULES.counterDiscount)), mood: "thinking", value };
   }
   return { outcome: "reject", counter: 0, mood: "angry", value };
@@ -2131,7 +2158,62 @@ export function nextRealmInfo(state) {
 /** 修为只累积，不再自动升境；突破需要手动且消耗灵石 */
 export function addCultivation(state, delta) {
   state.cultivation += Number(delta) || 0;
+  // 历史最高修为：主线修为目标按此判定，参悟不倒退进度（M14-2）。
+  state.cultivationPeak = Math.max(Number(state.cultivationPeak ?? 0), Number(state.cultivation ?? 0));
   return false;
+}
+
+// ────────────────────────── 悟性（M14-2）──────────────────────────
+
+export const INSIGHT_COST = 50000;
+
+/** 是否可参悟：需元婴中期封顶 + 修为达到单次消耗。 */
+export function canInsight(state) {
+  const maxIndex = REALMS.length - 1;
+  if (Number(state.realmIndex ?? 0) < maxIndex) {
+    return { ok: false, reason: `需先至${REALMS[maxIndex].name}`, cost: INSIGHT_COST };
+  }
+  if (Number(state.cultivation ?? 0) < INSIGHT_COST) {
+    return { ok: false, reason: `修为不足，需 ${INSIGHT_COST}`, cost: INSIGHT_COST };
+  }
+  return { ok: true, reason: "", cost: INSIGHT_COST };
+}
+
+/** 参悟一次：扣修为、加一点可用悟性。 */
+export function insightOnce(state) {
+  const check = canInsight(state);
+  if (!check.ok) return check;
+  state.cultivation = Math.max(0, Number(state.cultivation ?? 0) - INSIGHT_COST);
+  if (!state.insight || typeof state.insight !== "object") {
+    state.insight = { points: 0, total: 0, allocated: {} };
+  }
+  if (!state.insight.allocated || typeof state.insight.allocated !== "object") {
+    state.insight.allocated = {};
+  }
+  state.insight.points = Number(state.insight.points ?? 0) + 1;
+  state.insight.total = Number(state.insight.total ?? 0) + 1;
+  return { ok: true, insight: { ...state.insight }, cost: INSIGHT_COST };
+}
+
+/** 分配一点悟性到指定条目。 */
+export function allocateInsight(state, insights, insightId) {
+  if (!state.insight || typeof state.insight !== "object") {
+    state.insight = { points: 0, total: 0, allocated: {} };
+  }
+  if (Number(state.insight.points ?? 0) <= 0) {
+    return { ok: false, reason: "没有可用的悟性点" };
+  }
+  const target = (Array.isArray(insights) ? insights : []).find((row) => row?.id === insightId);
+  if (!target) return { ok: false, reason: "没有这项悟性" };
+  if (!state.insight.allocated || typeof state.insight.allocated !== "object") {
+    state.insight.allocated = {};
+  }
+  const used = Math.max(0, Number(state.insight.allocated[insightId] ?? 0));
+  const cap = Math.max(0, Number(target.max ?? 0));
+  if (used >= cap) return { ok: false, reason: `「${target.name ?? insightId}」已至上限` };
+  state.insight.allocated[insightId] = used + 1;
+  state.insight.points = Number(state.insight.points ?? 0) - 1;
+  return { ok: true, insight: { ...state.insight } };
 }
 
 export function canBreakthrough(state) {
@@ -2211,7 +2293,10 @@ export function exposureCheck(state, goods) {
   // 每次检查都要换种子，否则同一天内结果恒定（第一次没被抓到，之后永远抓不到）
   state.suspectChecks = Number(state.suspectChecks ?? 0) + 1;
   const rng = createRng(`suspect|${state.suspectChecks}|${state.seed}|${goods.id}`);
-  const exposed = rng() < RULES.fakeExposeChance;
+  // 神识悟性降低识破概率（M14-2）；随机数调用次数不变。
+  const reduction = insightBonus(state, "expose_reduction");
+  const chance = clamp(RULES.fakeExposeChance * (1 - reduction), 0, 1);
+  const exposed = rng() < chance;
   if (exposed) {
     state.suspect[goods.id] = count - 1;
     state.reputation = clamp(state.reputation - 8, -100, 100);

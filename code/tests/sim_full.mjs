@@ -47,7 +47,9 @@ const story = read("story.json");
 const rivals = read("rivals.json");
 const endingData = read("endings.json");
 
-const state = Game.newGame(goods, shopLevels, seed, factionId, Boolean(factionId));
+const insights = read("insights.json");
+
+const state = Game.newGame(goods, shopLevels, seed, factionId, Boolean(factionId), null, insights);
 const totalDays = Math.max(1, Math.floor(Number(process.env.DAYS ?? 100)));
 const metrics = { deals: 0, autoServed: 0, left: 0, travel: 0, craftedOk: 0, craftedFail: 0 };
 const goodsStats = new Map();
@@ -328,7 +330,7 @@ function sellDay() {
     if (candidates.length === 0) continue;
     const pick = candidates[0];
     const price = Game.marketPrice(pick, state.day, state.seed);
-    const result = Game.evaluate(customer, pick, price, state.reputation);
+    const result = Game.evaluate(customer, pick, price, state.reputation, state);
     if (result.outcome === "accept") {
       Game.recordDeal(state, pick, price);
       recordSale(pick.id, price);

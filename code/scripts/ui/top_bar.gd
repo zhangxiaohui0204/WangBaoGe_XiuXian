@@ -95,9 +95,21 @@ func refresh(shop_state_text: String) -> void:
     var faction_info := Data.get_faction(GameState.faction_id())
     lbl_faction.text = String(faction_info.get("name", "未择道途")) if not faction_info.is_empty() else "未择道途"
     lbl_money.text = "灵石 %d" % GameState.money
-    lbl_cultivation.text = "修为 %d / %d · %s" % [
-        GameState.cultivation, GameState.next_realm_need(), GameState.realm_name(),
-    ]
+    # 封顶后修为无下一境界，改为显示当前值与「可参悟」提示（M14-2）。
+    var max_realm_index := Rules.REALMS.size() - 1
+    if int(GameState.realm_index) >= max_realm_index:
+        var insight_info := InsightSystem.status(GameState, Data.insights)
+        var points := int(insight_info.get("points", 0))
+        if bool(GameState.can_insight().get("ok", false)):
+            lbl_cultivation.text = "修为 %d · %s（可参悟）" % [GameState.cultivation, GameState.realm_name()]
+        elif points > 0:
+            lbl_cultivation.text = "修为 %d · %s（悟性 %d 点待分配）" % [GameState.cultivation, GameState.realm_name(), points]
+        else:
+            lbl_cultivation.text = "修为 %d · %s" % [GameState.cultivation, GameState.realm_name()]
+    else:
+        lbl_cultivation.text = "修为 %d / %d · %s" % [
+            GameState.cultivation, GameState.next_realm_need(), GameState.realm_name(),
+        ]
     lbl_reputation.text = "声望 %d" % GameState.reputation
     _refresh_story()
     _refresh_share()

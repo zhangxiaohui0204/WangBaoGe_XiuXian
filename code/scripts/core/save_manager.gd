@@ -8,11 +8,12 @@ extends Node
 ## v10：成就阶段奖励 milestones 字段；
 ## v11：每日任务 daily 字段；
 ## v12：装修 decorations 字段；
-## v13：新手引导 tutorial 字段（缺字段即旧档，默认已引导）。旧单槽由 migrate_legacy 接管。
+## v13：新手引导 tutorial 字段（缺字段即旧档，默认已引导）；
+## v14：悟性 insight 与历史最高修为 cultivationPeak（M14-2）。旧单槽由 migrate_legacy 接管。
 
 const EndingsSystem = preload("res://scripts/systems/endings.gd")
 
-const SAVE_VERSION := 13
+const SAVE_VERSION := 14
 const AUTO_SLOT := "auto"
 const MANUAL_SLOTS := ["slot_1", "slot_2", "slot_3"]
 const ALL_SLOTS := ["auto", "slot_1", "slot_2", "slot_3"]

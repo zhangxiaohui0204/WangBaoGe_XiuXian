@@ -27,6 +27,8 @@ signal commission_deliver_requested(uid: String)
 signal consign_requested(goods_id: String, factor: float)
 signal withdraw_requested(uid: String)
 signal travel_requested(region_id: String)
+signal insight_requested
+signal insight_allocate_requested(insight_id: String)
 
 var _tab := "employees"
 var _body: VBoxContainer
@@ -82,6 +84,7 @@ func _init() -> void:
     _add_tab(tab_row, "achievements", "成就")
     _add_tab(tab_row, "daily", "任务")
     _add_tab(tab_row, "decor", "装修")
+    _add_tab(tab_row, "insight", "参悟")
     col.add_child(UITheme.separator())
 
     var scroll := ScrollContainer.new()
@@ -146,6 +149,8 @@ func refresh() -> void:
             _build_daily()
         "decor":
             _build_decor()
+        "insight":
+            _build_insight()
         _:
             _placeholder("")
     var spacer := Control.new()
@@ -835,6 +840,60 @@ func _build_daily() -> void:
         claim.disabled = bool(task.get("claimed", false)) or int(task.get("current", 0)) < int(task.get("target", 1))
         claim.pressed.connect(func(): daily_claim_requested.emit(String(task.get("id", ""))))
         col.add_child(claim)
+        _body.add_child(card)
+
+
+func _build_insight() -> void:
+    # 参悟页：元婴中期封顶后用富余修为换悟性点（M14-2）。
+    var max_index := Rules.REALMS.size() - 1
+    var at_cap := int(GameState.realm_index) >= max_index
+    var info := InsightSystem.status(GameState, Data.insights)
+
+    _body.add_child(UITheme.label("参悟", 18, UITheme.C_GOLD))
+    if not at_cap:
+        var hint := UITheme.label(
+            "修为封顶（%s）之后，多余的修为可在此参悟，换取永久悟性。" % Rules.realm_name_at(max_index),
+            14, UITheme.C_MUTED,
+        )
+        hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+        _body.add_child(hint)
+        return
+
+    _body.add_child(UITheme.label("可用悟性 %d · 累计 %d · 每次参悟消耗修为 %d" % [
+        int(info.get("points", 0)), int(info.get("total", 0)), InsightSystem.COST,
+    ], 14, UITheme.C_TEXT))
+    _body.add_child(UITheme.label("当前修为 %d" % GameState.cultivation, 13, UITheme.C_MUTED))
+
+    var insight_btn := UITheme.button("参悟（-%d 修为）" % InsightSystem.COST, UITheme.C_GOLD)
+    insight_btn.custom_minimum_size = Vector2(0, 36)
+    var can := GameState.can_insight()
+    insight_btn.disabled = not bool(can.get("ok", false))
+    if not bool(can.get("ok", false)):
+        insight_btn.text = String(can.get("reason", "不可参悟"))
+    insight_btn.pressed.connect(func(): insight_requested.emit())
+    _body.add_child(insight_btn)
+
+    _body.add_child(UITheme.separator())
+    for raw in info.get("items", []):
+        if not (raw is Dictionary):
+            continue
+        var item: Dictionary = raw
+        var card := UITheme.make_panel(UITheme.C_PANEL_2, UITheme.C_LINE)
+        var col := VBoxContainer.new()
+        col.add_theme_constant_override("separation", 4)
+        card.add_child(col)
+        col.add_child(UITheme.label("%s  %d / %d" % [
+            String(item.get("name", "")), int(item.get("used", 0)), int(item.get("max", 0)),
+        ], 14, UITheme.C_TEXT))
+        var desc := UITheme.label(String(item.get("desc", "")), 12, UITheme.C_MUTED)
+        desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+        col.add_child(desc)
+        var add_btn := UITheme.button("+1", UITheme.C_JADE)
+        add_btn.custom_minimum_size = Vector2(0, 30)
+        var iid := String(item.get("id", ""))
+        add_btn.disabled = int(info.get("points", 0)) <= 0 or int(item.get("used", 0)) >= int(item.get("max", 0))
+        add_btn.pressed.connect(func(): insight_allocate_requested.emit(iid))
+        col.add_child(add_btn)
         _body.add_child(card)
 
 

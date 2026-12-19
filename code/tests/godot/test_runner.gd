@@ -23,6 +23,9 @@ func _ready() -> void:
     _test_faction_recipes()
     _test_faction_auction_commission()
     _test_faction_events()
+    _test_insight()
+    _test_insight_effects()
+    _test_ui_insight()
     _test_tutorial()
     _test_tutorial_flow()
     _test_faction()
@@ -668,6 +671,216 @@ func _test_faction_events() -> void:
     _check(not seen_other, "玄清道不应触发他道途专属事件")
 
 
+func _test_insight() -> void:
+    # M14-2：封顶后修为出口。参悟消耗修为换悟性点，加成上限受数据表约束。
+    var max_realm := Rules.REALMS.size() - 1
+
+    # 1) 数据表：3 条悟性，各 max 5，每点效果 ≤ 5%。
+    _check(Data.insights.size() == 3, "悟性条目应为 3 条，实际 %d" % Data.insights.size())
+    var seen_ids: Dictionary = {}
+    for row in Data.insights:
+        _check(row is Dictionary, "悟性条目应为对象")
+        if not (row is Dictionary):
+            continue
+        var item: Dictionary = row
+        var iid := String(item.get("id", ""))
+        _check(not iid.is_empty() and not seen_ids.has(iid), "悟性 id 应唯一：%s" % iid)
+        seen_ids[iid] = true
+        _check(not String(item.get("name", "")).is_empty(), "%s 缺少名称" % iid)
+        _check(not String(item.get("desc", "")).is_empty(), "%s 缺少描述" % iid)
+        _check(int(item.get("max", 0)) == 5, "%s 的上限应为 5，实际 %d" % [iid, int(item.get("max", 0))])
+        var effect: Dictionary = item.get("effect", {})
+        _check(not effect.is_empty(), "%s 缺少效果定义" % iid)
+        _check(not String(effect.get("type", "")).is_empty(), "%s 缺少效果类型" % iid)
+        var per_point := float(effect.get("per_point", 0.0))
+        _check(per_point > 0.0 and per_point <= 0.05, "%s 每点效果应在 (0, 0.05]：%s" % [iid, per_point])
+
+    # 2) 未封顶不可参悟。
+    GameState.new_game(140001)
+    GameState.cultivation = 999999
+    _check(not bool(GameState.can_insight().get("ok", true)), "未封顶时不应能参悟")
+    _check(not bool(GameState.insight_once(Data.insights).get("ok", true)), "未封顶时参悟应失败")
+
+    # 3) 封顶但修为不足不可参悟。
+    GameState.new_game(140002)
+    GameState.realm_index = max_realm
+    GameState.cultivation = 1000
+    _check(not bool(GameState.can_insight().get("ok", true)), "修为不足时不应能参悟")
+
+    # 4) 封顶且修为足够：参悟扣修为、加悟性点。
+    GameState.new_game(140003)
+    GameState.realm_index = max_realm
+    GameState.cultivation = 120000
+    var before_peak := int(GameState.cultivation_peak)
+    var result := GameState.insight_once(Data.insights)
+    _check(bool(result.get("ok", false)), "封顶且修为足够应能参悟")
+    _check(GameState.cultivation == 70000, "参悟应扣 50000 修为，实际 %d" % GameState.cultivation)
+    _check(int(GameState.insight.get("points", 0)) == 1, "参悟应 +1 悟性点")
+    _check(int(GameState.insight.get("total", 0)) == 1, "累计悟性应为 1")
+    _check(int(GameState.cultivation_peak) == before_peak, "参悟不应改变历史最高修为")
+
+    # 5) 悟性点分配：单项上限 5。
+    var sense_id := "insight_sense"
+    # 先补足 5 点悟性（每次参悟扣 50000 修为）。
+    GameState.cultivation = 500000
+    for i in 4:
+        GameState.insight_once(Data.insights)
+    _check(int(GameState.insight.get("points", 0)) == 5, "应累计 5 点可用悟性，实际 %d" % int(GameState.insight.get("points", 0)))
+    for i in 5:
+        GameState.allocate_insight(Data.insights, sense_id)
+    var allocated: Dictionary = GameState.insight.get("allocated", {})
+    _check(int(allocated.get(sense_id, 0)) == 5, "神识应能分配到 5 点，实际 %d" % int(allocated.get(sense_id, 0)))
+    GameState.cultivation = 999999
+    GameState.add_cultivation(0)
+    GameState.insight_once(Data.insights)
+    var over := GameState.allocate_insight(Data.insights, sense_id)
+    _check(not bool(over.get("ok", true)), "超过单项上限应拒绝分配")
+
+    # 6) 加成计算：满点神识应给 0.25 减免。
+    var bonus := InsightSystem.bonus(GameState, Data.insights, "expose_reduction")
+    _check(absf(bonus - 0.25) < 0.0001, "5 点神识应给 0.25 减免，实际 %s" % bonus)
+
+    # 7) 存档往返。
+    var payload := {"version": SaveManager.SAVE_VERSION, "state": GameState.to_dict()}
+    GameState.new_game(140004)
+    _check(GameState.from_payload(payload), "带悟性字段的存档应能读取")
+    _check(int(GameState.insight.get("points", -1)) >= 0, "存档往返应保留悟性点")
+    _check(int((GameState.insight.get("allocated", {}) as Dictionary).get(sense_id, 0)) == 5, "存档往返应保留已分配点数")
+    _check(int(GameState.cultivation_peak) >= 999999, "存档往返应保留历史最高修为")
+
+    # 8) 旧档缺字段：默认 0。
+    var old_payload := {"version": SaveManager.SAVE_VERSION, "state": {"day": 5, "money": 100, "cultivation": 12345}}
+    GameState.new_game(140005)
+    _check(GameState.from_payload(old_payload), "缺悟性字段的旧档应能读取")
+    _check(int(GameState.insight.get("points", -1)) == 0, "旧档悟性点应为 0")
+    _check((GameState.insight.get("allocated", {}) as Dictionary).is_empty(), "旧档已分配应为空")
+    _check(int(GameState.cultivation_peak) == 12345, "旧档历史最高修为应回退到当前修为")
+
+    # 9) 主线修为口径：参悟后主线仍按历史最高判定。
+    GameState.new_game(140006)
+    GameState.cultivation = 300000
+    GameState.add_cultivation(0)
+    _check(int(GameState.cultivation_peak) == 300000, "修为提升应更新历史最高")
+    GameState.realm_index = max_realm
+    GameState.insight_once(Data.insights)
+    var peak_value := StorySystem.objective_value(GameState, {"type": "cultivation", "value": 300000})
+    _check(peak_value == 300000, "参悟后主线修为判定应仍为 300000，实际 %d" % peak_value)
+
+
+func _test_insight_effects() -> void:
+    # M14-2：三项悟性效果接入。用满点验证数值边界。
+    var max_realm := Rules.REALMS.size() - 1
+
+    # 1) 气运：满点应把事件概率压到 40%。
+    GameState.new_game(140101)
+    GameState.shop_level = 3
+    GameState.realm_index = 0
+    var base_chance := EventsSystem.daily_chance(GameState)
+    GameState.insight = {"points": 0, "total": 5, "allocated": {"insight_luck": 5}}
+    var reduced_chance := EventsSystem.daily_chance(GameState)
+    _check(reduced_chance < base_chance, "气运满点应降低事件概率（%.4f → %.4f）" % [base_chance, reduced_chance])
+    var ratio_chance := reduced_chance / maxf(base_chance, 0.0001)
+    _check(absf(ratio_chance - 0.75) < 0.01, "5 点气运应为 −25%%，实际比例 %.4f" % ratio_chance)
+
+    # 2) 神识：满点应把赝品识破概率压到 75%。
+    GameState.new_game(140102)
+    GameState.suspect = {"pill_huiling_1": 5}
+    var exposed_total := 0
+    for i in 400:
+        GameState.suspect = {"pill_huiling_1": 400}
+        GameState.suspect_checks = i
+        if bool(GameState.exposure_check("pill_huiling_1").get("exposed", false)):
+            exposed_total += 1
+    var base_rate := float(exposed_total) / 400.0
+
+    GameState.new_game(140103)
+    GameState.insight = {"points": 0, "total": 5, "allocated": {"insight_sense": 5}}
+    var reduced_total := 0
+    for i in 400:
+        GameState.suspect = {"pill_huiling_1": 400}
+        GameState.suspect_checks = i
+        if bool(GameState.exposure_check("pill_huiling_1").get("exposed", false)):
+            reduced_total += 1
+    var reduced_rate := float(reduced_total) / 400.0
+    _check(reduced_rate < base_rate, "神识满点应降低识破率（%s → %s）" % [base_rate, reduced_rate])
+
+    # 3) 议价：满点应放宽还价阈值。
+    # 用真实顾客模板（保证 wants 通过）与真实 GameState（InsightSystem 需读 state.insight）。
+    GameState.new_game(140104)
+    GameState.shop_level = 3
+    var guest: Dictionary = (Data.customers[0] as Dictionary).duplicate(true)
+    var wanted_id := ""
+    for goods_id in Data.goods_ids():
+        if Trade.wants(guest, String(goods_id)) and int(Data.get_goods(String(goods_id)).get("unlock_level", 1)) <= 3:
+            wanted_id = String(goods_id)
+            break
+    _check(not wanted_id.is_empty(), "应能找到该顾客想要的货品")
+    if not wanted_id.is_empty():
+        var base_price := Economy.market_price(wanted_id, 5, 777)
+        guest["patience_left"] = 3
+        # 直接扫绝对价格：ratio 由 Trade 内部按 value_to 计算，与 market_price 不同基准。
+        var found_diff := false
+        for step in range(50, 300):
+            var probe_price: int = max(1, int(round(float(base_price) * float(step) / 100.0)))
+            GameState.insight = {"points": 0, "total": 0, "allocated": {}}
+            var strict_result := Trade.evaluate(guest, wanted_id, probe_price, 10, GameState)
+            GameState.insight = {"points": 0, "total": 5, "allocated": {"insight_bargain": 5}}
+            var loose_result := Trade.evaluate(guest, wanted_id, probe_price, 10, GameState)
+            if String(strict_result.get("result", "")) != String(loose_result.get("result", "")):
+                found_diff = true
+                break
+        _check(found_diff, "议价满点应让部分价格从拒绝变为可还价")
+
+
+func _test_ui_insight() -> void:
+    # M14-2 UI：封顶后顶栏显示「可参悟」，未封顶显示进度。
+    var max_realm := Rules.REALMS.size() - 1
+    GameState.new_game(140201)
+    GameState.realm_index = 3
+    var scene = load("res://scenes/main.tscn")
+    var main = scene.instantiate()
+    add_child(main)
+    main._refresh_all()
+    _check(main.top_bar.lbl_cultivation.text.contains("/"), "未封顶时顶栏应显示 x / y 进度")
+
+    GameState.realm_index = max_realm
+    GameState.cultivation = 100000
+    main._refresh_all()
+    _check(main.top_bar.lbl_cultivation.text.contains("可参悟"), "封顶且修为足够时顶栏应提示可参悟")
+    _check(not main.top_bar.lbl_cultivation.text.contains("/"), "封顶后不应再显示 x / y 进度")
+
+    # 参悟页：封顶前不显示参悟按钮。
+    GameState.realm_index = 3
+    main.manage_panel._tab = "insight"
+    main.manage_panel.refresh()
+    var found_btn_before := false
+    for child in main.manage_panel._body.get_children():
+        if child is Button and String((child as Button).text).contains("参悟（"):
+            found_btn_before = true
+    _check(not found_btn_before, "未封顶时参悟页不应有参悟按钮")
+
+    # 封顶后显示参悟按钮且可点击。
+    GameState.realm_index = max_realm
+    GameState.cultivation = 100000
+    main.manage_panel.refresh()
+    var insight_btn: Button = null
+    for child in main.manage_panel._body.get_children():
+        if child is Button and String((child as Button).text).contains("参悟（"):
+            insight_btn = child
+            break
+    _check(insight_btn != null, "封顶后参悟页应有参悟按钮")
+    if insight_btn != null:
+        _check(not insight_btn.disabled, "修为足够时参悟按钮应可点击")
+
+    # 点击参悟：扣修为、加悟性点。
+    var before := GameState.cultivation
+    main._on_insight()
+    _check(GameState.cultivation == before - InsightSystem.COST, "参悟应扣修为")
+    _check(int(GameState.insight.get("points", 0)) == 1, "参悟应 +1 悟性点")
+
+    main.queue_free()
+
+
 func _test_customer_catalog() -> void:
     # M13-2：顾客 7 → 12 类，纯数据扩容（D4/D5：不新增 type/机制）。
     _check(Data.customers.size() == 14, "顾客模板应为 14 个，实际 %d" % Data.customers.size())
@@ -1270,7 +1483,7 @@ func _test_v1_migration() -> void:
 
 func _test_v12_to_v13_migration() -> void:
     # v13 起带 tutorial 字段（M12-1）。v12 旧档缺该字段时，必须视为「已引导」，不得弹出教学。
-    _check(int(SaveManager.SAVE_VERSION) == 13, "存档版本应升到 13，实际 %d" % SaveManager.SAVE_VERSION)
+    _check(int(SaveManager.SAVE_VERSION) == 14, "存档版本应升到 14，实际 %d" % SaveManager.SAVE_VERSION)
 
     var v12_payload := {
         "version": 12,

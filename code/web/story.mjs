@@ -88,7 +88,11 @@ export function objectiveValue(state, objective, endingsData = []) {
     case "market_share":
       return num(state.market?.share);
     case "cultivation":
-      return Math.max(0, Math.floor(num(state.cultivation)));
+      // 按历史最高修为判定：参悟会消耗当前修为，但不倒退主线进度（M14-2）。
+      return Math.max(
+        Math.max(0, Math.floor(num(state.cultivationPeak))),
+        Math.max(0, Math.floor(num(state.cultivation))),
+      );
     case "ending_ready": {
       const endings = Array.isArray(endingsData) ? endingsData : [];
       const ready = endings.some((ending) => {
