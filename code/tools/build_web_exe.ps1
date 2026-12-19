@@ -19,8 +19,10 @@ if (-not (Test-Path $csc)) {
 
 $codeRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $source = Join-Path $codeRoot 'web\host\Program.cs'
+$assemblyInfo = Join-Path $codeRoot 'web\host\AssemblyInfo.cs'
 
 if (-not (Test-Path $source)) { throw "missing source: $source" }
+if (-not (Test-Path $assemblyInfo)) { throw "missing assembly info: $assemblyInfo" }
 if (-not (Test-Path $WebBuildDir)) { throw "missing Godot Web export: $WebBuildDir (run build_godot_web.ps1 first)" }
 
 # Embed all Godot Web export files (flat: index.html / index.js / index.wasm / index.pck,
@@ -66,6 +68,7 @@ foreach ($asset in $assets) {
     $cscArgs += "/resource:$($asset.FullName),$($asset.Name)"
 }
 $cscArgs += $source
+$cscArgs += $assemblyInfo
 
 & $csc @cscArgs
 

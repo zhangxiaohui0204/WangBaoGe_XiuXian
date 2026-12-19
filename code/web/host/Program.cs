@@ -25,6 +25,8 @@ namespace TobeGodShop
     internal static class Program
     {
         private const string AppTitle = "万宝阁";
+        // 版本号：与 git tag / docs/ROADMAP.md 保持一致（发布时同步更新）。
+        private const string AppVersion = "v0.13.0";
         private const int DefaultPort = 8080;
         private const int PortScanLimit = 20;
 
@@ -339,6 +341,7 @@ namespace TobeGodShop
             head.Append("Vary: Accept-Encoding\r\n");
             head.Append("Cache-Control: no-store\r\n");
             head.Append("X-TobeGod-Shop: 1\r\n");
+            head.Append("X-TobeGod-Version: ").Append(AppVersion).Append("\r\n");
             // Godot Web 构建需要跨源隔离头（SharedArrayBuffer / 多线程导出）
             head.Append("Cross-Origin-Opener-Policy: same-origin\r\n");
             head.Append("Cross-Origin-Embedder-Policy: require-corp\r\n");
@@ -360,11 +363,17 @@ namespace TobeGodShop
         {
             tray = new NotifyIcon();
             tray.Icon = CreateIcon();
-            tray.Text = AppTitle;
+            tray.Text = AppTitle + " " + AppVersion;
             tray.Visible = true;
 
             ContextMenu menu = new ContextMenu();
             menu.MenuItems.Add("打开页面", delegate { OpenBrowser(boundPort); });
+            menu.MenuItems.Add("关于 " + AppVersion, delegate
+            {
+                MessageBox.Show(
+                    AppTitle + " " + AppVersion + "\n\n单文件 Web 播放器：内置本地 HTTP 服务，用默认浏览器运行。",
+                    AppTitle, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            });
             menu.MenuItems.Add("-");
             menu.MenuItems.Add("退出", delegate { Shutdown(); });
 
