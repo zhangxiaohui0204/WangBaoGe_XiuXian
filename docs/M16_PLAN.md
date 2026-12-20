@@ -1,6 +1,6 @@
 # M16-1 方案：角色立绘「赛博朋克修仙」换肤
 
-> 版本 v1.2 · 2026-12-19 · 状态：**执行中（S1~S4 完成）**
+> 版本 v1.3 · 2026-12-20 · 状态：**已完成（S1~S6）**
 > 排期来源：`docs/ROADMAP.md` §三 M16-1
 > 用户决策（2026-12-19）：表情策略 = **B**（换 9 张 + 允许少量代码）；范围 = **仅立绘 + 同步修订 GDD 风格章节**；规格 = **480×600 / 单张 ≤400 KB**
 > 画风决策（2026-12-19，S3 走查后确认）：**AI 重绘 Q 版**——2.5~3 头身 + 美式卡通粗黑描边平涂 + 暗黑科技配色；程序化重着色路线作废
@@ -372,3 +372,53 @@ godot ... res://tests/godot/test_scene.tscn      → GODOT TESTS PASS (3491 chec
 **对照图**：`build/art_preview/faction_compare.png`（三张并排 + 150×188 深/浅底 + 34×46 缩略图），三种主色可一眼区分。
 
 **未决**：三张表情仍是半睁眼冷淡脸（与 owner 同批），S3 的「笑眼」待办留到 5 个配角生成时统一决定。
+
+### S4b 5 张配角立绘（2026-12-20 完成）
+
+**产出方式偏差（重要）**：ImageGen 服务不可用（多次重试均返回 `fetch failed`），按 §八 风险 #9 走**程序化重着色**兜底。脚本 `build/art_preview/recolor_cyber.py`（`build/` 已 gitignore，不入库）：以 `build/art_preview/orig/` 的旧图为源，按角色色系做 HSV 映射（袍身压暗到暗黑科技色、强调色映射霓虹色），再叠 PCB 走线风格电路纹与 12px 内缘霓虹光；**只改 RGB，不动 alpha / 构图 / 尺寸**。
+
+| cast | 主色 | 体积 | 校验 |
+|---|---|---|---|
+| scattered | 土褐 + 琥珀霓虹 | 234 KB | ok |
+| alchemist | 墨绿 + 荧光绿 | 199 KB | ok |
+| sword | 月白 + 冰蓝 | 262 KB | ok |
+| artificer | 棕 + 橙金 | 278 KB | ok |
+| yao | 白 + 品紫 | 272 KB | ok |
+
+**校验**
+
+```
+node code/tools/check_art.mjs                    → ART SPEC OK（9/9，2.07 MB，零 WARN）
+godot --headless --path code --import            → 5 张 ctex 重建（14:28）
+godot ... res://tests/godot/test_scene.tscn      → GODOT TESTS PASS (3491 checks)
+```
+
+**偏差与说明**
+
+| # | 项 | 处置 |
+|---|---|---|
+| 1 | 5 张配角用程序化重着色而非 AI 重绘 | ImageGen 服务不可用；旧图 + 换色 + 电路纹，观感弱于 AI 重绘。待服务恢复后可重生成替换，替换后只需重跑 `check_art.mjs` + `--import` + test_scene |
+| 2 | 5 张旧图本身是闭眼笑（happy 语义完整） | S3 记录的「半睁眼冷淡脸」P3 只针对 4 张 AI 重绘；本批 5 张不涉及 |
+
+### S5 包体与首屏实测（2026-12-20 完成）
+
+`run_all.ps1 -WithGodot` 全绿（node --check / smoke / sim 100·160 / Web 导出 / exe / Godot test_scene / sim_100 / parity 4 组）。
+
+| 指标 | 实测 | 阈值 | 结果 |
+|---|---|---|---|
+| 首屏传输 | **~12.7 MB**（wasm.br 7,061 KB + pck 5,806 KB 原样 + js.br 73 KB + 小文件） | ≤ 15 MB | ✅ |
+| Web 导出 raw / brotli payload | 48,828 KB / 7,139 KB（`index.pck` 收益 2.6% 未达 5% 门槛，不生成 `.br`） | — | — |
+| exe | **55,982 KB（54.67 MB）**，嵌入 14 个资产（含 5 个 `.br`） | ≤ 60 MB | ✅ |
+| 回归 | 100d：主线 12/18 · realm15 第 99 天 · 现金 20,793 · 成就 37；160d：18/18 · 第 99 天 · 262,949 · 43 | 阈值断言全过 | ✅ |
+| Godot 断言 | 3491 checks PASS | 保持通过 | ✅ |
+
+> 备注：首次跑 `run_all.ps1` 时 `build_godot_web.ps1` 内的 brotli 步骤出现一次 payload 0 KB（未生成 `.br`，脚本仍退出 0）；单独重跑 `build_godot_web.ps1` 与 `run_all.ps1` 均恢复正常，记为偶发，后续如复现再排查。
+
+### S6 文档回填（2026-12-20 完成）
+
+| 文件 | 改动 |
+|---|---|
+| `docs/GDD.md` | 页头 / 核心卖点 / §二 标题与 §2.1 改为「赛博朋克修仙（Q 版）」；§2.8 立绘规格 1024×1024·12 → 480×600·9（仅 happy + 回退链）；§2.9 记录风格转向与过渡态 |
+| `docs/ROADMAP.md` | 页头状态与版本 v2.5；§二 基线更新（Godot 断言 3491、首屏 ~12.7 MB、exe 54.67 MB）；M16-1 标 ✅ 并补 M16-2 占位；变更记录加一行 |
+| `docs/reviews/REVIEW-2026-12-19-m16-1-portraits.md` | 追加 S4b~S6 复审记录（程序化重着色兜底 + 包体实测） |
+| `docs/M16_PLAN.md` | 本文档 v1.3，补 S4b / S5 / S6 实施记录 |

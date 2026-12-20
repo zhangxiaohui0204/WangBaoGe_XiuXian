@@ -60,3 +60,53 @@ node code/tools/check_art.mjs                         ART SPEC OK  (9/9, 2.24MB,
 godot --headless --path code --import                 4 张新立绘 ctex 已重建
 godot --headless --path code res://tests/godot/test_scene.tscn   GODOT TESTS PASS (3491 checks)
 ```
+
+---
+
+## 六、补充复审（S4b~S6，2026-12-20）
+
+| 项 | 内容 |
+|---|---|
+| 复审日期 | 2026-12-20 |
+| 复审范围 | `code/assets/art/portraits/{scattered,alchemist,sword,artificer,yao}_happy.png`（5 张，程序化重着色）、`docs/GDD.md`、`docs/ROADMAP.md`、`docs/M16_PLAN.md`（v1.3） |
+| 结论 | **可合并**：无 critical / high；1 条 P3 记录（ImageGen 不可用，配角重着色观感弱于 AI 重绘） |
+
+### 6.1 审查范围
+
+**改了**
+
+- 5 张配角立绘：ImageGen 服务多次 `fetch failed`，按 `M16_PLAN.md` §八 风险 #9 走程序化重着色兜底。脚本 `build/art_preview/recolor_cyber.py`（gitignored）：HSV 色系映射压暗袍身、强调色映射霓虹，叠加 PCB 走线电路纹 + 12px 内缘霓虹光；只改 RGB，alpha/构图/尺寸不变。
+- 文档：GDD §二 风格章节、ROADMAP §二 基线与 M16 状态、M16_PLAN 实施记录 v1.3。
+
+**没改**
+
+- `art.gd` / `test_runner.gd` / `check_art.mjs` / 其余 4 张立绘 / 任何逻辑与数值。
+
+### 6.2 审查方法
+
+1. `node code/tools/check_art.mjs` → `ART SPEC OK`（9/9，2.07 MB，0 WARN，四角 alpha=0，边缘残留 0）；
+2. `godot --headless --path code --import` 重建 5 张 ctex（14:28）；
+3. `godot ... res://tests/godot/test_scene.tscn` → `GODOT TESTS PASS (3491 checks)`；
+4. `run_all.ps1 -WithGodot` 连续两轮全绿（node --check / smoke / sim 100·160 / Web 导出 / brotli / exe / test_scene / sim_100 / parity 4 组）；
+5. 逐张目视 5 张新立绘（配色与电路纹是否成立、皮肤是否误伤）。
+
+### 6.3 问题清单
+
+| ID | 级别 | 位置 | 问题 | 处置 | 状态 |
+|---|---|---|---|---|---|
+| M16-1-4 | P3 | 5 张配角立绘 | ImageGen 服务不可用，程序化重着色观感弱于 AI 重绘（旧线条 + 换色 + 电路纹） | 按 §八 风险 #9 兜底；服务恢复后可重生成替换 | 记录 |
+| M16-1-5 | P3 | `build_godot_web.ps1` brotli 步骤 | 首次 `run_all.ps1` 时出现一次 payload 0 KB（未生成 `.br` 但退出 0） | 单独重跑与再次 `run_all` 均正常，记为偶发；后续复现再排查 | 记录 |
+
+### 6.4 验证证据
+
+```
+node code/tools/check_art.mjs                  ART SPEC OK (9/9, 2.07MB, 0 WARN)
+godot --headless --path code --import          5 张配角 ctex 重建
+godot ... res://tests/godot/test_scene.tscn    GODOT TESTS PASS (3491 checks)
+run_all.ps1 -WithGodot                         ALL CHECKS PASSED
+  sim 100d: story 12/18  realm15 day 99  money 20,793  achievements 37
+  sim 160d: story 18/18  realm15 day 99  money 262,949  achievements 43
+  parity: 4/4 PASS
+  web: raw 48,828 KB / brotli payload 7,139 KB
+  exe: 55,982 KB (54.67 MB), 14 assets
+```
