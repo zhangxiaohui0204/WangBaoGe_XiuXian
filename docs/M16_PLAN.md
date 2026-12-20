@@ -412,7 +412,7 @@ godot ... res://tests/godot/test_scene.tscn      → GODOT TESTS PASS (3491 chec
 | 回归 | 100d：主线 12/18 · realm15 第 99 天 · 现金 20,793 · 成就 37；160d：18/18 · 第 99 天 · 262,949 · 43 | 阈值断言全过 | ✅ |
 | Godot 断言 | 3491 checks PASS | 保持通过 | ✅ |
 
-> 备注：首次跑 `run_all.ps1` 时 `build_godot_web.ps1` 内的 brotli 步骤出现一次 payload 0 KB（未生成 `.br`，脚本仍退出 0）；单独重跑 `build_godot_web.ps1` 与 `run_all.ps1` 均恢复正常，记为偶发，后续如复现再排查。
+> 备注：首次跑 `run_all.ps1` 时 `build_godot_web.ps1` 内的 brotli 步骤出现 payload 0 KB；复现后定位为**脚本内中文注释违反文件头 ASCII-only 约定**（PowerShell 5.1 按 ANSI 读无 BOM 脚本，注释把下一行 `& node ... compress_web.mjs` 吞掉），已改为 ASCII 注释并从零重跑确认生成 5 个 `.br`（见评审 M16-1-5）。
 
 ### S6 文档回填（2026-12-20 完成）
 

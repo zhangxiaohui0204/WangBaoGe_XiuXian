@@ -95,7 +95,7 @@ godot --headless --path code res://tests/godot/test_scene.tscn   GODOT TESTS PAS
 | ID | 级别 | 位置 | 问题 | 处置 | 状态 |
 |---|---|---|---|---|---|
 | M16-1-4 | P3 | 5 张配角立绘 | ImageGen 服务不可用，程序化重着色观感弱于 AI 重绘（旧线条 + 换色 + 电路纹） | 按 §八 风险 #9 兜底；服务恢复后可重生成替换 | 记录 |
-| M16-1-5 | P3 | `build_godot_web.ps1` brotli 步骤 | 首次 `run_all.ps1` 时出现一次 payload 0 KB（未生成 `.br` 但退出 0） | 单独重跑与再次 `run_all` 均正常，记为偶发；后续复现再排查 | 记录 |
+| M16-1-5 | P2 | `code/tools/build_godot_web.ps1` | 脚本内一行中文注释违反文件头「ASCII-only」约定；Windows PowerShell 5.1 按 ANSI 读无 BOM 脚本，注释的 UTF-8 字节把下一行 `& node ... compress_web.mjs` 吞进注释，brotli 步骤实际从未执行（仅当目录残留旧 `.br` 时才看似生效） | 注释改为 ASCII；清空 `build/web` 从零重跑确认生成 5 个 `.br`（payload 7,139 KB） | ✅ 已修 |
 
 ### 6.4 验证证据
 

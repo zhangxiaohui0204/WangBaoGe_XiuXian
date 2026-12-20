@@ -41,7 +41,8 @@ Write-Host "export web -> $index"
 if ($LASTEXITCODE -ne 0) { throw "godot web export failed (exit $LASTEXITCODE)" }
 if (-not (Test-Path -LiteralPath $index)) { throw "export did not produce $index" }
 
-# Godot 4.4 不再在导出阶段压缩，这里生成 brotli 预压缩副本（宿主命中 .br 时返回 Content-Encoding: br）
+# Godot 4.4 no longer compresses on export; generate brotli precompressed copies here
+# (host serves .br with Content-Encoding: br when the client accepts it).
 & node (Join-Path $codeRoot 'tools\compress_web.mjs') $resolvedOut
 if ($LASTEXITCODE -ne 0) { throw "brotli precompression failed (exit $LASTEXITCODE)" }
 
