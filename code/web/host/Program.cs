@@ -26,7 +26,7 @@ namespace TobeGodShop
     {
         private const string AppTitle = "万宝阁";
         // 版本号：与 git tag / docs/ROADMAP.md 保持一致（发布时同步更新）。
-        private const string AppVersion = "v0.14.0";
+        private const string AppVersion = "v0.14.1";
         private const int DefaultPort = 8080;
         private const int PortScanLimit = 20;
 
