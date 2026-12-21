@@ -1,6 +1,6 @@
 # 开发路线图（ROADMAP）
 
-> 版本 v2.5 · 2026-12-20 · 状态：**v0.13.0 已打标；M13 全部完成；M14-2 修为出口已完成；M16-1 立绘换肤已完成；下一步 M14-4（发布工程）或 M14-1（音频）**
+> 版本 v2.6 · 2026-12-21 · 状态：**v0.14.0 已打标（含 M16-1 立绘换肤）；M13 / M14-2 / M16-1 完成；下一步 M16-2（背景与图标）或 M14-4（发布工程）**
 > 本文件是**后续任务的唯一排期来源**。新增需求先在这里登记（拿到 ID），再写 `Mx_PLAN.md` 详案，确认后才动代码。
 
 ## 一、已完成基线（M0 ~ M15）
@@ -158,3 +158,4 @@
 | 2026-12-19 | M14-2 修为出口完成：新增 `insights.json` 与 `InsightSystem`；元婴中期封顶后可用 50,000 修为参悟换悟性（神识/议价/气运，各上限 5、每点 5%）；新增 `cultivationPeak` 使主线修为目标按历史最高判定（防参悟倒退）；`SAVE_VERSION` 13 → 14；顶栏封顶时显示「可参悟」；管理页新增「参悟」tab；**修复 mjs 悟性效果因 `insightTable` 未挂载而静默失效的 P1 缺陷**；断言 3429 → 3489 |
 | 2026-12-19 | **v0.13.0 发布**：`Program.cs` 加 `AppVersion`（托盘/关于/响应头）、新增 `AssemblyInfo.cs` 写入 exe 版本信息、`export_presets.cfg` 填版本字段；新增 `docs/RELEASE_v0.13.0.md`；本地产物 `build/TobeGodShop.exe`（55 MB，`FileVersion 0.13.0.0`）；exe 不入库（`build/` 已 gitignore） |
 | 2026-12-20 | M16-1 立绘换肤完成：9 套立绘换赛博朋克修仙风（4 张 AI 重绘 + 5 张程序化重着色兜底，ImageGen 服务不可用时走 §八 风险 #9）；`art.gd` 三级回退链 + 断言 3491；`check_art.mjs` 校验 9/9·2.07 MB；S5 实测首屏 ~12.7 MB、exe 54.67 MB；M16-2（背景 + 图标）登记占位 |
+| 2026-12-21 | **v0.14.0 发布**：`AppVersion` / `AssemblyInfo` / `export_presets` 升到 0.14.0；新增 `docs/RELEASE_v0.14.0.md`；修复 `build_godot_web.ps1` 非 ASCII 注释导致 brotli 静默失效（wasm 传输 42.6 → 7.2 MB）；本地产物 `build/TobeGodShop.exe`（54.7 MB） |
