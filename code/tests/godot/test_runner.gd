@@ -26,6 +26,7 @@ func _ready() -> void:
     _test_insight()
     _test_insight_effects()
     _test_ui_insight()
+    _test_theme_contrast()
     _test_tutorial()
     _test_tutorial_flow()
     _test_faction()
@@ -879,6 +880,56 @@ func _test_ui_insight() -> void:
     _check(int(GameState.insight.get("points", 0)) == 1, "参悟应 +1 悟性点")
 
     main.queue_free()
+
+
+func _test_theme_contrast() -> void:
+    # UI 配色对比度（WCAG 2.1 AA：正文 ≥ 4.5，大字号/禁用态 ≥ 3.0）。
+    # 见 docs/THEME_CONTRAST_PLAN.md。
+    var aa := 4.5
+    var large := 3.0
+
+    # 1) 所有按钮背景色 × 自动择优字色，必须 ≥ AA。
+    var button_colors := {
+        "C_GOLD": UITheme.C_GOLD,
+        "C_JADE": UITheme.C_JADE,
+        "C_RED_BTN": UITheme.C_RED_BTN,
+        "C_PANEL_2": UITheme.C_PANEL_2,
+        "C_PANEL": UITheme.C_PANEL,
+        "C_LINE": UITheme.C_LINE,
+    }
+    for name in button_colors.keys():
+        var bg: Color = button_colors[name]
+        var fg := UITheme.contrast_text(bg)
+        var ratio := UITheme.contrast_ratio(fg, bg)
+        _check(ratio >= aa, "按钮 %s 对比度应 ≥ %.1f，实际 %.2f" % [name, aa, ratio])
+
+    # 2) 浅底必须选深字，深底必须选浅字。
+    _check(UITheme.contrast_text(UITheme.C_GOLD).is_equal_approx(UITheme.C_TEXT_ON_LIGHT), "金黄底应选深字")
+    _check(UITheme.contrast_text(UITheme.C_JADE).is_equal_approx(UITheme.C_TEXT_ON_LIGHT), "青绿底应选深字")
+    _check(UITheme.contrast_text(UITheme.C_PANEL_2).is_equal_approx(UITheme.C_TEXT), "深褐底应选浅字")
+    _check(UITheme.contrast_text(UITheme.C_RED_BTN).is_equal_approx(UITheme.C_TEXT), "朱红底应选浅字")
+
+    # 3) 禁用态 ≥ 大字号下限。
+    for name in button_colors.keys():
+        var bg: Color = button_colors[name]
+        var disabled_bg := bg.darkened(0.45)
+        var disabled_fg := UITheme.contrast_text(disabled_bg).lerp(disabled_bg, 0.15)
+        var ratio := UITheme.contrast_ratio(disabled_fg, disabled_bg)
+        _check(ratio >= large, "按钮 %s 禁用态对比度应 ≥ %.1f，实际 %.2f" % [name, large, ratio])
+
+    # 4) 正文与辅助文字在三种面板背景上 ≥ AA。
+    for bg in [UITheme.C_BG, UITheme.C_PANEL, UITheme.C_PANEL_2]:
+        var text_ratio := UITheme.contrast_ratio(UITheme.C_TEXT, bg)
+        _check(text_ratio >= aa, "C_TEXT 在面板上应 ≥ %.1f，实际 %.2f" % [aa, text_ratio])
+        var muted_ratio := UITheme.contrast_ratio(UITheme.C_MUTED, bg)
+        _check(muted_ratio >= aa, "C_MUTED 在面板上应 ≥ %.1f，实际 %.2f" % [aa, muted_ratio])
+
+    # 5) 语义色作文字时也要够看（金/青在深面板上）。
+    _check(UITheme.contrast_ratio(UITheme.C_GOLD, UITheme.C_PANEL) >= aa, "C_GOLD 文字应 ≥ AA")
+    _check(UITheme.contrast_ratio(UITheme.C_JADE, UITheme.C_PANEL) >= aa, "C_JADE 文字应 ≥ AA")
+
+    # 6) 对比度公式自检：黑白应为 21:1。
+    _check(absf(UITheme.contrast_ratio(Color.WHITE, Color.BLACK) - 21.0) < 0.1, "黑白对比度应为 21:1")
 
 
 func _test_customer_catalog() -> void:

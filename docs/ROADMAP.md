@@ -159,3 +159,4 @@
 | 2026-12-19 | **v0.13.0 发布**：`Program.cs` 加 `AppVersion`（托盘/关于/响应头）、新增 `AssemblyInfo.cs` 写入 exe 版本信息、`export_presets.cfg` 填版本字段；新增 `docs/RELEASE_v0.13.0.md`；本地产物 `build/TobeGodShop.exe`（55 MB，`FileVersion 0.13.0.0`）；exe 不入库（`build/` 已 gitignore） |
 | 2026-12-20 | M16-1 立绘换肤完成：9 套立绘换赛博朋克修仙风（4 张 AI 重绘 + 5 张程序化重着色兜底，ImageGen 服务不可用时走 §八 风险 #9）；`art.gd` 三级回退链 + 断言 3491；`check_art.mjs` 校验 9/9·2.07 MB；S5 实测首屏 ~12.7 MB、exe 54.67 MB；M16-2（背景 + 图标）登记占位 |
 | 2026-12-21 | **v0.14.0 发布**：`AppVersion` / `AssemblyInfo` / `export_presets` 升到 0.14.0；新增 `docs/RELEASE_v0.14.0.md`；修复 `build_godot_web.ps1` 非 ASCII 注释导致 brotli 静默失效（wasm 传输 42.6 → 7.2 MB）；本地产物 `build/TobeGodShop.exe`（54.7 MB） |
+| 2026-12-21 | UI 配色对比度修复：`theme.gd` 新增 `contrast_text()` 按背景亮度择优字色，修复金黄/青绿按钮对比度 1.56/2.05 → 7.88/6.01；新增 `C_RED_BTN`（朱红背景 4.05 → 5.43）；禁用态字色跟随背景（1.90 → 3.84）；`C_MUTED` 提亮（4.34 → 5.04）；断言 3491 → 3516；评审见 `reviews/REVIEW-2026-12-21-theme-contrast.md` |

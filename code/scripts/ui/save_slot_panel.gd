@@ -129,7 +129,7 @@ func _add_slot_row(meta: Dictionary) -> void:
     row.add_child(action)
 
     if String(meta.get("kind", "")) == "manual" and not empty:
-        var remove := UITheme.button("删除", UITheme.C_RED)
+        var remove := UITheme.button("删除", UITheme.C_RED_BTN)
         remove.custom_minimum_size = Vector2(62, 32)
         remove.pressed.connect(func(): _delete(slot))
         row.add_child(remove)

@@ -106,7 +106,7 @@ func _init() -> void:
     btn_manage.pressed.connect(func(): manage_pressed.emit())
     row.add_child(btn_manage)
 
-    btn_close = UITheme.button("结账收店", UITheme.C_RED)
+    btn_close = UITheme.button("结账收店", UITheme.C_RED_BTN)
     btn_close.pressed.connect(func(): close_pressed.emit())
     row.add_child(btn_close)
 

@@ -247,7 +247,7 @@ func _build_employees() -> void:
             train.tooltip_text = train_tip
             train.pressed.connect(func(): train_requested.emit(String(employee.get("id", ""))))
             row.add_child(train)
-            var fire := UITheme.button("解雇", UITheme.C_RED)
+            var fire := UITheme.button("解雇", UITheme.C_RED_BTN)
             fire.custom_minimum_size = Vector2(64, 30)
             fire.pressed.connect(func(): fire_requested.emit(String(employee.get("id", ""))))
             row.add_child(fire)
